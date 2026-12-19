@@ -356,15 +356,57 @@ function parse(src) {
   return roots;
 }
 
-export const ROOTS = parse(TREE);
-export const TOPICS = new Map();
+/** La liste d’origine, telle qu’écrite ci-dessus : Map(id → goût). */
+export const BUILTIN = new Map();
 (function index(nodes) {
   for (const n of nodes) {
-    if (TOPICS.has(n.id)) throw new Error(`Goût en double : ${n.id}`);
-    TOPICS.set(n.id, n);
+    if (BUILTIN.has(n.id)) throw new Error(`Goût en double : ${n.id}`);
+    BUILTIN.set(n.id, n);
     index(n.children);
   }
-})(ROOTS);
+})(parse(TREE));
+
+/** L’arbre en service : la liste d’origine et les changements de l’administration (services/topics.js). */
+export const ROOTS = [];
+export const TOPICS = new Map();
+const watchers = [];
+/** Exécute fn maintenant, puis à chaque changement de l’arbre : pour ce qui en est déduit. */
+export function onTree(fn) {
+  watchers.push(fn);
+  fn();
+}
+
+/** Reconstruit l’arbre. edits : lignes { id, label, parent, moved, hidden, added }. */
+export function setTree(edits = []) {
+  const changed = new Map(edits.map((e) => [e.id, e]));
+  const below = new Map();
+  const put = (parent, n) => below.set(parent, [...(below.get(parent) || []), n]);
+  const late = []; // déplacés et ajoutés : après ceux d’origine
+  for (const n of BUILTIN.values()) {
+    const e = changed.get(n.id);
+    if (e?.hidden) continue;
+    if (e?.moved) late.push([e.parent, n.id, e.label || n.label, n.age]);
+    else put(n.parent, [n.id, e?.label || n.label, n.age]);
+  }
+  for (const e of edits) if (e.added) late.push([e.parent, e.id, e.label, null]);
+  for (const [parent, ...n] of late) put(parent, n);
+  ROOTS.length = 0;
+  TOPICS.clear();
+  // On part des racines : un goût dont la catégorie n’existe plus est simplement absent.
+  const grow = (parent) =>
+    (below.get(parent?.id ?? null) || []).map(([id, label, age]) => {
+      // Un goût ajouté n’a pas d’âge à lui : il prend celui de sa catégorie.
+      const n = { id, label, age: age || (BUILTIN.has(id) ? null : parent?.age) || null, parent: parent?.id ?? null, root: parent ? parent.root : id, depth: parent ? parent.depth + 1 : 0, children: [] };
+      TOPICS.set(id, n);
+      n.children = grow(n);
+      return n;
+    });
+  ROOTS.push(...grow(null));
+  // « Autres » reste la dernière famille.
+  ROOTS.sort((a, b) => (a.id === 'autres') - (b.id === 'autres'));
+  for (const fn of watchers) fn();
+}
+setTree();
 
 /** Chemin lisible d’un goût, du plus large au plus fin. */
 export function pathOf(id) {
@@ -372,8 +414,14 @@ export function pathOf(id) {
   for (let n = TOPICS.get(id); n; n = TOPICS.get(n.parent)) out.unshift(n.label);
   return out;
 }
-export const isAdultTopic = (n) => !!n?.age && n.age[0] >= 18 && ['vin', 'bieres-artisanales', 'whisky-et-spiritueux', 'cocktails', 'bushcraft'].some((id) => n.id === id || n.parent === id);
+const ADULT = new Set(['vin', 'bieres-artisanales', 'whisky-et-spiritueux', 'cocktails', 'bushcraft']);
+export function isAdultTopic(n) {
+  if (!n?.age || n.age[0] < 18) return false;
+  for (let k = n; k; k = TOPICS.get(k.parent)) if (ADULT.has(k.id)) return true;
+  return false;
+}
 
 /** Version allégée pour le navigateur. */
 const slim = (n) => ({ id: n.id, label: n.label, ...(isAdultTopic(n) ? { adult: true } : {}), children: n.children.map(slim) });
-export const PUBLIC_TREE = ROOTS.map(slim);
+export let PUBLIC_TREE = [];
+onTree(() => (PUBLIC_TREE = ROOTS.map(slim)));

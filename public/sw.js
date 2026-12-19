@@ -19,6 +19,7 @@ const SHELL = [
   'js/wish.js',
   'js/views/about.js',
   'js/views/account.js',
+  'js/views/admin-topics.js',
   'js/views/admin.js',
   'js/views/auth.js',
   'js/views/discover.js',

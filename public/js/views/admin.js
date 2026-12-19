@@ -1,8 +1,9 @@
 // Administration : moteurs IA de l'instance, limites, inscriptions, comptes.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, $, busy, toast, dialog, confirmBox, copyText, appUrl, agoDate } from '../ui.js';
+import { esc, $, busy, toast, toastError, dialog, confirmBox, copyText, appUrl, agoDate } from '../ui.js';
 import { mountEngines } from '../engines.js';
+import { mountTopics } from './admin-topics.js';
 
 export async function render(root) {
   let data = await api.get('/admin');
@@ -20,9 +21,14 @@ export async function render(root) {
         <label class="field"><span>Appels à l’IA par personne et par jour</span><input name="dailyQuota" type="number" min="0" value="${s.dailyQuota}"><small>0 pour ne pas limiter. Les administrateurs n’ont pas de limite.</small></label>
         <label class="field"><span>Budget du mois, en dollars</span><input name="monthlyBudget" type="number" min="0" step="0.5" value="${s.monthlyBudget}"><small>0 pour ne pas limiter.</small></label>
         <button class="btn btn-main">Enregistrer</button></form></section>
+    <section class="card"><h2 class="h2">Catégories et goûts</h2>
+      <p>La liste proposée à tout le monde, dans « Goûts » et dans les cartes à trier.</p>
+      <div data-topics></div></section>
     <section class="card"><h2 class="h2">Comptes</h2><ul class="people" data-users></ul></section>
   </div>`;
   mountEngines($('[data-engines]', root), { base: '/admin/engines', engines: data.engines, onChange: async () => (state.me = await api.get('/auth/me')) });
+
+  mountTopics($('[data-topics]', root)).catch(toastError);
 
   const list = $('[data-users]', root);
   const paint = () => {

@@ -14,6 +14,12 @@ export const isPublicPage = (hash) => /^#\/(a-propos$|invitation\/|nouveau-mot-d
 /** Recharge le compte et la coque (connexion, déconnexion, changement de nom). */
 export const reboot = () => window.dispatchEvent(new CustomEvent('gf:boot'));
 
+/** L'arbre a changé : il sera relu à la prochaine page qui s'en sert. */
+export function forgetTree() {
+  state.tree = null;
+  state.nodes.clear();
+}
+
 export async function loadTree() {
   if (state.tree) return state.tree;
   const { tree } = await api.get('/taxonomy');

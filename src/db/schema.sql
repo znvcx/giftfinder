@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS usage (
 );
 CREATE INDEX IF NOT EXISTS usage_created ON usage (created_at);
 
+-- Changements de l'administration dans l'arbre des goûts. La liste d'origine est dans src/data/taxonomy.js.
+-- added : goût ajouté. moved : rangé sous parent (NULL = grande famille). label NULL : nom d'origine.
+CREATE TABLE IF NOT EXISTS topic_edits (
+  id     TEXT PRIMARY KEY,
+  label  TEXT,
+  parent TEXT,
+  moved  INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  added  INTEGER NOT NULL DEFAULT 0
+);
+
 -- Une personne à qui offrir. self_user_id : son propre compte, si elle en a un et l'a relié.
 -- birthday : jour et mois seulement (MM-DD). L'année, donc l'âge, n'est jamais demandée.
 CREATE TABLE IF NOT EXISTS people (

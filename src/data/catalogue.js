@@ -1,7 +1,7 @@
 // Catalogue de départ : des cadeaux génériques, rattachés aux goûts. Il sert de cartes dans « Découvrir »
 // et de secours quand aucun moteur IA n’est disponible. Les prix sont des ordres de grandeur.
 // Titre | goûts | âge | prix | type (objet, experience, maison)
-import { TOPICS, slug, isAdultTopic } from './taxonomy.js';
+import { BUILTIN, TOPICS, onTree, slug, isAdultTopic } from './taxonomy.js';
 
 const ITEMS = `
 Manette supplémentaire | jeux-cooperatifs-sur-canape, jeux-video, nintendo | 6-50 | 35-75 | objet
@@ -172,14 +172,24 @@ Recueil de recettes de famille | cuisine, cuisine-du-monde | 18-99 | 0-25 | mais
 Album photo de l’année | photo, scrapbooking-et-papier | 10-99 | 15-50 | maison
 `;
 
-export const CATALOGUE = ITEMS.trim()
+const ALL = ITEMS.trim()
   .split('\n')
   .map((line) => {
     const [title, topics, age, price, kind] = line.split('|').map((s) => s.trim());
     const [minAge, maxAge] = age.split('-').map(Number);
     const [priceMin, priceMax] = price.split('-').map(Number);
     const ids = topics.split(',').map((s) => s.trim());
-    for (const id of ids) if (!TOPICS.has(id)) throw new Error(`Goût inconnu dans le catalogue : ${id} (${title})`);
-    return { id: slug(title), title, topics: ids, minAge, maxAge, priceMin, priceMax, kind, adult: ids.some((id) => isAdultTopic(TOPICS.get(id))), root: TOPICS.get(ids[0]).root };
+    for (const id of ids) if (!BUILTIN.has(id)) throw new Error(`Goût inconnu dans le catalogue : ${id} (${title})`);
+    return { id: slug(title), title, ids, topics: ids, minAge, maxAge, priceMin, priceMax, kind, adult: ids.some((id) => isAdultTopic(BUILTIN.get(id))), root: BUILTIN.get(ids[0]).root };
   });
-export const ITEM_BY_ID = new Map(CATALOGUE.map((i) => [i.id, i]));
+export const ITEM_BY_ID = new Map(ALL.map((i) => [i.id, i]));
+
+/** Les cadeaux proposables : ceux dont au moins un goût existe encore dans l’arbre. */
+export const CATALOGUE = [];
+onTree(() => {
+  for (const i of ALL) {
+    i.topics = i.ids.filter((id) => TOPICS.has(id));
+    if (i.topics.length) i.root = TOPICS.get(i.topics[0]).root;
+  }
+  CATALOGUE.splice(0, CATALOGUE.length, ...ALL.filter((i) => i.topics.length));
+});

@@ -53,6 +53,9 @@ let serial = 0;
 /** Remplit la grille : chaque exemplaire d'un motif a sa place préférée, pour que le papier évolue sans se réorganiser. */
 function layout(seed, motifs) {
   const cells = new Array(COLS * ROWS).fill(null);
+  // Une famille ajoutée par l'administration n'a pas de dessin à elle : elle prend l'étoile.
+  const own = Object.entries(motifs).filter(([r]) => !MOTIFS.includes(r));
+  if (own.length) motifs = { ...motifs, univers: own.reduce((n, [, v]) => n + v, motifs.univers || 0) };
   const copies = MOTIFS.filter((r) => motifs[r] > 0).flatMap((r) => Array.from({ length: Math.min(6, Math.ceil(Math.sqrt(motifs[r]) * 1.4)) }, (_, j) => ({ r, j })));
   copies.sort((x, y) => x.j - y.j);
   for (const { r, j } of copies) {

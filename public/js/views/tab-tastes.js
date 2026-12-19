@@ -1,7 +1,7 @@
 // Onglet « Goûts » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
 import { api } from '../api.js';
 import { state, loadTree } from '../state.js';
-import { esc, icon, $, $$, busy, dialog, toast, toastError, plural } from '../ui.js';
+import { esc, icon, $, $$, busy, dialog, toast, toastError, plural, treeOptions } from '../ui.js';
 import { motif } from '../paper.js';
 import { enrich } from '../notes.js';
 
@@ -24,7 +24,8 @@ export async function mount(root, ctx) {
   const suggestions = new Map();
   // La seule branche dont le champ « Préciser » est ouvert : sinon la page se couvre de champs vides.
   let writing = null;
-  let cat = opened.get(id) || (tastes.size ? KNOWN : tree[0].id);
+  const last = opened.get(id);
+  let cat = last === KNOWN || state.nodes.has(last) ? last : tastes.size ? KNOWN : tree[0].id;
   let query = '';
 
   root.innerHTML = `
@@ -119,12 +120,6 @@ export async function mount(root, ctx) {
   };
   paint();
 
-  /** Toutes les branches de l'arbre, par grande famille. */
-  const branches = (selected) => {
-    const option = (n) => `<option value="${n.id}" ${n.id === selected ? 'selected' : ''}>${'\u2003'.repeat(n.depth)}${esc(n.label)}</option>${n.children.map(option).join('')}`;
-    return tree.map((r) => `<optgroup label="${esc(r.label)}">${option(r)}</optgroup>`).join('');
-  };
-
   /** Petite fenêtre : renommer un goût, le ranger ailleurs ou le supprimer. */
   function edit(topic) {
     const t = tastes.get(topic);
@@ -133,7 +128,7 @@ export async function mount(root, ctx) {
     const d = dialog(
       `<h2 class="h2">Modifier ce goût</h2><form>
         <label class="field"><span>Nom</span><input name="label" maxlength="60" required autocomplete="off" value="${esc(t.label)}"></label>
-        <label class="field"><span>Catégorie</span><select name="parent">${branches(parent)}</select></label>
+        <label class="field"><span>Catégorie</span><select name="parent">${treeOptions(tree, parent)}</select></label>
         <div class="row"><button class="btn btn-main">Enregistrer</button><button type="button" class="btn" data-remove>${icon('trash')}Supprimer</button></div></form>`,
       'Modifier ce goût'
     );

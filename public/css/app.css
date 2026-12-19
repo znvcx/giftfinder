@@ -561,3 +561,6 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .dialog textarea { background-color: var(--champ); }
 .hint-text { color: var(--encre-2); font-size: var(--t-sm); }
 [data-learned] + .notice { margin-top: 1.4rem; }
+.tree { margin: 1rem 0; }
+.tree ul { padding-left: 1.2rem; }
+.tree-row { display: flex; align-items: center; border-bottom: 1px solid var(--trait); }

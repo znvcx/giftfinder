@@ -481,6 +481,56 @@ test('cartes d’objets : un « oui » enrichit les goûts, l’annuler les reti
   assert.equal((await camille.del(`${u}/cards`, { key: `i:${item.id}` })).person.likes, before);
 });
 
+test('administration : l’arbre des goûts se modifie sans rien perdre des profils', async () => {
+  const at = async (id) => {
+    const walk = (list, parent) => list.flatMap((n) => [{ ...n, parent }, ...walk(n.children, n.id)]);
+    return walk((await camille.get('/taxonomy')).tree, null).find((n) => n.id === id);
+  };
+  assert.equal((await basile.call('POST', '/admin/topics', { label: 'Intrus' })).status, 403);
+  const { person } = await camille.post('/people', { name: 'Otto', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const noted = async () => (await camille.get(`${u}/tastes`)).tastes.map((t) => [t.label, t.parent, t.level]).sort();
+
+  // Ajouter une famille, puis un goût dedans : aussitôt reconnu et utilisable.
+  const family = (await camille.post('/admin/topics', { label: 'Constructor' })).id;
+  const bees = (await camille.post('/admin/topics', { label: 'Ruches et abeilles', parent: family })).id;
+  assert.equal((await camille.call('POST', '/admin/topics', { label: 'ruches et Abeilles', parent: family })).status, 409);
+  assert.deepEqual((await camille.post(`${u}/tastes/quick`, { label: 'ruches' })).added, [bees]);
+  assert.ok((await camille.get(`${u}/cards`)).cards.length);
+  const wine = (await camille.post('/admin/topics', { label: 'Vin orange', parent: 'vin' })).id;
+  assert.equal((await at(wine)).adult, true, 'réservé aux adultes comme sa catégorie');
+
+  // Renommer et déplacer gardent les goûts notés.
+  await camille.patch(`/admin/topics/${bees}`, { label: 'Apiculture', parent: 'jardinage' });
+  assert.deepEqual(await noted(), [['Apiculture', 'jardinage', 1]]);
+  assert.equal((await camille.call('PATCH', '/admin/topics/jardinage', { label: 'Jardinage', parent: bees })).status, 400, 'pas dans elle-même');
+  for (const [m, body] of [['DELETE'], ['PATCH', { label: 'Autres', parent: 'sport' }]]) assert.equal((await camille.call(m, '/admin/topics/autres', body)).status, 400);
+
+  // Supprimer une branche : les goûts notés remontent, précisions comprises, et le reste de l'application suit.
+  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
+  await camille.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Raku' });
+  const { parent: home, label } = await at('poterie');
+  const { removed } = await camille.del('/admin/topics/poterie');
+  assert.deepEqual(removed.map((r) => r.id), ['poterie']);
+  assert.equal(await at('poterie'), undefined);
+  assert.deepEqual(await noted(), [['Apiculture', 'jardinage', 1], [label, home, 2], ['Raku', home, 1]]);
+  await camille.del('/admin/topics/sport');
+  assert.equal(await at('trail'), undefined);
+  assert.ok((await camille.get(`${u}/cards`)).cards.length);
+  await camille.post(`${u}/notes`, { kind: 'likes', text: 'le foot et le judo' });
+  assert.ok((await camille.post(`${u}/ideas`, {})).found > 0);
+
+  // Rétablir un goût rétablit les catégories qui le contiennent.
+  await camille.post('/admin/topics/trail/restore');
+  assert.equal((await at('trail')).label, 'Trail');
+  await camille.post('/admin/topics/poterie/restore');
+  assert.equal((await at('poterie')).parent, home);
+  // Et ce qu'il contenait.
+  await camille.del('/admin/topics/musique');
+  const back = await camille.post('/admin/topics/musique/restore');
+  assert.ok((await at('vinyles')) && !back.removed.some((r) => r.id === 'vinyles'));
+});
+
 test('inscriptions fermées : une invitation suffit', async () => {
   const { person } = await camille.post('/people', { name: 'Tata', relation: 'famille' });
   const { path: link } = await camille.post(`/people/${person.id}/invites`, { kind: 'claim' });

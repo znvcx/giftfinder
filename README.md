@@ -80,6 +80,10 @@ npm run make-admin -- adresse@exemple.org   # nommer un administrateur
 npm run reset-link -- adresse@exemple.org   # lien de mot de passe oublié
 ```
 
+## Adapter les catégories
+
+Dans **Administration**, « Catégories et goûts » : ajoute une grande famille ou un goût à n'importe quel niveau, renomme, déplace, supprime. Supprimer une catégorie n'efface rien dans les profils : les goûts déjà notés passent dans la catégorie au-dessus. Un goût d'origine supprimé peut être rétabli.
+
 ## Brancher une IA
 
 Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute l'instance, avec une limite d'appels par personne et un budget mensuel réglables. Chacun peut aussi brancher sa propre clé dans **Mon compte**. Les clés sont chiffrées dans la base et ne reviennent jamais au navigateur.
@@ -102,12 +106,12 @@ Node, Express et SQLite (`node:sqlite`) côté serveur ; modules JavaScript sans
 | Dossier | Contenu |
 | --- | --- |
 | `src/data/` | l'arbre des goûts et le catalogue |
-| `src/services/` | âge, cartes, notes, idées, demandes et leurs liens, partage |
+| `src/services/` | arbre des goûts modifié, âge, cartes, notes, idées, demandes et leurs liens, partage |
 | `src/llm/` | les fournisseurs d'IA |
 | `public/js/paper.js` | le papier cadeau génératif |
 | `test/` | tests unitaires et de bout en bout, avec un faux moteur d'IA |
 
-Ajouter un goût ou un cadeau se fait dans `src/data/`. Les tests signalent une référence cassée.
+Chaque instance adapte l'arbre des goûts depuis **Administration**. La liste d'origine et le catalogue de cadeaux sont dans `src/data/`. Les tests signalent une référence cassée.
 
 ## Licence
 

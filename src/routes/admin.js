@@ -5,6 +5,7 @@ import { rateLimit } from '../lib/auth.js';
 import { allSettings, setSetting } from '../services/settings.js';
 import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
+import { adminTree, addTopic, editTopic, removeTopic, restoreTopic } from '../services/topics.js';
 import { createResetToken } from './auth.js';
 
 export const router = Router();
@@ -56,6 +57,28 @@ router.delete('/engines/:id', (req, res) => {
   removeEngine(null, req.params.id);
   res.json({ ok: true });
 });
+
+// ---------------------------------------------------------------- arbre des goûts
+
+router.get('/topics', (_req, res) => res.json(adminTree()));
+router.post('/topics', (req, res) => {
+  const id = addTopic(req.body.label, req.body.parent);
+  res.status(201).json({ ...adminTree(), id });
+});
+router.patch('/topics/:id', (req, res) => {
+  editTopic(req.params.id, req.body.label, req.body.parent);
+  res.json(adminTree());
+});
+router.delete('/topics/:id', (req, res) => {
+  removeTopic(req.params.id);
+  res.json(adminTree());
+});
+router.post('/topics/:id/restore', (req, res) => {
+  restoreTopic(req.params.id);
+  res.json(adminTree());
+});
+
+// ---------------------------------------------------------------- comptes
 
 function target(req) {
   const u = q.one('SELECT * FROM users WHERE uuid = ?', String(req.params.id));

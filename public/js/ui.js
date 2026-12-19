@@ -121,6 +121,12 @@ export function dialog(html, label) {
   return d;
 }
 
+/** Options d'une liste déroulante : tout l'arbre des goûts, par grande famille. except : branche à laisser de côté. */
+export function treeOptions(tree, selected, except) {
+  const option = (n, depth) => (n.id === except ? '' : `<option value="${esc(n.id)}" ${n.id === selected ? 'selected' : ''}>${'\u2003'.repeat(depth)}${esc(n.label)}</option>${n.children.map((c) => option(c, depth + 1)).join('')}`);
+  return tree.filter((r) => r.id !== except).map((r) => `<optgroup label="${esc(r.label)}">${option(r, 0)}</optgroup>`).join('');
+}
+
 /** Demande de confirmation ; résout à true si la personne accepte. */
 export function confirmBox(question, yes) {
   return new Promise((resolve) => {
