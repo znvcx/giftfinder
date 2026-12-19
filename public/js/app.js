@@ -38,6 +38,64 @@ let last = '';
 
 const themeLabel = () => (document.documentElement.dataset.theme === 'clair' ? 'Passer en sombre' : 'Passer en clair');
 
+function footerLinks(me) {
+  const links = me
+    ? [
+        ['#/', 'Mes proches'],
+        ['#/occasions', 'Fêtes'],
+        ['#/me', 'Mes envies'],
+        ['#/account', 'Mon compte'],
+        ...(me.user.role === 'admin' ? [['#/admin', 'Administration']] : []),
+        ['#/about', 'À propos'],
+      ]
+    : [
+        ['#/', 'Se connecter'],
+        ['#/about', 'À propos'],
+      ];
+  return `${links.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}<li><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source${icon('external')}</a></li>`;
+}
+
+const TAB_CONTEXT = {
+  ideas: ['Idées', 'Cherche des idées selon les goûts et le budget, trie-les et réserve celles que tu prépares.'],
+  wishes: ['Demandes', 'Liste ce que tu aimerais recevoir. Tes proches s’en inspirent, sans voir leurs préparatifs.'],
+  tastes: ['Goûts', 'Consulte et affine l’arbre des goûts qui guide les suggestions et dessine le papier cadeau.'],
+  notebook: ['Carnet', 'Note au fil du temps les remarques, tailles ou envies entendues au détour d’une conversation.'],
+  belongings: ['Déjà là', 'Note ce qui est déjà possédé pour éviter de le proposer ou de l’offrir à nouveau.'],
+  circle: ['Partage', 'Invite d’autres proches à enrichir la fiche en secret, ou envoie un lien pour poser quelques questions sans compte.'],
+};
+
+function pageContext(hash, box) {
+  if (/^#?\/?$/.test(hash)) {
+    return state.me
+      ? ['Mes proches', 'Retrouve tes proches, note une idée à la volée et garde un œil sur la prochaine fête.']
+      : ['Connexion', 'Connecte-toi ou crée un compte pour retrouver tes fiches et préparer tes cadeaux.'];
+  }
+  if (/^#\/occasions$/.test(hash)) return ['Fêtes', 'Suis l’avancement de chaque cadeau, les réservations et ton budget par fête.'];
+  if (/^#\/p\/[^/]+\/sort$/i.test(hash)) return ['Trier des cartes', 'Réponds par oui, non ou peut-être pour préciser les goûts et voir le papier cadeau se remplir.'];
+  const pm = /^#\/p\/[^/]+(?:\/(ideas|wishes|tastes|notebook|belongings|circle))?$/i.exec(hash);
+  if (pm) {
+    const tab = (pm[1] || $('.tabs a[aria-current="page"]', box)?.getAttribute('href')?.split('/').pop() || 'ideas').toLowerCase();
+    return TAB_CONTEXT[tab] || TAB_CONTEXT.ideas;
+  }
+  if (/^#\/account$/.test(hash)) return ['Mon compte', 'Gère ton profil, ton moteur d’IA personnel, ton thème et tes données.'];
+  if (/^#\/admin$/.test(hash)) return ['Administration', 'Configure les moteurs d’IA de l’instance, les inscriptions et les comptes.'];
+  if (/^#\/about$/.test(hash)) return ['À propos', 'Découvre comment fonctionne l’application, qui voit quoi et ce qui est envoyé à l’IA.'];
+  if (/^#\/changelog$/.test(hash)) return ['Nouveautés', 'Consulte l’historique des évolutions de l’application, version par version.'];
+  if (/^#\/invite\//.test(hash)) return ['Invitation', 'Rejoins une fiche partagée pour préparer des cadeaux à plusieurs, en secret.'];
+  if (/^#\/reply\//.test(hash)) return ['Répondre sans compte', 'Partage tes goûts en quelques cartes pour aider un proche à te faire plaisir.'];
+  if (/^#\/reset-password\//.test(hash)) return ['Mot de passe', 'Choisis un nouveau mot de passe pour retrouver l’accès à ton compte.'];
+  return [state.about.name, 'Retiens ce que tes proches aiment et ce qu’ils ont déjà pour trouver des cadeaux qui tombent juste.'];
+}
+
+function updateFooter(hash, box) {
+  const titleEl = $('[data-foot-title]');
+  const descEl = $('[data-foot-desc]');
+  if (!titleEl || !descEl) return;
+  const [title, desc] = pageContext(hash, box);
+  titleEl.textContent = `Sur cette page · ${title}`;
+  descEl.textContent = desc;
+}
+
 function shell() {
   const me = state.me;
   app.innerHTML = `
@@ -65,7 +123,26 @@ function shell() {
       </nav>
     </header>
     <main id="view" tabindex="-1"></main>
-    <footer class="foot"><a href="#/about">À propos</a><a href="#/changelog">Change Logs</a><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source</a><a href="#/changelog">Version ${esc(state.about.version)}</a></footer>`;
+    <footer class="foot">
+      <div class="foot-grid">
+        <div class="foot-about">
+          <a class="foot-brand" href="#/" aria-label="${esc(state.about.name)}, accueil">${wordmark(state.about.name)}</a>
+          <p>Retenir ce que tes proches aiment et ce qu’ils ont déjà, pour trouver des cadeaux qui tombent juste — à plusieurs et sans doublon.</p>
+        </div>
+        <div class="foot-page">
+          <h2 class="foot-h" data-foot-title>Sur cette page</h2>
+          <p data-foot-desc></p>
+        </div>
+        <nav class="foot-nav" aria-label="Liens du pied de page">
+          <h2 class="foot-h">Liens utiles</h2>
+          <ul class="foot-links">${footerLinks(me)}</ul>
+        </nav>
+      </div>
+      <div class="foot-base">
+        <span>Logiciel libre (MIT) · Sans publicité ni traceur</span>
+        <a class="foot-ver" href="#/changelog">Version ${esc(state.about.version)}</a>
+      </div>
+    </footer>`;
   const menu = $('.menu');
   menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
   $('[data-install]')?.addEventListener('click', () => {
@@ -153,6 +230,7 @@ async function show(view, args, hash, nav) {
   $('#view').replaceChildren(box);
   box.dispatchEvent(new CustomEvent('gf:shown'));
   $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', a.dataset.nav === nav));
+  updateFooter(hash, box);
   const page = hash.split('/').slice(0, 3).join('/');
   if (page !== last) {
     window.scrollTo(0, 0);
