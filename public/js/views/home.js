@@ -1,0 +1,134 @@
+// Accueil : la prochaine occasion, de quoi noter vite, et les paquets de chacun.
+import { api } from '../api.js';
+import { state } from '../state.js';
+import { esc, icon, $, parcel, plural, inDays, de, listWords, toast, dialog, busy } from '../ui.js';
+import { personForm, readPersonForm } from './person-form.js';
+import { NOTE_LABELS, learnedLine, readAgain } from '../notes.js';
+
+/** La prochaine fête : Noël ou l'anniversaire le plus proche. */
+function occasion(people, christmasIn) {
+  const b = people.filter((p) => p.birthdayIn != null).sort((x, y) => x.birthdayIn - y.birthdayIn)[0];
+  if (b && b.birthdayIn <= christmasIn) {
+    const ready = b.reserved > 0;
+    return { title: `Anniversaire ${de(b.name)} ${inDays(b.birthdayIn)}`, text: ready ? 'Un cadeau est déjà prévu.' : 'Aucun cadeau n’est encore prévu.' };
+  }
+  const todo = people.filter((p) => !p.reserved).map((p) => p.name);
+  const title = `Noël ${inDays(christmasIn)}`;
+  if (christmasIn > 90) return { title: 'Rien ne presse', text: 'C’est le bon moment pour noter ce que tes proches aiment.' };
+  if (!todo.length) return { title, text: 'Chacun a son cadeau. Bravo.' };
+  const names = todo.length > 4 ? `${todo.slice(0, 3).join(', ')} et ${todo.length - 3} autres` : listWords(todo);
+  return { title, text: `Pas encore de cadeau prévu pour ${names}.` };
+}
+
+/** Taille du paquet : il grandit avec ce qu'on sait de la personne. */
+function size(p, i) {
+  const r = Math.min(1, p.likes / 24);
+  return `--pw:${Math.round(190 + r * 95 + ((i * 37) % 3) * 14)}px;--ph:${Math.round(170 + r * 130 + ((i * 53) % 4) * 18)}px`;
+}
+
+const shelfLabel = (p) => {
+  const bits = [];
+  if (p.birthdayIn != null && p.birthdayIn <= 60) bits.push(`Anniversaire ${inDays(p.birthdayIn)}`);
+  if (p.reserved) bits.push(plural(p.reserved, 'cadeau prévu', 'cadeaux prévus'));
+  else if (p.kept) bits.push(plural(p.kept, 'idée gardée', 'idées gardées'));
+  if (bits.length < 2) bits.push(p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Papier encore uni');
+  return bits;
+};
+
+export async function render(root) {
+  const { people, christmasIn } = await api.get('/home');
+
+  if (!people.length) {
+    root.innerHTML = `<section class="first">
+      <div class="first-text">
+        <h1 class="h1">À qui veux-tu faire plaisir ?</h1>
+        <p class="lede">Commence par une personne. Son papier cadeau est uni : il se remplira de motifs à mesure que tu notes ce qu’elle aime.</p>
+        <form class="panel" data-new>${personForm()}<button class="btn btn-main btn-big">Créer son profil</button></form>
+      </div>
+      <div class="first-art" aria-hidden="true"><div class="parcel" style="--pw:min(340px,70vw);--ph:min(380px,80vw)" data-blank></div></div>
+    </section>`;
+    const draw = () => ($('[data-blank]', root).innerHTML = parcel({ id: 'blank', name: $('[name=name]', root).value.trim() || 'Qui ?', palette: 0, motifs: {} }));
+    draw();
+    $('[name=name]', root).addEventListener('input', draw);
+    $('[data-new]', root).addEventListener('submit', create);
+    return;
+  }
+
+  const o = occasion(people, christmasIn);
+  root.innerHTML = `
+    <section class="now">
+      <h1 class="h1">${esc(o.title)}</h1>
+      <p class="lede">${esc(o.text)}</p>
+    </section>
+    <form class="jot" data-jot>
+      <h2 class="jot-ask">Quelque chose à retenir ?</h2>
+      <div class="jot-line">
+        <label class="sr" for="jot-who">Personne</label>
+        <select id="jot-who" name="who">${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+        <label class="sr" for="jot-kind">Ce qui s’est passé</label>
+        <select id="jot-kind" name="kind">${Object.entries(NOTE_LABELS).map(([k, v]) => `<option value="${k}">${esc(v.verb)}</option>`).join('')}</select>
+        <label class="sr" for="jot-text">Quoi</label>
+        <input id="jot-text" name="text" maxlength="600" autocomplete="off" required>
+        <button class="btn btn-main">Noter</button>
+      </div>
+      <p class="jot-out" role="status"></p>
+    </form>
+    <section class="shelf" aria-labelledby="shelf-h">
+      <h2 class="sr" id="shelf-h">Mes proches</h2>
+      <ul class="pile">
+        ${people
+          .map(
+            (p, i) => `<li class="spot" style="${size(p, i)}" data-id="${p.id}"><a class="parcel-link" href="#/p/${p.id}" aria-label="${esc(p.name)}. ${esc(shelfLabel(p).join('. '))}">
+            <span class="parcel">${parcel(p)}</span>
+            <span class="edge">${shelfLabel(p).map((b) => `<span>${esc(b)}</span>`).join('')}</span></a></li>`
+          )
+          .join('')}
+        <li class="spot" style="--pw:180px;--ph:170px"><button type="button" class="parcel-link" data-add><span class="parcel parcel-new">${icon('plus')}</span><span class="edge"><span>Ajouter quelqu’un</span></span></button></li>
+      </ul>
+    </section>`;
+
+  const form = $('[data-jot]', root);
+  const hint = () => (form.text.placeholder = NOTE_LABELS[form.kind.value].hint);
+  form.kind.addEventListener('change', hint);
+  hint();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const who = people.find((p) => p.id === form.who.value);
+    const out = $('.jot-out', form);
+    busy($('button', form), async () => {
+      const r = await api.post(`/people/${who.id}/notes`, { kind: form.kind.value, text: form.text.value });
+      form.text.value = '';
+      form.text.focus();
+      const say = (note, waiting) => (out.innerHTML = `Noté dans le carnet ${esc(de(who.name))}. ${waiting ? 'L’IA relit la note…' : learnedLine(note)}`);
+      const redraw = (p) => {
+        const spot = $(`[data-id="${who.id}"] .parcel`, root);
+        if (spot) spot.innerHTML = parcel(p);
+      };
+      say(r.note, state.me.ai.available);
+      redraw(r.person);
+      if (state.me.ai.available) {
+        const again = await readAgain(who.id, r.note);
+        say(again.note, false);
+        redraw(again.person || r.person);
+      }
+    });
+  });
+
+  $('[data-add]', root).addEventListener('click', () => {
+    const d = dialog(`<h2 class="h2">Ajouter quelqu’un</h2><form data-new>${personForm()}<button class="btn btn-main">Créer son profil</button></form>`, 'Ajouter quelqu’un');
+    $('form', d).addEventListener('submit', async (e) => {
+      if (await create(e)) d.close();
+    });
+  });
+}
+
+async function create(e) {
+  e.preventDefault();
+  const form = e.currentTarget;
+  return busy($('button.btn-main', form), async () => {
+    const { person } = await api.post('/people', readPersonForm(form));
+    toast(`Le profil ${de(person.name)} est créé. Quelques cartes pour commencer ?`);
+    location.hash = `#/p/${person.id}/trier`;
+    return true;
+  });
+}

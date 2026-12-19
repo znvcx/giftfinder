@@ -1,0 +1,83 @@
+import { Router } from 'express';
+import { q } from '../db/index.js';
+import { HttpError, cleanText, clamp } from '../lib/util.js';
+import { rateLimit } from '../lib/auth.js';
+import { allSettings, setSetting } from '../services/settings.js';
+import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
+import { deleteUser } from '../services/circle.js';
+import { createResetToken } from './auth.js';
+
+export const router = Router();
+
+router.get('/', (_req, res) => {
+  const month = q.one("SELECT COUNT(*) AS calls, COALESCE(SUM(cost), 0) AS cost FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month')");
+  res.json({
+    settings: allSettings(),
+    engines: listEngines(null).map(publicEngine),
+    month,
+    users: q.all("SELECT u.*, (SELECT COUNT(*) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1 AND g.created_at >= date('now', 'start of month')) AS calls FROM users u ORDER BY u.created_at LIMIT 500").map((u) => ({
+      id: u.uuid,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      disabled: !!u.disabled,
+      lastSeenAt: u.last_seen_at,
+      calls: u.calls,
+      self: u.id === _req.user.id,
+    })),
+  });
+});
+
+router.patch('/settings', (req, res) => {
+  const b = req.body;
+  if (b.instanceName !== undefined) setSetting('instanceName', cleanText(b.instanceName, 30) || 'GiftFinder');
+  if (b.allowRegistration !== undefined) setSetting('allowRegistration', !!b.allowRegistration);
+  if (b.userKeys !== undefined) setSetting('userKeys', !!b.userKeys);
+  if (b.dailyQuota !== undefined) setSetting('dailyQuota', clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000));
+  if (b.monthlyBudget !== undefined) setSetting('monthlyBudget', clamp(Number(b.monthlyBudget) || 0, 0, 100_000));
+  res.json({ settings: allSettings() });
+});
+
+router.post('/engines', async (req, res) => res.status(201).json(await addEngine(null, req.body)));
+router.patch('/engines/:id', async (req, res) => res.json(await updateEngine(null, req.params.id, req.body)));
+router.post('/engines/:id/default', (req, res) => {
+  setDefault(null, req.params.id);
+  res.json({ ok: true });
+});
+router.post('/engines/:id/test', async (req, res) => {
+  rateLimit(`engine-test:${req.user.id}`, 30);
+  res.json(await testEngine(null, req.params.id));
+});
+router.delete('/engines/:id', (req, res) => {
+  removeEngine(null, req.params.id);
+  res.json({ ok: true });
+});
+
+function target(req) {
+  const u = q.one('SELECT * FROM users WHERE uuid = ?', String(req.params.id));
+  if (!u) throw new HttpError(404, 'Compte introuvable.');
+  if (u.id === req.user.id) throw new HttpError(400, 'Utilise ta page « Mon compte » pour ton propre compte.');
+  return u;
+}
+
+router.patch('/users/:id', (req, res) => {
+  const u = target(req);
+  if (['user', 'admin'].includes(req.body.role)) q.run('UPDATE users SET role = ? WHERE id = ?', req.body.role, u.id);
+  if (req.body.disabled !== undefined) {
+    q.run('UPDATE users SET disabled = ? WHERE id = ?', !!req.body.disabled, u.id);
+    if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
+  }
+  res.json({ ok: true });
+});
+
+// Mot de passe oublié : un lien à transmettre soi-même à la personne (l'application n'envoie pas d'e-mail).
+router.post('/users/:id/reset-link', (req, res) => {
+  const u = target(req);
+  if (u.disabled) throw new HttpError(400, "Ce compte est suspendu : réactive-le d'abord.");
+  res.json(createResetToken(u.id));
+});
+
+router.delete('/users/:id', (req, res) => {
+  deleteUser(target(req).id);
+  res.json({ ok: true });
+});

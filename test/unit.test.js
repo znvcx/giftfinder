@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-unit-'));
+process.env.APP_SECRET = 'x'.repeat(40);
+
+const { TOPICS } = await import('../src/data/taxonomy.js');
+const { CATALOGUE } = await import('../src/data/catalogue.js');
+const { estimateAge, daysUntil } = await import('../src/services/people.js');
+const { spotTopics, anonymise, bareThing } = await import('../src/services/learn.js');
+const { sameThing } = await import('../src/services/match.js');
+const { keepFresh } = await import('../src/services/ideas.js');
+
+const liking = (...ids) => new Map(ids.map((id) => [id, { ...TOPICS.get(id), id, level: 1 }]));
+
+test('le catalogue ne renvoie qu’à des goûts existants', () => {
+  assert.ok(CATALOGUE.length > 100);
+  for (const i of CATALOGUE) {
+    for (const t of i.topics) assert.ok(TOPICS.has(t), `${i.title} : ${t}`);
+    assert.ok(i.minAge <= i.maxAge && i.priceMin <= i.priceMax, i.title);
+  }
+});
+
+test('l’âge suit les goûts et la correction', () => {
+  const child = estimateAge(liking('minecraft', 'pokemon', 'construction-en-briques'), ['enfant']);
+  assert.ok(child.known && child.to <= 17, child.label);
+  const older = estimateAge(liking('minecraft', 'pokemon', 'construction-en-briques'), ['enfant'], 1);
+  assert.ok(older.from > child.from || older.to > child.to);
+  assert.equal(estimateAge(new Map()).known, false);
+  assert.equal(child.adultOk, false);
+  assert.equal(estimateAge(new Map()).adultOk, false, 'sans rien savoir, pas d’alcool');
+});
+
+test('les goûts se repèrent dans une phrase', () => {
+  assert.deepEqual(spotTopics('les bougies et parfums d’intérieur'), ['bougies-et-parfums-d-interieur']);
+  assert.ok(spotTopics('une vieille guitare').includes('guitare-et-ukulele'));
+  assert.deepEqual(spotTopics('the end'), []);
+});
+
+test('le prénom est retiré, pas les mots qui le contiennent', () => {
+  assert.equal(anonymise('Léa aime le théâtre', 'Léa'), 'la personne aime le théâtre');
+  assert.equal(anonymise('Anna et Annabelle', 'Anna'), 'la personne et Annabelle');
+});
+
+test('objets : article retiré, variantes reconnues', () => {
+  assert.equal(bareThing('une console portable.'), 'Console portable');
+  assert.ok(sameThing('Ukulélé', 'Ukulélé pour débuter'));
+  assert.ok(!sameThing('Atelier de poterie', 'Platine vinyle'));
+});
+
+test('keepFresh écarte le possédé, le déjà vu et le hors budget', () => {
+  const i = (title, priceMin, priceMax) => ({ title, priceMin, priceMax });
+  const out = keepFresh([i('Ukulélé', 30, 50), i('Puzzle', 15, 25), i('Puzzle', 15, 25), i('Drone', 200, 400), i('Vélo', 10, 20)], { owned: ['Ukulélé'], past: ['Vélo'] }, { budget: [null, 60] });
+  assert.deepEqual(out.map((x) => x.title), ['Puzzle']);
+});
+
+test('daysUntil passe à l’année suivante', () => {
+  assert.equal(daysUntil('12-25', new Date(2026, 11, 19)), 6);
+  assert.equal(daysUntil('12-25', new Date(2026, 11, 25)), 0);
+  assert.equal(daysUntil('12-25', new Date(2026, 11, 26)), 364);
+});

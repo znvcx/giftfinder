@@ -1,0 +1,185 @@
+// Onglet « Goûts » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
+import { api } from '../api.js';
+import { state, loadTree } from '../state.js';
+import { esc, icon, $, $$, busy, toastError, plural } from '../ui.js';
+import { motif } from '../paper.js';
+
+const flat = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe');
+const LEVELS = [[-1, 'Non'], [1, 'Aime'], [2, 'Adore']];
+const LEVELS_SELF = [[-1, 'Non'], [1, 'J’aime'], [2, 'J’adore']];
+
+// Famille ouverte, gardée le temps de la visite.
+const opened = new Map();
+
+export async function mount(root, ctx) {
+  const { id, self } = ctx;
+  const [tree, data] = await Promise.all([loadTree(), api.get(`/people/${id}/tastes`)]);
+  let tastes = new Map(data.tastes.map((t) => [t.id, t]));
+  let wants = data.wants;
+  const open = new Set();
+  const suggestions = new Map();
+  // La seule branche dont le champ « Préciser » est ouvert : sinon la page se couvre de champs vides.
+  let writing = null;
+  const heavy = () => tree.map((r) => [r.id, [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length]).sort((a, b) => b[1] - a[1])[0];
+  let cat = opened.get(id) || (heavy()[1] ? heavy()[0] : tree[0].id);
+  let query = '';
+
+  root.innerHTML = `
+    <div class="tastes">
+      <div class="cats-col">
+        <label class="sr" for="find">Chercher un goût</label>
+        <div class="find">${icon('search')}<input id="find" type="search" placeholder="Chercher un goût" autocomplete="off"></div>
+        <nav class="cats" aria-label="Grandes familles"></nav>
+      </div>
+      <div class="branch"></div>
+    </div>`;
+  const cats = $('.cats', root);
+  const branch = $('.branch', root);
+
+  const level = (t) => tastes.get(t)?.level ?? null;
+  const customs = (parent) => [...tastes.values()].filter((t) => t.custom && t.parent === parent);
+  const hasBelow = (n) => customs(n.id).length > 0 || n.children.some((c) => level(c.id) != null || hasBelow(c));
+
+  function paintCats() {
+    cats.innerHTML = tree
+      .map((r) => {
+        const n = [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length;
+        return `<button type="button" class="cat" data-cat="${r.id}" ${r.id === cat && !query ? 'aria-current="true"' : ''}>${motif(r.id, 'var(--encre)', 'var(--beurre)')}<span>${esc(r.label)}</span>${n ? `<b aria-label="${plural(n, 'goût connu', 'goûts connus')}">${n}</b>` : ''}</button>`;
+      })
+      .join('');
+  }
+
+  /** Boutons Non / Aime / Adore. La parole de la personne elle-même ne se modifie pas à sa place. */
+  function meter(t, label) {
+    const x = tastes.get(t);
+    if (!self && x?.source === 'self') return `<span class="said">${esc({ '-1': 'N’aime pas', 1: 'Aime', 2: 'Adore' }[x.level])}, dit par ${esc(ctx.p.name)}</span>`;
+    return `<span class="meter" role="group" aria-label="${esc(label)}">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${x?.level === v}">${l}</button>`).join('')}</span>`;
+  }
+
+  function row(n) {
+    const kids = n.children.length > 0;
+    const lv = level(n.id);
+    // Une branche s'ouvre quand on aime ce qu'elle contient, ou à la demande.
+    const isOpen = open.has(n.id) || (!open.has(`-${n.id}`) && (lv > 0 || hasBelow(n)));
+    const mine = customs(n.id);
+    return `<li class="topic lv-${lv ?? 0}" data-topic="${n.id}">
+      <div class="topic-row">
+        <button type="button" class="topic-name" data-open aria-expanded="${isOpen}">${icon('right')}<span>${esc(n.label)}</span></button>
+        ${meter(n.id, n.label)}
+      </div>
+      ${isOpen ? `<div class="topic-in">${kids ? `<ul>${n.children.map(row).join('')}</ul>` : ''}${mine.length ? `<ul>${mine.map(customRow).join('')}</ul>` : ''}${preciser(n)}</div>` : ''}
+    </li>`;
+  }
+  const customRow = (t) => `<li class="topic lv-${t.level}" data-topic="${t.id}"><div class="topic-row"><span class="topic-name topic-own">${esc(t.label)}</span>${meter(t.id, t.label)}</div></li>`;
+  function preciser(n) {
+    const s = suggestions.get(n.id);
+    if (writing !== n.id) return `<p class="more-open"><button type="button" class="link" data-write="${n.id}">${icon('plus')}Préciser ${esc(n.label)}</button></p>`;
+    return `<form class="more" data-more="${n.id}"><label class="sr" for="more-${n.id}">Préciser ${esc(n.label)}</label><input id="more-${n.id}" name="label" maxlength="60" placeholder="Un nom, une marque, un style…" autocomplete="off"><button class="btn btn-sm">Ajouter</button>
+      ${state.me.ai.available ? `<button type="button" class="link" data-refine="${n.id}">${s ? 'D’autres pistes' : 'Proposer des pistes'}</button>` : ''}
+      ${s?.length ? `<div class="hints">${s.map((l) => `<button type="button" class="hint" data-hint="${esc(l)}">${icon('plus')}${esc(l)}</button>`).join('')}</div>` : ''}</form>`;
+  }
+
+  function paintBranch() {
+    if (query) {
+      const q = flat(query);
+      const hits = [...state.nodes.values()].filter((n) => flat(n.label).includes(q)).slice(0, 30);
+      const own = [...tastes.values()].filter((t) => t.custom && flat(t.label).includes(q));
+      branch.innerHTML = `<h2 class="h2">${hits.length + own.length ? 'Résultats' : `Rien pour « ${esc(query)} »`}</h2>${hits.length + own.length ? `<ul class="topics">${hits.map(row).join('')}${own.map(customRow).join('')}</ul>` : '<p>Ouvre la famille la plus proche et ajoute-le avec « Préciser ».</p>'}`;
+      return;
+    }
+    const r = state.nodes.get(cat);
+    const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
+    const own = customs(r.id);
+    branch.innerHTML = `<div class="branch-head lv-${level(r.id) ?? 0}" data-topic="${r.id}"><h2 class="h2">${esc(r.label)}</h2>${meter(r.id, r.label)}</div>
+      <ul class="topics">${r.children.map(row).join('')}${own.map(customRow).join('')}</ul>${preciser(r)}${roots}`;
+  }
+  const paint = () => {
+    paintCats();
+    paintBranch();
+  };
+  const take = (d) => {
+    tastes = new Map(d.tastes.map((t) => [t.id, t]));
+    wants = d.wants;
+    ctx.update(d.person);
+  };
+  /** Redessine sans perdre la position du clavier. */
+  const keepFocus = (selector) => {
+    paint();
+    selector && $(selector, root)?.focus({ preventScroll: true });
+  };
+  paint();
+
+  const add = (parent, label, btn) =>
+    busy(btn, async () => {
+      take(await api.post(`/people/${id}/tastes/custom`, { parent, label }));
+      open.add(parent);
+      if (suggestions.has(parent)) suggestions.set(parent, suggestions.get(parent).filter((l) => l !== label));
+      keepFocus(`#more-${CSS.escape(parent)}`);
+    });
+
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cat) {
+      cat = b.dataset.cat;
+      opened.set(id, cat);
+      query = $('#find', root).value = '';
+      keepFocus(`[data-cat="${cat}"]`);
+    } else if (b.dataset.level) {
+      const topic = b.closest('[data-topic]').dataset.topic;
+      const v = Number(b.dataset.level);
+      const next = level(topic) === v ? null : v;
+      const before = tastes.get(topic);
+      // Affiché tout de suite ; remis en place si le serveur refuse.
+      const n = state.nodes.get(topic);
+      if (next == null) tastes.delete(topic);
+      else tastes.set(topic, { ...(before || { id: topic, label: n?.label, root: n?.root, parent: n?.parent, source: self ? 'self' : 'others' }), level: next });
+      if (next > 0) open.delete(`-${topic}`);
+      keepFocus(`[data-topic="${CSS.escape(topic)}"] [data-level="${v}"]`);
+      try {
+        take(await api.put(`/people/${id}/tastes`, { topic, level: next }));
+      } catch (err) {
+        if (before) tastes.set(topic, before);
+        else tastes.delete(topic);
+        toastError(err);
+        paint();
+      }
+    } else if (b.hasAttribute('data-open')) {
+      const t = b.closest('[data-topic]').dataset.topic;
+      const was = b.getAttribute('aria-expanded') === 'true';
+      open.delete(t);
+      open.delete(`-${t}`);
+      open.add(was ? `-${t}` : t);
+      paintBranch();
+      $(`[data-topic="${CSS.escape(t)}"] [data-open]`, root)?.focus({ preventScroll: true });
+    } else if (b.dataset.write) {
+      writing = b.dataset.write;
+      paintBranch();
+      $(`#more-${CSS.escape(writing)}`, root).focus();
+    } else if (b.dataset.refine) {
+      const t = b.dataset.refine;
+      await busy(b, async () => {
+        const { labels } = await api.post(`/people/${id}/tastes/refine`, { topic: t });
+        suggestions.set(t, labels);
+        paintBranch();
+      });
+    } else if (b.dataset.hint) add(b.closest('[data-more]').dataset.more, b.dataset.hint, b);
+    else if (b.dataset.unwant)
+      busy(b, async () => {
+        await api.del(`/people/${id}/cards`, { key: b.dataset.unwant });
+        take(await api.get(`/people/${id}/tastes`));
+        paint();
+      });
+  });
+  root.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-more]');
+    if (!f) return;
+    e.preventDefault();
+    if (f.label.value.trim()) add(f.dataset.more, f.label.value.trim(), $('.btn', f));
+  });
+  $('#find', root).addEventListener('input', (e) => {
+    query = e.target.value.trim();
+    $$('.cat', cats).forEach((c) => c.toggleAttribute('aria-current', !query && c.dataset.cat === cat));
+    paintBranch();
+  });
+}

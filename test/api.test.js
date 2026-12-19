@@ -1,0 +1,246 @@
+// De bout en bout : vrai serveur, vraie base, faux moteur IA compatible OpenAI.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-'));
+let server;
+let llm;
+let base;
+const asked = [];
+let reply = () => ({});
+
+const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+
+/** Un navigateur : garde son cookie, envoie l'en-tête attendu. */
+function browser() {
+  let cookie = '';
+  const call = async (method, url, body, headers = { 'x-giftfinder': '1' }) => {
+    const res = await fetch(`${base}/api${url}`, { method, headers: { 'content-type': 'application/json', cookie, ...headers }, body: body && JSON.stringify(body) });
+    const set = res.headers.getSetCookie()[0];
+    if (set) cookie = set.split(';')[0];
+    return { status: res.status, data: await res.json().catch(() => ({})) };
+  };
+  const ok = (method) => async (url, body) => {
+    const r = await call(method, url, body);
+    assert.ok(r.status < 300, `${method} ${url} : ${r.status} ${JSON.stringify(r.data)}`);
+    return r.data;
+  };
+  return { call, get: ok('GET'), post: ok('POST'), put: ok('PUT'), patch: ok('PATCH'), del: ok('DELETE') };
+}
+let n = 0;
+async function account(name, extra = {}) {
+  const b = browser();
+  await b.post('/auth/register', { name, email: `${name.toLowerCase()}${++n}@exemple.org`, password: 'un mot de passe long', ...extra });
+  return b;
+}
+const token = (p) => p.split('/').at(-1);
+
+let camille;
+
+before(async () => {
+  llm = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = JSON.parse(raw);
+      asked.push(body.messages.map((m) => m.content).join('\n'));
+      const out = reply(body);
+      if (out === null) return res.writeHead(500).end('{}');
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }));
+    });
+  });
+  await listen(llm);
+  const probe = http.createServer();
+  const port = await listen(probe);
+  await new Promise((r) => probe.close(r));
+  base = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.resolve(import.meta.dirname, '../src/server.js')], {
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, APP_SECRET: 'x'.repeat(40), ALLOW_PRIVATE_URLS: 'true', SETUP_CODE: '', BASE_PATH: '/', SECURE_COOKIES: 'false', ALLOW_REGISTRATION: 'true' },
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(`${base}/api/about`).then((r) => r.ok, () => false)) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  camille = await account('Camille');
+});
+
+after(async () => {
+  llm.close();
+  llm.closeAllConnections();
+  const gone = new Promise((r) => server.once('exit', r));
+  server.kill();
+  await gone;
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+test('le premier compte administre, les suivants non', async () => {
+  assert.equal((await camille.get('/auth/me')).user.role, 'admin');
+  const b = await account('Basile');
+  assert.equal((await b.get('/auth/me')).user.role, 'user');
+  assert.equal((await b.call('GET', '/admin')).status, 403);
+});
+
+test('sans session ni en-tête attendu, rien ne passe', async () => {
+  assert.equal((await browser().call('GET', '/home')).status, 401);
+  assert.equal((await camille.call('POST', '/people', { name: 'X' }, {})).status, 403);
+});
+
+test('un profil n’est visible que de ceux qui le partagent', async () => {
+  const { person } = await camille.post('/people', { name: 'Secret', relation: 'ami' });
+  const other = await account('Dominique');
+  for (const [m, u] of [['GET', ''], ['GET', '/ideas'], ['GET', '/notes'], ['GET', '/tastes'], ['PATCH', ''], ['DELETE', '']]) {
+    assert.equal((await other.call(m, `/people/${person.id}${u}`, m === 'PATCH' ? { name: 'Y' } : undefined)).status, 404, `${m} ${u}`);
+  }
+});
+
+test('la personne concernée ne voit jamais ce que ses proches préparent', async () => {
+  const { person } = await camille.post('/people', { name: 'Léa', relation: 'conjoint' });
+  const u = `/people/${person.id}`;
+  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
+  await camille.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Raku confidentiel' });
+  await camille.post(`${u}/notes`, { kind: 'talked', text: 'un voyage surprise au Japon' });
+  await camille.post(`${u}/belongings`, { label: 'Tour de potier cachée' });
+  await camille.post(`${u}/ideas/own`, { title: 'Bague fiançailles' });
+  await camille.post(`${u}/ideas`, { occasion: 'Noël' });
+
+  const lea = await account('Léa');
+  const mine = (await lea.get('/home')).self.id;
+  await lea.put(`/people/${mine}/tastes`, { topic: 'trail', level: 1 });
+
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  // Camille ne peut pas se servir de son propre lien.
+  assert.equal((await camille.call('POST', `/invites/${token(link)}/accept`, {})).status, 409);
+  assert.equal((await lea.post(`/invites/${token(link)}/accept`, {})).person, person.id);
+
+  const seen = [await lea.get('/home'), await lea.get(u), await lea.get(`${u}/tastes`), await lea.get(`${u}/notes`), await lea.get(`${u}/belongings`), await lea.get(`${u}/cards`), await lea.get(`${u}/invites`), await lea.get('/me/export')];
+  const text = JSON.stringify(seen);
+  for (const secret of ['Raku', 'surprise', 'potier', 'Bague', 'ageShift', '"kept"', '"reserved"']) assert.ok(!text.includes(secret), `${secret} a fuité`);
+  assert.deepEqual(seen[2].tastes.map((t) => t.id), ['trail'], 'seulement ses propres goûts');
+  assert.equal((await lea.call('GET', `${u}/ideas`)).status, 403);
+  assert.equal((await lea.call('POST', `${u}/ideas`, {})).status, 403);
+
+  // Les deux profils sont réunis, et ce que Léa dit arrive chez Camille.
+  const t = (await camille.get(`${u}/tastes`)).tastes;
+  assert.equal(t.find((x) => x.id === 'trail').source, 'self');
+  assert.ok(t.some((x) => x.id === 'poterie'));
+  // La parole de Léa l'emporte.
+  await lea.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
+  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((x) => x.id === 'poterie').level, -1);
+
+  // Un lien « proche » ne la laisse pas passer de l'autre côté.
+  const { path: side } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+  assert.equal((await lea.call('POST', `/invites/${token(side)}/accept`, { relation: 'ami' })).status, 409);
+  // Et le lien déjà utilisé ne marche plus.
+  assert.equal((await browser().call('GET', `/invites/${token(link)}`)).status, 404);
+});
+
+test('à plusieurs : idées partagées, réservation exclusive, départ', async () => {
+  const { person } = await camille.post('/people', { name: 'Papi', relation: 'grand-parent' });
+  const u = `/people/${person.id}`;
+  const sis = await account('Inès');
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+  await sis.post(`/invites/${token(link)}/accept`, { relation: 'grand-parent' });
+  const [idea] = (await camille.post(`${u}/ideas/own`, { title: 'Sécateur japonais' })).ideas;
+  await sis.patch(`${u}/ideas/${idea.id}`, { status: 'reserved' });
+  const seen = (await camille.get(`${u}/ideas`)).ideas[0];
+  assert.deepEqual([seen.status, seen.holder, seen.mine], ['reserved', 'Inès', false]);
+  assert.equal((await camille.call('PATCH', `${u}/ideas/${idea.id}`, { status: 'given' })).status, 409);
+  await sis.del(u);
+  assert.equal((await camille.get(`${u}/ideas`)).ideas[0].status, 'kept');
+  assert.equal((await sis.call('GET', u)).status, 404);
+});
+
+test('cartes : répondre fait avancer, annuler rend la question', async () => {
+  const { person } = await camille.post('/people', { name: 'Hugo', relation: 'enfant' });
+  const u = `/people/${person.id}`;
+  const { cards } = await camille.get(`${u}/cards`);
+  assert.ok(cards.length >= 4);
+  const c = cards.find((x) => x.type === 'topic');
+  assert.equal((await camille.post(`${u}/cards`, { key: c.key, answer: 'love' })).person.likes, 1);
+  assert.ok(!(await camille.get(`${u}/cards`)).cards.some((x) => x.key === c.key));
+  assert.equal((await camille.del(`${u}/cards`, { key: c.key })).person.likes, 0);
+});
+
+test('carnet : un achat devient un objet possédé, jamais reproposé', async () => {
+  const { person } = await camille.post('/people', { name: 'Noé', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  for (const t of ['poterie', 'vinyles', 'trail']) await camille.put(`${u}/tastes`, { topic: t, level: 2 });
+  const first = (await camille.post(`${u}/ideas`, {})).ideas;
+  const { note } = await camille.post(`${u}/notes`, { kind: 'bought', text: 'une platine vinyle' });
+  assert.deepEqual((await camille.get(`${u}/belongings`)).belongings.map((b) => b.label), ['Platine vinyle']);
+  assert.equal(note.learned[0].type, 'own');
+  await camille.patch(`${u}/ideas/${first[0].id}`, { status: 'owned' });
+  const again = (await camille.post(`${u}/ideas`, {})).ideas.filter((i) => i.status === 'new').map((i) => i.title);
+  assert.ok(again.length);
+  for (const i of first) assert.ok(!again.includes(i.title), `${i.title} revient`);
+});
+
+test('avec une IA : anonymat, doublons retirés, panne, quota', async () => {
+  await camille.post('/admin/engines', { provider: 'openai_compatible', model: 'faux', baseUrl: `http://127.0.0.1:${llm.address().port}/v1` });
+  const sam = await account('Sam');
+  assert.equal((await sam.get('/auth/me')).ai.available, true);
+  const { person } = await sam.post('/people', { name: 'Zoé Martin', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  await sam.post(`${u}/belongings`, { label: 'Ukulélé' });
+
+  reply = () => ({ topics: [{ id: 'poterie', level: 2 }, { id: 'inventé', level: 1 }], details: [{ parent: 'poterie', label: 'Raku', level: 1 }], owned: [] });
+  const { note } = await sam.post(`${u}/notes`, { kind: 'talked', text: 'Zoé rêve de cuire du raku' });
+  const read = await sam.post(`${u}/notes/${note.id}/learn`);
+  assert.deepEqual(read.note.learned.map((l) => l.label).sort(), ['Poterie', 'Raku']);
+
+  const idea = (title, priceMin = 20, priceMax = 40) => ({ title, why: 'Parce que.', basedOn: ['Poterie'], priceMin, priceMax, kind: 'objet', search: title });
+  reply = () => ({ ideas: [idea('Ukulélé pour débuter'), idea('Kit de cuisson raku'), idea('Four de potier', 900, 1500)] });
+  const r = await sam.post(`${u}/ideas`, { occasion: 'Fête de Zoé', max: 50, wish: 'Martin adore le bleu' });
+  assert.equal(r.notice, null);
+  assert.deepEqual(r.ideas.map((i) => i.title), ['Kit de cuisson raku']);
+  assert.ok(asked.length >= 2);
+  for (const p of asked) assert.ok(!/zoé|martin/i.test(p), 'le prénom est parti chez l’IA');
+  assert.ok(asked.at(-1).includes('Ukulélé'), 'l’IA sait ce qui est déjà là');
+
+  reply = () => null;
+  const down = await sam.post(`${u}/ideas`, {});
+  assert.equal(down.notice, 'error');
+  assert.ok(down.found > 0, 'le catalogue prend le relais');
+
+  await camille.patch('/admin/settings', { dailyQuota: 1 });
+  assert.equal((await sam.post(`${u}/ideas`, {})).notice, 'quota');
+  // Les clés ne ressortent jamais.
+  assert.ok(!JSON.stringify(await camille.get('/admin')).includes('api_key'));
+});
+
+test('inscriptions fermées : une invitation suffit', async () => {
+  const { person } = await camille.post('/people', { name: 'Tata', relation: 'famille' });
+  const { path: link } = await camille.post(`/people/${person.id}/invites`, { kind: 'claim' });
+  await camille.patch('/admin/settings', { allowRegistration: false });
+  const refused = await browser().call('POST', '/auth/register', { name: 'Intrus', email: 'i@exemple.org', password: 'un mot de passe long' });
+  assert.equal(refused.status, 403);
+  const tata = await account('Tata', { invite: token(link) });
+  await tata.post(`/invites/${token(link)}/accept`, {});
+  assert.equal((await tata.get('/home')).self.id, person.id);
+  await camille.patch('/admin/settings', { allowRegistration: true });
+});
+
+test('supprimer son compte laisse les profils partagés aux autres', async () => {
+  const a = await account('Alex');
+  const b = camille;
+  const { person } = await a.post('/people', { name: 'Mamie', relation: 'grand-parent' });
+  const { path: link } = await a.post(`/people/${person.id}/invites`, { kind: 'contribute' });
+  await b.post(`/invites/${token(link)}/accept`, { relation: 'grand-parent' });
+  assert.equal((await a.call('DELETE', '/me', { password: 'faux' })).status >= 400, true);
+  await a.del('/me', { password: 'un mot de passe long' });
+  const d = await b.get(`/people/${person.id}`);
+  assert.deepEqual([d.circle.length, d.canManage], [1, true]);
+});
+
+test('les fichiers de l’interface et les polices sont servis', async () => {
+  for (const f of ['/', '/css/app.css', '/js/app.js', '/fonts/display.woff2', '/fonts/text.woff2', '/fonts/display-ext.woff2', '/fonts/text-ext.woff2', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png']) {
+    assert.equal((await fetch(base + f)).status, 200, f);
+  }
+});

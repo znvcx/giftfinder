@@ -1,0 +1,130 @@
+// Petits outils d'interface : échappement, français, icônes, notifications.
+import { paper, bow, stretch, palette } from './paper.js';
+
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/** « de Léa », « d'Anna » (texte brut, à échapper). */
+export const de = (name) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(name) ? `d’${name}` : `de ${name}`);
+export const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
+export const inDays = (n) => (n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : `dans ${n} jours`);
+export const listWords = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} et ${a.at(-1)}`);
+export const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+export const dayMonth = (mmdd) => {
+  const [m, d] = mmdd.split('-').map(Number);
+  return new Date(2024, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+};
+export const money = (a, b, currency) => {
+  const f = (n, o = {}) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency, maximumFractionDigits: 0, ...o }).format(n);
+  if (b == null) return '';
+  if (b === 0) return 'Gratuit';
+  return a && a !== b ? `${a} à ${f(b)}` : f(b);
+};
+export const agoDate = (s) => new Date(`${String(s).replace(' ', 'T')}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// ---------------------------------------------------------------- icônes (traits, 24×24)
+
+const P = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.500h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  undo: '<path d="M4 9h11a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4"/>',
+  gear: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  user: '<circle cx="12" cy="8.500" r="4"/><path d="M4.500 20.500c1.200-3.800 4-5.500 7.500-5.500s6.300 1.700 7.500 5.500"/>',
+  shield: '<path d="M12 3 4.500 6v5.500c0 4.600 3.200 8.200 7.500 9.500 4.300-1.300 7.500-4.900 7.500-9.500V6z"/>',
+  logout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',
+  external: '<path d="M14 4h6v6m0-6-9 9M18 14v6H4V6h6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  cards: '<rect x="6.500" y="3.500" width="11" height="15" rx="1.500"/><path d="M4 7v12.500a1.500 1.500 0 0 0 1.500 1.500H15"/>',
+  gift: '<path d="M4 11h16v9H4zM3 7.500h18V11H3zM12 7.500V20M12 7.500C9 7.500 7 6.500 7 5s3-2.500 5 2.500c2-5 5-4 5-2.500s-2 2.500-5 2.500"/>',
+  eye: '<path d="M3 3l18 18M10 6a9 9 0 0 1 11.500 6 13 13 0 0 1-3 4M6.500 8A13 13 0 0 0 2.500 12 10 10 0 0 0 15 18"/>',
+};
+export const icon = (name) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+/** Logo : une étiquette et son fil. */
+export const wordmark = (name) =>
+  `<svg class="brand-mark" viewBox="0 0 40 32" aria-hidden="true"><path d="M11 3h26v26H11L2 16z" fill="currentColor"/><circle cx="12" cy="16" r="3" fill="var(--sol)"/></svg><span class="brand-name">${esc(name)}</span>`;
+
+/** Le paquet d'une personne : son papier, le ruban, le nœud, l'étiquette. */
+export function parcel(p) {
+  const rib = `style="--rib:${palette(p.palette).r}"`;
+  return `${paper(p, { scale: 0.82 })}<span class="rib rib-v" ${rib}></span><span class="rib rib-h" ${rib}></span>${bow(p)}${nameTag(p)}`;
+}
+export const nameTag = (p, el = 'span', under = '') =>
+  `<span class="tag"><${el} class="tag-name" style="--w:${stretch(p.name)}">${esc(p.name)}</${el}>${under ? `<span class="tag-sub">${esc(under)}</span>` : ''}</span>`;
+
+// ---------------------------------------------------------------- notifications
+
+export function toast(message, { kind = 'info', action, onAction, ms = 4500 } = {}) {
+  const box = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = `toast toast-${kind}`;
+  el.innerHTML = `<span>${esc(message)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+  el.querySelector('button')?.addEventListener('click', () => {
+    el.remove();
+    onAction();
+  });
+  box.replaceChildren();
+  box.append(el);
+  setTimeout(() => el.remove(), ms);
+}
+export const toastError = (err) => toast(err?.message || String(err), { kind: 'error', ms: 7000 });
+
+/** Lance une action liée à un bouton : bouton bloqué pendant l'attente, erreur affichée. Renvoie undefined si elle échoue. */
+export async function busy(btn, fn) {
+  if (btn?.getAttribute('aria-disabled') === 'true') return undefined;
+  btn?.setAttribute('aria-disabled', 'true');
+  btn?.classList.add('is-busy');
+  try {
+    return await fn();
+  } catch (err) {
+    toastError(err);
+    return undefined;
+  } finally {
+    btn?.removeAttribute('aria-disabled');
+    btn?.classList.remove('is-busy');
+  }
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export const appUrl = (hash) => `${location.origin}${location.pathname}${hash}`;
+
+/** Petite fenêtre (élément <dialog>) : renvoie l'élément, fermé par Échap, le fond ou [data-close]. */
+export function dialog(html, label) {
+  const d = document.createElement('dialog');
+  d.className = 'dialog';
+  d.setAttribute('aria-label', label);
+  d.innerHTML = `<button type="button" class="icon-btn dialog-x" data-close aria-label="Fermer">${icon('x')}</button>${html}`;
+  d.addEventListener('click', (e) => (e.target === d || e.target.closest('[data-close]')) && d.close());
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+/** Demande de confirmation ; résout à true si la personne accepte. */
+export function confirmBox(question, yes) {
+  return new Promise((resolve) => {
+    const d = dialog(`<p class="ask">${esc(question)}</p><div class="row"><button type="button" class="btn btn-main" data-yes>${esc(yes)}</button><button type="button" class="btn" data-close>Annuler</button></div>`, 'Confirmation');
+    $('[data-yes]', d).addEventListener('click', () => {
+      resolve(true);
+      d.close();
+    });
+    d.addEventListener('close', () => resolve(false));
+  });
+}

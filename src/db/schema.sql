@@ -1,0 +1,181 @@
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY,
+  uuid          TEXT NOT NULL UNIQUE,
+  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name          TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+  disabled      INTEGER NOT NULL DEFAULT 0,
+  currency      TEXT NOT NULL DEFAULT 'EUR',
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash   TEXT PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at   TEXT NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  device       TEXT NOT NULL DEFAULT '',
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+-- Moteurs IA : user_id NULL = moteur de l'instance (administration), sinon moteur personnel.
+CREATE TABLE IF NOT EXISTS ai_engines (
+  id            INTEGER PRIMARY KEY,
+  uuid          TEXT NOT NULL UNIQUE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  provider      TEXT NOT NULL,
+  model         TEXT NOT NULL,
+  label         TEXT,
+  api_key_enc   TEXT,
+  key_hint      TEXT,
+  base_url      TEXT,
+  is_default    INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'ok',
+  last_error    TEXT,
+  last_error_at TEXT,
+  price_in      REAL,
+  price_out     REAL,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ai_engines_user ON ai_engines (user_id);
+
+CREATE TABLE IF NOT EXISTS usage (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  engine_id   INTEGER REFERENCES ai_engines(id) ON DELETE SET NULL,
+  instance_ai INTEGER NOT NULL DEFAULT 1,
+  kind        TEXT NOT NULL,
+  input       INTEGER NOT NULL DEFAULT 0,
+  output      INTEGER NOT NULL DEFAULT 0,
+  cost        REAL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS usage_created ON usage (created_at);
+
+-- Une personne à qui offrir. self_user_id : son propre compte, si elle en a un et l'a relié.
+-- birthday : jour et mois seulement (MM-DD). L'année, donc l'âge, n'est jamais demandée.
+CREATE TABLE IF NOT EXISTS people (
+  id           INTEGER PRIMARY KEY,
+  uuid         TEXT NOT NULL UNIQUE,
+  name         TEXT NOT NULL,
+  palette      INTEGER NOT NULL DEFAULT 0,
+  birthday     TEXT,
+  age_shift    INTEGER NOT NULL DEFAULT 0,
+  self_user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Qui complète le profil de qui. La personne elle-même n'y figure jamais : elle verrait les surprises.
+CREATE TABLE IF NOT EXISTS members (
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  relation   TEXT NOT NULL DEFAULT 'autre',
+  role       TEXT NOT NULL DEFAULT 'contributor' CHECK (role IN ('owner', 'contributor')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (person_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS members_user ON members (user_id);
+
+-- source : 'self' = la personne l'a dit elle-même, 'others' = un proche l'a noté. La première l'emporte.
+-- level : 2 = adore, 1 = aime, -1 = n'aime pas.
+CREATE TABLE IF NOT EXISTS interests (
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  topic      TEXT NOT NULL,
+  source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  level      INTEGER NOT NULL CHECK (level IN (-1, 1, 2)),
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (person_id, topic, source)
+);
+
+-- Précisions ajoutées à la main (ou par l'IA) sous un goût de l'arbre.
+CREATE TABLE IF NOT EXISTS custom_topics (
+  uuid       TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  parent     TEXT NOT NULL,
+  label      TEXT NOT NULL,
+  source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS custom_person ON custom_topics (person_id);
+
+-- Réponses aux cartes de « Découvrir ». key : 't:goût' ou 'i:objet'. value : want, no, have, skip.
+CREATE TABLE IF NOT EXISTS answers (
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  key        TEXT NOT NULL,
+  source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  value      TEXT NOT NULL CHECK (value IN ('want', 'no', 'have', 'skip')),
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (person_id, key, source)
+);
+
+-- Ce que la personne possède déjà (pour ne pas l'offrir deux fois).
+CREATE TABLE IF NOT EXISTS belongings (
+  uuid       TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  label      TEXT NOT NULL,
+  source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  origin     TEXT,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS belongings_person ON belongings (person_id);
+
+CREATE TABLE IF NOT EXISTS notes (
+  uuid        TEXT PRIMARY KEY,
+  person_id   INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,
+  text        TEXT NOT NULL,
+  happened_on TEXT NOT NULL,
+  learned     TEXT NOT NULL DEFAULT '[]',
+  source      TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  author_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
+
+-- Idées de cadeaux. Jamais visibles par la personne concernée.
+CREATE TABLE IF NOT EXISTS ideas (
+  uuid       TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  why        TEXT NOT NULL DEFAULT '',
+  based_on   TEXT NOT NULL DEFAULT '[]',
+  price_min  INTEGER,
+  price_max  INTEGER,
+  currency   TEXT NOT NULL DEFAULT 'EUR',
+  kind       TEXT NOT NULL DEFAULT 'objet',
+  search     TEXT NOT NULL DEFAULT '',
+  occasion   TEXT NOT NULL DEFAULT '',
+  engine     TEXT NOT NULL DEFAULT 'catalogue',
+  status     TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'kept', 'reserved', 'given', 'dismissed', 'owned')),
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  holder_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ideas_person ON ideas (person_id, status);
+
+-- claim : « c'est ton profil » (usage unique). contribute : « aide-moi à le compléter ».
+CREATE TABLE IF NOT EXISTS invites (
+  uuid       TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('claim', 'contribute')),
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

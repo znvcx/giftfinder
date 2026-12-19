@@ -1,0 +1,94 @@
+# GiftFinder
+
+Note toute l'année ce que tes proches aiment, achètent ou évoquent en passant. Le moment venu, GiftFinder te propose des cadeaux qui leur ressemblent et qu'ils n'ont pas déjà.
+
+![L'accueil : un paquet par personne, imprimé avec ses goûts](docs/accueil.png)
+
+Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la clé d'IA de ton choix (Anthropic, OpenAI, Gemini, Mistral, ou tout serveur compatible OpenAI comme Ollama), et aussi sans IA, grâce à un catalogue intégré.
+
+*English: GiftFinder is a self-hosted gift idea app. Each person gets a taste profile, filled in by their relatives and optionally by themselves, from broad categories down to fine details. An AI engine of your choice (bring your own key) suggests gifts that fit their tastes and estimated age, and the server removes anything they already own. People never see the surprises prepared for them. The interface is in French.*
+
+## Ce que ça fait
+
+- **Un profil par personne**, rempli par toi, par d'autres proches, ou par la personne elle-même avec son compte. Pas besoin qu'elle s'inscrive.
+- **Des cartes à trier** : un thème ou un objet apparaît, tu réponds « aime », « non » ou « l'a déjà ». On commence large, puis les cartes se précisent selon les réponses.
+- **Des goûts du plus large au plus fin** : 14 familles, plus de 300 goûts, et tes propres précisions en dessous (un auteur, une marque, un style).
+- **Un carnet** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
+- **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
+- **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
+- **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau.
+- **Un papier cadeau par personne** : ses motifs viennent de ses goûts, et il se remplit avec le profil.
+
+| Trier des cartes | Les goûts |
+| --- | --- |
+| ![Une carte à trier](docs/cartes.png) | ![L'arbre des goûts](docs/gouts.png) |
+
+## Les surprises restent des surprises
+
+Une personne qui relie son compte à son profil ne reçoit du serveur que ce qu'elle a écrit elle-même. Les goûts ajoutés par ses proches, leurs notes, les objets qu'ils ont signalés et toutes les idées lui restent invisibles. Le filtre est côté serveur, et un test le vérifie.
+
+Une limite : la personne qui administre l'instance a accès à la base de données, donc techniquement à tout.
+
+## Essayer
+
+Il faut [Node.js](https://nodejs.org) 22.13 ou plus récent.
+
+```bash
+git clone https://github.com/znvcx/giftfinder
+cd giftfinder
+npm install
+npm run demo
+```
+
+Ouvre <http://127.0.0.1:3100> et connecte-toi avec `demo@exemple.org` et le mot de passe `papier ciseaux ruban`. La démonstration utilise une famille inventée et une base à part (`data-demo/`), recréée à chaque lancement.
+
+## Installer
+
+```bash
+cp .env.example .env   # facultatif : les valeurs par défaut conviennent pour un usage local
+npm start
+```
+
+Le premier compte créé devient administrateur. Sur un serveur accessible de l'extérieur, règle d'abord dans `.env` :
+
+- `SETUP_CODE`, pour que personne d'autre ne puisse créer ce premier compte administrateur ;
+- `SECURE_COOKIES=true`, derrière un reverse proxy en HTTPS ;
+- `APP_SECRET`, ou garde une copie du fichier `.secret` créé au premier démarrage : sans lui, les clés d'IA enregistrées sont illisibles.
+
+À sauvegarder : le dossier `data/` et, séparément, le secret.
+
+```bash
+npm run make-admin -- adresse@exemple.org   # nommer un administrateur
+npm run reset-link -- adresse@exemple.org   # lien de mot de passe oublié
+```
+
+## Brancher une IA
+
+Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute l'instance, avec une limite d'appels par personne et un budget mensuel réglables. Chacun peut aussi brancher sa propre clé dans **Mon compte**. Les clés sont chiffrées dans la base et ne reviennent jamais au navigateur.
+
+Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
+
+Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'API d'Anthropic : si un modèle refuse une demande, un autre y répond.
+
+## Développer
+
+```bash
+npm run dev
+npm test
+```
+
+Node, Express et SQLite (`node:sqlite`) côté serveur ; modules JavaScript sans cadriciel ni étape de construction côté navigateur.
+
+| Dossier | Contenu |
+| --- | --- |
+| `src/data/` | l'arbre des goûts et le catalogue |
+| `src/services/` | âge, cartes, notes, idées, partage |
+| `src/llm/` | les fournisseurs d'IA |
+| `public/js/paper.js` | le papier cadeau génératif |
+| `test/` | tests unitaires et de bout en bout, avec un faux moteur d'IA |
+
+Ajouter un goût ou un cadeau se fait dans `src/data/`. Les tests signalent une référence cassée.
+
+## Licence
+
+[MIT](LICENSE). Polices [Anybody](https://github.com/Etcetera-Type-Co/Anybody) et [Wix Madefor Text](https://github.com/wix-incubator/wixmadefor), sous licence OFL. GiftFinder reprend la base technique de [MovieFinder](https://github.com/znvcx/moviefinder).

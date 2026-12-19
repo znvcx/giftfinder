@@ -1,0 +1,178 @@
+// Les personnes à qui offrir : accès, profil de goûts, estimation de l'âge.
+//
+// Règle qui protège les surprises : la personne elle-même (as = 'self') ne voit que ce qu'elle a écrit.
+// Ce que notent ses proches (source = 'others'), et toutes les idées de cadeaux, ne lui sont jamais envoyés.
+import { q } from '../db/index.js';
+import { HttpError } from '../lib/util.js';
+import { TOPICS, pathOf } from '../data/taxonomy.js';
+
+export const RELATIONS = {
+  conjoint: 'Ma moitié',
+  enfant: 'Mon enfant',
+  parent: 'Mon parent',
+  fratrie: 'Frère ou sœur',
+  'petit-enfant': 'Petit-enfant',
+  'grand-parent': 'Grand-parent',
+  famille: 'Famille',
+  ami: 'Ami ou amie',
+  collegue: 'Collègue',
+  autre: 'Autre',
+};
+// Ce que l'IA reçoit à la place du nom.
+export const RELATION_HINT = { conjoint: 'conjoint ou conjointe', enfant: 'fils ou fille', parent: 'père ou mère', fratrie: 'frère ou sœur', 'petit-enfant': 'petit-enfant', 'grand-parent': 'grand-parent', famille: 'membre de la famille', ami: 'ami ou amie', collegue: 'collègue', autre: 'proche' };
+
+/** Retrouve une personne et le rôle du compte auprès d'elle ; 404 si elle ne lui est pas accessible. */
+export function access(userId, personUuid) {
+  const p = q.one('SELECT * FROM people WHERE uuid = ?', String(personUuid));
+  if (p?.self_user_id === userId) return { ...p, as: 'self', source: 'self', relation: null, role: 'self' };
+  const m = p && q.one('SELECT * FROM members WHERE person_id = ? AND user_id = ?', p.id, userId);
+  if (!m) throw new HttpError(404, "Ce profil n'existe pas, ou tu n'y as pas accès.");
+  return { ...p, as: 'giver', source: 'others', relation: m.relation, role: m.role };
+}
+
+export function requireGiver(p) {
+  if (p.as !== 'giver') throw new HttpError(403, 'Cette page garde des surprises : elle est réservée à tes proches.');
+  return p;
+}
+
+/**
+ * Goûts retenus : Map(id → { id, label, path, root, level, source, custom }).
+ * Quand la personne et un proche ne disent pas la même chose, la personne a raison.
+ */
+export function tastes(p) {
+  const only = p.as === 'self' ? " AND source = 'self'" : '';
+  const customs = new Map(q.all(`SELECT * FROM custom_topics WHERE person_id = ?${only}`, p.id).map((c) => [`c:${c.uuid}`, c]));
+  const rows = q.all(`SELECT topic, source, level FROM interests WHERE person_id = ?${only} ORDER BY source = 'self'`, p.id);
+  const out = new Map();
+  for (const r of rows) {
+    const c = customs.get(r.topic);
+    const node = TOPICS.get(c ? c.parent : r.topic);
+    if (!node) continue;
+    out.set(r.topic, {
+      id: r.topic,
+      label: c ? c.label : node.label,
+      path: c ? [...pathOf(node.id), c.label] : pathOf(node.id),
+      root: node.root,
+      parent: c ? c.parent : node.parent,
+      depth: c ? node.depth + 1 : node.depth,
+      age: c ? null : node.age,
+      level: r.level,
+      source: r.source,
+      custom: !!c,
+    });
+  }
+  return out;
+}
+
+/** Poids des goûts par grande famille : c'est ce qui imprime le papier cadeau. */
+export function motifs(t) {
+  const out = {};
+  for (const x of t.values()) if (x.level > 0) out[x.root] = (out[x.root] || 0) + x.level;
+  return out;
+}
+
+// ---------------------------------------------------------------- âge estimé, jamais demandé
+
+const BANDS = [[2, 4], [5, 7], [8, 10], [11, 13], [14, 17], [18, 25], [26, 39], [40, 59], [60, 99]];
+const ADULT = new Set(['conjoint', 'parent', 'grand-parent', 'collegue']);
+const YOUNG = new Set(['petit-enfant', 'enfant']);
+
+function prior(relations) {
+  return BANDS.map(([lo]) => {
+    let w = 1;
+    for (const r of relations) {
+      if (ADULT.has(r)) w *= lo < 18 ? 0.01 : 1;
+      if (YOUNG.has(r)) w *= lo < 18 ? 1 : 0.35;
+      if (r === 'grand-parent') w *= lo < 40 ? 0.05 : 1;
+    }
+    return w;
+  });
+}
+
+/** À quel point un goût fréquent entre lo et hi va avec une tranche d'âge (1 = tout à fait). */
+function fit([lo, hi], [a, b]) {
+  const mid = (a + Math.min(b, 75)) / 2;
+  if (mid >= lo && mid <= hi) {
+    const edge = Math.min(mid - lo, hi - mid) / Math.max(1, (hi - lo) / 2);
+    return 0.75 + 0.25 * Math.min(1, edge * 2);
+  }
+  // L'écart compte en proportion : trois ans d'écart, c'est beaucoup à 5 ans et peu à 50.
+  const gap = mid < lo ? Math.log(lo / mid) : Math.log(mid / hi);
+  return Math.max(0.12, 0.6 * Math.exp(-2.2 * gap));
+}
+
+/**
+ * Estime une tranche d'âge d'après les goûts. Un goût précis compte, pas les branches qui le contiennent.
+ * shift : correction donnée par un proche (« plus jeune », « plus âgé »), en nombre de tranches.
+ */
+export function estimateAge(t, relations = [], shift = 0) {
+  const liked = [...t.values()].filter((x) => x.level > 0);
+  const parents = new Set(liked.map((x) => x.parent));
+  const clues = liked.filter((x) => x.age && !parents.has(x.id));
+  let w = prior(relations);
+  for (const c of clues) w = w.map((v, i) => v * fit(c.age, BANDS[i]) ** (c.level === 2 ? 1.25 : 1));
+  if (shift) {
+    // La correction déplace tout, sans jamais sortir des tranches connues.
+    const best = w.indexOf(Math.max(...w));
+    const by = Math.max(-best, Math.min(BANDS.length - 1 - best, shift));
+    w = w.map((_, i) => w[i - by] ?? 0);
+  }
+  const total = w.reduce((a, b) => a + b, 0) || 1;
+  w = w.map((v) => v / total);
+  // Plus petite suite de tranches autour de la plus probable qui réunit 60 % des chances.
+  let lo = w.indexOf(Math.max(...w));
+  let hi = lo;
+  let mass = w[lo];
+  while (mass < 0.6 && (lo > 0 || hi < w.length - 1)) {
+    if ((w[lo - 1] ?? -1) >= (w[hi + 1] ?? -1)) mass += w[--lo];
+    else mass += w[++hi];
+  }
+  const sharp = clues.filter((c) => c.age[1] - c.age[0] <= 62);
+  const [from, to] = [BANDS[lo][0], BANDS[hi][1]];
+  const adult = w.slice(5).reduce((a, b) => a + b, 0);
+  const known = shift !== 0 || (sharp.length >= 3 && hi - lo <= 3);
+  return {
+    known,
+    from,
+    to,
+    label: !known ? null : to >= 99 ? `${from} ans et plus` : `entre ${from} et ${to} ans`,
+    clues: sharp.sort((a, b) => a.age[1] - a.age[0] - (b.age[1] - b.age[0])).slice(0, 4).map((c) => c.label),
+    adultOk: adult >= 0.9 && (known || relations.some((r) => ADULT.has(r))),
+  };
+}
+
+export const relationsOf = (personId) => q.all('SELECT relation FROM members WHERE person_id = ?', personId).map((r) => r.relation);
+export const ageOf = (p, t = tastes(p)) => estimateAge(t, p.as === 'self' ? [] : relationsOf(p.id), p.as === 'self' ? 0 : p.age_shift);
+
+// ---------------------------------------------------------------- occasions
+
+export function daysUntil(mmdd, today = new Date()) {
+  const [m, d] = mmdd.split('-').map(Number);
+  const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  let t = Date.UTC(today.getFullYear(), m - 1, d);
+  if (t < t0) t = Date.UTC(today.getFullYear() + 1, m - 1, d);
+  return Math.round((t - t0) / 86_400_000);
+}
+
+/** Ce que l'interface affiche d'une personne. */
+export function publicPerson(p) {
+  const t = tastes(p);
+  const likes = [...t.values()].filter((x) => x.level > 0);
+  const out = {
+    id: p.uuid,
+    name: p.name,
+    palette: p.palette,
+    birthday: p.birthday,
+    birthdayIn: p.birthday ? daysUntil(p.birthday) : null,
+    as: p.as,
+    motifs: motifs(t),
+    likes: likes.length,
+    top: likes.sort((a, b) => b.level - a.level || b.depth - a.depth).slice(0, 5).map((x) => x.label),
+  };
+  if (p.as === 'giver') {
+    const { adultOk, ...age } = ageOf(p, t);
+    const n = Object.fromEntries(q.all('SELECT status, COUNT(*) AS n FROM ideas WHERE person_id = ? GROUP BY status', p.id).map((r) => [r.status, r.n]));
+    Object.assign(out, { relation: p.relation, relationLabel: RELATIONS[p.relation] || '', role: p.role, claimed: !!p.self_user_id, ageShift: p.age_shift, age, kept: n.kept || 0, reserved: n.reserved || 0 });
+  }
+  return out;
+}
