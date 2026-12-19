@@ -13,7 +13,7 @@ export async function render(root) {
     const label = esc(`${g.title}, pour ${p.name}`);
     const stage = g.status === 'given' ? 'given' : g.progress;
     return `<li class="fest-gift" data-person="${p.id}" data-id="${g.id}">
-      <span class="fest-title">${esc(g.title)}${g.shared ? '<small>Cadeau commun</small>' : ''}${g.feedback && FEEDBACK[g.feedback] ? `<small>${FEEDBACK[g.feedback]}</small>' : ''}</span>
+      <span class="fest-title">${esc(g.title)}${g.shared ? '<small>Cadeau commun</small>' : ''}${g.feedback && FEEDBACK[g.feedback] ? `<small>${FEEDBACK[g.feedback]}</small>` : ''}</span>
       <select data-stage aria-label="Étape : ${label}">${options([...Object.entries(STAGES), ['given', 'Offert']], stage)}</select>
       <label class="fest-paid"><span class="sr">Payé pour ${label}, en ${esc(data.currency)}</span><input data-paid inputmode="decimal" maxlength="12" autocomplete="off" placeholder="${g.planned ? `environ ${Math.round(g.planned)}` : 'Prix'}" value="${g.paid ?? ''}" ${g.shared ? 'hidden' : ''}></label></li>`;
   };
