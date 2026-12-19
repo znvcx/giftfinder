@@ -199,10 +199,19 @@ form > .btn { justify-self: start; }
 .now { padding: clamp(1.5rem, 5vw, 3.5rem) var(--gutter) 0; display: grid; gap: 0.7rem; }
 .jot { margin: clamp(1.6rem, 4vw, 2.6rem) var(--gutter) 0; display: grid; gap: 0.6rem; }
 .jot-ask { font: 650 var(--t-md) / 1.4 var(--text); }
+.jot-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.7rem; }
+.jot-row .jot-line { flex: 1 1 20rem; min-width: 0; }
 .jot-line { display: grid; grid-template-columns: 1fr auto; background: var(--feuille); border: 2px solid var(--bord); border-radius: 8px; }
 .jot-line input { border: 0 !important; background-color: transparent !important; min-height: 3.6rem; font-size: 1.12rem; }
 .jot-line .btn { margin: 0.35rem; }
+.jot-sort { flex: none; min-height: 3.6rem; padding-inline: 1.15rem; white-space: nowrap; }
 .jot-out { min-height: 1.6em; }
+.sort-pick { display: grid; gap: 0.5rem; }
+.sort-pick-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0.9rem; border: 1.5px solid var(--bord); border-radius: 8px; background: var(--champ); text-decoration: none; transition: background 0.15s, border-color 0.15s; }
+.sort-pick-item:hover, .sort-pick-item:focus-visible { background: var(--sol-2); border-color: var(--action); }
+.sort-pick-item span { display: grid; gap: 0.1rem; min-width: 0; }
+.sort-pick-item small { color: var(--encre-2); font-size: var(--t-sm); }
+.sort-pick-item .i { flex: none; color: var(--action); }
 .shelf { padding: clamp(1.5rem, 4vw, 3rem) 0 0; overflow-x: clip; }
 .pile { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 3rem; padding: 0 var(--gutter); }
 .spot { position: relative; }

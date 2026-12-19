@@ -10,14 +10,17 @@ const THEIRS = { talked: 'a parlé de', wish: 'voudrait recevoir', likes: 's’i
 const MINE = { wish: 'j’aimerais recevoir', likes: 'je m’intéresse à', bought: 'j’ai acheté ou reçu', dislikes: 'je n’aime pas, ou plus' };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
-/** people : proches, self : son propre profil. onPerson, onWishes : appelés quand un profil ou ses demandes changent. */
-export function mountCapture(box, { people, self, onPerson = () => {}, onWishes = () => {} }) {
+/** people : proches, self : son propre profil. onPerson, onWishes : appelés quand un profil ou ses demandes changent. onSort : bouton de tri des cartes à côté du champ. */
+export function mountCapture(box, { people, self, onPerson = () => {}, onWishes = () => {}, onSort = null }) {
   const only = people.length === 1 ? people[0].id : people.length ? null : 'me';
   box.innerHTML = `<form class="jot" autocomplete="off">
       <label class="jot-ask" for="jot-text">${people.length ? 'Quelque chose à retenir ?' : 'Et toi, qu’est-ce qui te ferait plaisir ?'}</label>
-      <div class="jot-line">
-        <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
-        <button class="btn btn-main">Noter</button>
+      <div class="jot-row">
+        <div class="jot-line">
+          <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
+          <button class="btn btn-main">Noter</button>
+        </div>
+        ${onSort ? `<button type="button" class="btn jot-sort" data-sort>${icon('cards')}Trier des cartes</button>` : ''}
       </div>
       <div class="jot-read" hidden>
         <label class="sr" for="jot-who">De qui parles-tu ?</label>
@@ -63,6 +66,9 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
   kind.addEventListener('change', () => {
     fixed.kind = true;
     understand();
+  });
+  $('[data-sort]', form)?.addEventListener('click', () => {
+    onSort(text.value.trim() || fixed.who ? who.value : '');
   });
 
   const waiting = () => {

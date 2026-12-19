@@ -220,6 +220,38 @@ function paintMine(box, self, wishes) {
     : '';
 }
 
+function openCardSort(people, self, selectedWho) {
+  if (selectedWho === 'me' || !people.length) {
+    location.hash = `#/p/${self.id}/sort`;
+    return;
+  }
+  if (selectedWho) {
+    location.hash = `#/p/${selectedWho}/sort`;
+    return;
+  }
+  if (people.length === 1) {
+    location.hash = `#/p/${people[0].id}/sort`;
+    return;
+  }
+  const byLikes = [...people].sort((a, b) => a.likes - b.likes || byName(a, b));
+  const d = dialog(
+    `<h2 class="h2">Trier des cartes</h2>
+    <p>Pour qui veux-tu préciser les goûts ?</p>
+    <ul class="sort-pick">
+      ${byLikes
+        .map(
+          (p) => `<li><a class="sort-pick-item" href="#/p/${p.id}/sort"><span><b>${esc(p.name)}</b><small>${esc(p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Papier encore uni')}</small></span>${icon('cards')}</a></li>`
+        )
+        .join('')}
+      <li><a class="sort-pick-item" href="#/p/${self.id}/sort"><span><b>Moi</b><small>Préciser mes propres goûts</small></span>${icon('cards')}</a></li>
+    </ul>`,
+    'Trier des cartes'
+  );
+  d.addEventListener('click', (e) => {
+    if (e.target.closest('a[href]')) d.close();
+  });
+}
+
 export async function render(root) {
   const { people, self, christmasIn, customEvents = [], asks, question } = await api.get('/home');
   rememberPeople(people, self);
@@ -227,7 +259,13 @@ export async function render(root) {
   const mount = (onPerson) => {
     const mine = $('[data-mine]', root);
     paintMine(mine, self, self.wishes);
-    mountCapture($('[data-capture]', root), { people, self, onPerson, onWishes: (w) => paintMine(mine, self, w) });
+    mountCapture($('[data-capture]', root), {
+      people,
+      self,
+      onPerson,
+      onWishes: (w) => paintMine(mine, self, w),
+      onSort: (who) => openCardSort(people, self, who),
+    });
   };
 
   if (!people.length) {
