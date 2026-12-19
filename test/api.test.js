@@ -42,6 +42,7 @@ async function account(name, extra = {}) {
 const token = (p) => p.split('/').at(-1);
 
 let camille;
+let basile;
 
 before(async () => {
   llm = http.createServer((req, res) => {
@@ -93,7 +94,8 @@ after(async () => {
 
 test('le premier compte administre, les suivants non', async () => {
   assert.equal((await camille.get('/auth/me')).user.role, 'admin');
-  const b = await account('Basile');
+  basile = await account('Basile');
+  const b = basile;
   assert.equal((await b.get('/auth/me')).user.role, 'user');
   assert.equal((await b.call('GET', '/admin')).status, 403);
 });
@@ -105,7 +107,7 @@ test('sans session ni en-tête attendu, rien ne passe', async () => {
 
 test('un profil n’est visible que de ceux qui le partagent', async () => {
   const { person } = await camille.post('/people', { name: 'Secret', relation: 'ami' });
-  const other = await account('Dominique');
+  const other = basile;
   for (const [m, u] of [['GET', ''], ['GET', '/ideas'], ['GET', '/notes'], ['GET', '/tastes'], ['PATCH', ''], ['DELETE', '']]) {
     assert.equal((await other.call(m, `/people/${person.id}${u}`, m === 'PATCH' ? { name: 'Y' } : undefined)).status, 404, `${m} ${u}`);
   }
@@ -150,6 +152,48 @@ test('la personne concernée ne voit jamais ce que ses proches préparent', asyn
   assert.equal((await lea.call('POST', `/invites/${token(side)}/accept`, { relation: 'ami' })).status, 409);
   // Et le lien déjà utilisé ne marche plus.
   assert.equal((await browser().call('GET', `/invites/${token(link)}`)).status, 404);
+});
+
+test('cadeaux demandés : en tête pour les proches, sans rien révéler à la personne', async () => {
+  const { person } = await camille.post('/people', { name: 'Tom', relation: 'enfant' });
+  const u = `/people/${person.id}`;
+  const heard = await camille.post(`${u}/wishes`, { title: 'Jeu Zelda' });
+  assert.deepEqual([heard.person.wishes, heard.person.kept], [1, 0]);
+  assert.equal((await camille.call('POST', `${u}/wishes`, { title: 'jeu zelda' })).status, 409);
+
+  const tom = await account('Tom');
+  const before = (await tom.get('/home')).self;
+  assert.equal(before.followed, false);
+  await tom.post(`/people/${before.id}/wishes`, { title: 'Vélo bleu' });
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await tom.post(`/invites/${token(link)}/accept`, {});
+  const mine = async () => (await tom.get(`${u}/wishes`)).wishes.map((w) => w.title);
+  assert.deepEqual(await mine(), ['Vélo bleu'], 'la demande entendue par un proche reste cachée');
+  assert.equal((await tom.get('/home')).self.followed, true);
+
+  const list = async () => (await camille.get(`${u}/ideas`)).ideas;
+  const velo = (await list()).find((i) => i.title === 'Vélo bleu');
+  assert.equal(velo.wished, 'self');
+  assert.equal((await camille.call('PATCH', `${u}/ideas/${velo.id}`, { status: 'dismissed' })).status, 400);
+  await camille.patch(`${u}/ideas/${velo.id}`, { status: 'reserved' });
+  // Tom redit ce que Camille avait noté et réservé : accepté sans un mot de plus, et sans doublon chez elle.
+  await camille.patch(`${u}/ideas/${heard.ideas[0].id}`, { status: 'reserved' });
+  await tom.post(`${u}/wishes`, { title: 'Jeu Zelda' });
+  assert.equal((await list()).filter((i) => i.title === 'Jeu Zelda').length, 1);
+  const seen = JSON.stringify([await tom.get('/home'), await tom.get(u), await tom.get(`${u}/wishes`), await tom.get('/me/export')]);
+  for (const s of ['reserved', 'holder', 'Camille s']) assert.ok(!seen.includes(s), `${s} a fuité`);
+  assert.ok(seen.includes('Vélo bleu'));
+  assert.equal((await tom.call('GET', `${u}/ideas`)).status, 403);
+
+  // Retirée par Tom : Camille, qui s'en occupe, en est avertie ; elle disparaît si elle y renonce.
+  await tom.del(`${u}/wishes/${velo.id}`);
+  assert.ok(!(await mine()).includes('Vélo bleu'));
+  assert.equal((await list()).find((i) => i.id === velo.id).withdrawn, true);
+  await camille.patch(`${u}/ideas/${velo.id}`, { status: 'kept' });
+  assert.ok(!(await list()).some((i) => i.id === velo.id));
+  // « Je l'ai » : la demande devient un objet possédé.
+  await tom.del(`${u}/wishes/${heard.ideas[0].id}`, { have: true });
+  assert.ok((await tom.get(`${u}/belongings`)).belongings.some((b) => b.label === 'Jeu Zelda'));
 });
 
 test('à plusieurs : idées partagées, réservation exclusive, départ', async () => {

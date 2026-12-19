@@ -35,6 +35,7 @@ export async function mount(root, ctx) {
     `<div class="seg" role="radiogroup" aria-label="${name === 'budget' ? 'Budget' : 'Genre de cadeau'}">${rows.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
 
   root.innerHTML = `
+    <section class="asked" data-asked></section>
     <form class="ask-form" data-ask>
       <div class="ask-row">
         <label class="field"><span>Pour quelle occasion ?</span><input name="occasion" list="occasions" maxlength="60" value="${esc(last.occasion)}" autocomplete="off"><datalist id="occasions"><option value="Noël"><option value="Anniversaire"><option value="Remerciement"><option value="Crémaillère"><option value="Sans raison"></datalist></label>
@@ -50,6 +51,8 @@ export async function mount(root, ctx) {
     <section class="block" data-saved></section>`;
   const out = $('[data-out]', root);
   const saved = $('[data-saved]', root);
+  const askedBox = $('[data-asked]', root);
+  let writing = false;
 
   const links = (i) => `<a class="link" href="https://duckduckgo.com/?q=${encodeURIComponent(i.search || i.title)}" target="_blank" rel="noopener noreferrer">Chercher en ligne${icon('external')}</a>`;
   const facts = (i) => [money(i.priceMin, i.priceMax, i.currency), KIND_NAME[i.kind]].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
@@ -75,15 +78,21 @@ export async function mount(root, ctx) {
           ? ''
           : i.status === 'reserved'
             ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
-            : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button><button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`;
+            : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button>${i.wished ? '<button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>' : ''}${i.wished === 'self' ? '' : `<button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`}`;
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
-    return `<li class="kept kept-${i.status}" data-id="${i.id}"><div><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : facts(i) + links(i)}</p></div><div class="idea-do">${actions}</div></li>`;
+    return `<li class="kept kept-${i.status}" data-id="${i.id}"><div><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + links(i)}</p>${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${actions}</div></li>`;
   };
 
   function paint() {
     const news = ideas.filter((i) => i.status === 'new');
     out.innerHTML = `${notice ? `<p class="notice">${notice}</p>` : ''}${news.length ? `<ul class="ideas ${fresh ? 'ideas-in' : ''}">${news.map(proposal).join('')}</ul><p class="after">Les prix sont des estimations. Rien ne te convient ? Change la précision ou le budget et relance : les idées déjà vues ne reviennent pas.</p>` : ''}`;
-    const mine = (s) => ideas.filter((i) => i.status === s);
+    const mine = (s) => ideas.filter((i) => i.status === s && (s === 'given' || !i.wished));
+    const wishes = ideas.filter((i) => i.wished && (i.status === 'kept' || i.status === 'reserved')).sort((a, b) => (a.status === 'reserved') - (b.status === 'reserved') || (a.wished === 'others') - (b.wished === 'others'));
+    askedBox.innerHTML = `${wishes.length ? `<h2 class="h2">Cadeaux demandés</h2><ul class="keeps">${wishes.map(keeper).join('')}</ul>` : ''}${
+      writing
+        ? `<form class="inline-form" data-wish><label class="field"><span>Quel cadeau précis ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un jeu vidéo, avec son titre exact"></label><button class="btn">Ajouter</button></form>`
+        : `<button type="button" class="link" data-write-wish>${icon('plus')}Noter un cadeau demandé</button>`
+    }`;
     const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
     saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
       <form class="inline-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un cours de poterie"></label><button class="btn">Garder cette idée</button></form>`;
@@ -129,19 +138,27 @@ export async function mount(root, ctx) {
     });
   };
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-write-wish]')) {
+      writing = true;
+      paint();
+      return $('[data-wish] input', root).focus();
+    }
     const b = e.target.closest('[data-to]');
     if (b) move(b.closest('[data-id]').dataset.id, b.dataset.to, b);
+    return undefined;
   });
   root.addEventListener('submit', (e) => {
-    const f = e.target.closest('[data-own]');
+    const f = e.target.closest('[data-own], [data-wish]');
     if (!f) return;
+    const wish = f.matches('[data-wish]');
     e.preventDefault();
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/ideas/own`, { title: f.title.value });
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, { title: f.title.value });
       ideas = r.ideas;
       ctx.update(r.person);
+      writing = false;
       paint();
-      toast(DONE.kept);
+      toast(wish ? 'Ajouté aux cadeaux demandés.' : DONE.kept);
     });
   });
 }

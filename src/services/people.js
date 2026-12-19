@@ -171,8 +171,8 @@ export function publicPerson(p) {
   };
   if (p.as === 'giver') {
     const { adultOk, ...age } = ageOf(p, t);
-    const n = Object.fromEntries(q.all('SELECT status, COUNT(*) AS n FROM ideas WHERE person_id = ? GROUP BY status', p.id).map((r) => [r.status, r.n]));
-    Object.assign(out, { relation: p.relation, relationLabel: RELATIONS[p.relation] || '', role: p.role, claimed: !!p.self_user_id, ageShift: p.age_shift, age, kept: n.kept || 0, reserved: n.reserved || 0 });
+    const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') GROUP BY s`, p.id).map((r) => [r.s, r.n]));
+    Object.assign(out, { relation: p.relation, relationLabel: RELATIONS[p.relation] || '', role: p.role, claimed: !!p.self_user_id, ageShift: p.age_shift, age, wishes: n.wish || 0, kept: n.kept || 0, reserved: n.reserved || 0 });
   }
   return out;
 }

@@ -59,6 +59,7 @@ for (const f of FAMILY) {
   for (const [list, level] of [[f.like, 1], [f.love, 2], [f.no, -1]]) for (const topic of list) await call('PUT', `${u}/tastes`, { topic, level });
   for (const [parent, label] of f.custom) await call('POST', `${u}/tastes/custom`, { parent, label, level: 2 });
   for (const [kind, text, days] of f.notes) await call('POST', `${u}/notes`, { kind, text, on: ago(days) });
+  if (f.who.name === 'Hugo') await call('POST', `${u}/wishes`, { title: 'Minecraft Legends sur Switch' });
   if (f.who.name === 'Papi') {
     const { ideas } = await call('POST', `${u}/ideas`, { occasion: 'Noël' });
     await call('PATCH', `${u}/ideas/${ideas[0].id}`, { status: 'reserved' });

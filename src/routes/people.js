@@ -8,6 +8,7 @@ import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
+import { ownWishes, addWish, dropWish } from '../services/wishes.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
 
 export const router = Router();
@@ -42,7 +43,9 @@ function validBirthday(v) {
 
 router.get('/home', (req, res) => {
   const people = q.all('SELECT p.*, m.relation, m.role FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
-  res.json({ people, self: publicPerson({ ...ensureSelf(req.user), as: 'self', source: 'self' }), christmasIn: daysUntil('12-25') });
+  const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
+  const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
+  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25') });
 });
 
 router.post('/people', (req, res) => {
@@ -294,9 +297,10 @@ router.delete('/people/:id/notes/:note', (req, res) => {
 // ---------------------------------------------------------------- idées (jamais pour la personne concernée)
 
 const ideaSql = 'SELECT i.*, u.name AS holder_name FROM ideas i LEFT JOIN users u ON u.id = i.holder_id WHERE i.person_id = ?';
+// Une demande retirée disparaît, sauf pour qui s'en occupait.
 const ideas = (req) =>
   q
-    .all(`${ideaSql} AND (i.status IN ('kept', 'reserved', 'given') OR (i.status = 'new' AND i.author_id = ?)) ORDER BY i.created_at DESC, i.rowid`, req.person.id, req.user.id)
+    .all(`${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) ORDER BY i.created_at DESC, i.rowid`, req.person.id, req.user.id)
     .map((i) => publicIdea(i, req.user.id));
 
 router.get('/people/:id/ideas', giver, (req, res) => res.json({ ideas: ideas(req) }));
@@ -308,6 +312,22 @@ router.post('/people/:id/ideas', giver, async (req, res) => {
   const o = { occasion: cleanText(b.occasion, 60), budget: [money(b.min), money(b.max)], kind: Object.hasOwn(KINDS, b.kind) ? b.kind : null, wish: cleanText(b.wish, 300) };
   const r = await findIdeas(req.person, req.user, o);
   res.json({ ...r, ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+// ---------------------------------------------------------------- cadeaux demandés
+
+router.get('/people/:id/wishes', (req, res) => {
+  if (req.person.as !== 'self') throw new HttpError(404, 'Les demandes de cette personne sont dans ses idées.');
+  res.json({ wishes: ownWishes(req.person) });
+});
+router.post('/people/:id/wishes', (req, res) => {
+  const p = req.person;
+  addWish(p, req.user, req.body.title);
+  res.status(201).json(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req), person: publicPerson(p) });
+});
+router.delete('/people/:id/wishes/:wish', (req, res) => {
+  dropWish(req.person, req.user, req.params.wish, req.body?.have === true);
+  res.json({ wishes: ownWishes(req.person) });
 });
 
 /** Idée trouvée soi-même. */
@@ -324,6 +344,7 @@ router.patch('/people/:id/ideas/:idea', giver, (req, res) => {
   if (!i) throw new HttpError(404, 'Idée introuvable.');
   const status = String(req.body.status);
   if (!['new', 'kept', 'reserved', 'given', 'dismissed', 'owned'].includes(status)) throw new HttpError(400, 'Statut invalide.');
+  if (i.wished === 'self' && ['new', 'dismissed'].includes(status)) throw new HttpError(400, `Cette demande vient de ${p.name} : elle ne peut pas être écartée.`);
   if (i.holder_id && i.holder_id !== req.user.id) throw new HttpError(409, `${i.holder_name} s’occupe déjà de ce cadeau.`);
   tx(() => {
     const holds = ['reserved', 'given'].includes(status);

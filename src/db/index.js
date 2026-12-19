@@ -8,6 +8,12 @@ export const db = new DatabaseSync(config.dbPath);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
 
+// Colonnes ajoutées après la première version : une base existante les reçoit au démarrage.
+const ADDED = [['ideas', 'wished', "TEXT CHECK (wished IN ('self', 'others'))"], ['ideas', 'withdrawn', 'INTEGER NOT NULL DEFAULT 0']];
+for (const [table, column, type] of ADDED) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+
 const cache = new Map();
 function stmt(sql) {
   let s = cache.get(sql);

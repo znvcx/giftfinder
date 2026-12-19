@@ -147,7 +147,9 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
 
--- Idées de cadeaux. Jamais visibles par la personne concernée.
+-- Idées de cadeaux. Jamais visibles par la personne concernée, sauf l'intitulé de ses propres demandes.
+-- wished : cadeau précisément demandé, par elle ('self') ou entendu par un proche ('others').
+-- withdrawn : elle l'a retiré de sa liste alors qu'un proche s'en occupait.
 CREATE TABLE IF NOT EXISTS ideas (
   uuid       TEXT PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -164,6 +166,8 @@ CREATE TABLE IF NOT EXISTS ideas (
   status     TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'kept', 'reserved', 'given', 'dismissed', 'owned')),
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   holder_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  wished     TEXT CHECK (wished IN ('self', 'others')),
+  withdrawn  INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

@@ -515,3 +515,18 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .model-price { display: grid; gap: 0.15rem; }
 .model-price:empty { display: none; }
 .model-field select:disabled { color: var(--encre-2); }
+
+/* ---------------------------------------------------------------- cadeaux demandés */
+.jot-me .jot-line { grid-template-columns: minmax(11rem, auto) 1fr auto; }
+.jot-out:empty { display: none; }
+.mine { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; }
+.mine:empty { display: none; }
+.mine .chip { background: var(--sol-2); color: var(--encre); overflow-wrap: anywhere; }
+.asked { margin-bottom: 2.4rem; display: grid; gap: 0.9rem; justify-items: start; }
+.asked > .keeps, .asked > form { width: 100%; }
+.things-do { display: flex; align-items: center; gap: 0.4rem; flex: none; }
+@media (max-width: 680px) {
+  .jot-me .jot-line { grid-template-columns: minmax(0, 1fr); }
+  .jot-me .jot-line select { border-right: 0 !important; }
+}
+[data-me] + .first { margin-top: 2.6rem; }

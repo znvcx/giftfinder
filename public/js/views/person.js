@@ -3,12 +3,13 @@ import { api } from '../api.js';
 import { esc, icon, $, nameTag, inDays, listWords, busy } from '../ui.js';
 import { paper } from '../paper.js';
 import * as ideas from './tab-ideas.js';
+import * as wishes from './tab-wishes.js';
 import * as tastes from './tab-tastes.js';
 import * as notebook from './tab-notebook.js';
 import * as belongings from './tab-belongings.js';
 import * as circle from './tab-circle.js';
 
-const TABS = { idees: ['Idées', ideas], gouts: ['Goûts', tastes], carnet: ['Carnet', notebook], objets: ['Déjà là', belongings], cercle: ['Partage', circle] };
+const TABS = { idees: ['Idées', ideas], envies: ['Demandes', wishes], gouts: ['Goûts', tastes], carnet: ['Carnet', notebook], objets: ['Déjà là', belongings], cercle: ['Partage', circle] };
 
 const ageLine = (p) => {
   const a = p.age;
@@ -23,7 +24,7 @@ let unrolled = null;
 export async function render(root, id, tab) {
   const data = await api.get(`/people/${id}`);
   const ctx = { id, p: data.person, circle: data.circle, canManage: data.canManage, self: data.person.as === 'self' };
-  const keys = ctx.self ? ['gouts', 'objets', 'carnet', 'cercle'] : ['idees', 'gouts', 'carnet', 'objets', 'cercle'];
+  const keys = ctx.self ? ['envies', 'gouts', 'objets', 'carnet', 'cercle'] : ['idees', 'gouts', 'carnet', 'objets', 'cercle'];
   const label = (k) => (k === 'objets' ? (ctx.self ? 'J’ai déjà' : 'Déjà là') : TABS[k][0]);
   const current = keys.includes(tab) ? tab : keys[0];
   const [, view] = TABS[current];
@@ -45,7 +46,7 @@ export async function render(root, id, tab) {
     $('.who-tag', root).innerHTML = nameTag(p, 'h1', ctx.self ? 'Ton profil' : p.relationLabel);
     $('.who-bar', root).innerHTML = `
       <div class="who-facts">
-        ${ctx.self ? '<p>Dis ce que tu aimes et ce que tu as déjà. Tes proches s’en serviront ; leurs idées et leurs notes te restent cachées.</p>' : ageLine(p)}
+        ${ctx.self ? '<p>Dis ce que tu voudrais recevoir, ce que tu aimes et ce que tu as déjà. Tes proches s’en serviront ; leurs idées et leurs notes te restent cachées.</p>' : ageLine(p)}
         ${!ctx.self && p.birthdayIn != null ? `<p>Anniversaire ${esc(inDays(p.birthdayIn))}.</p>` : ''}
         ${!ctx.self && p.claimed ? `<p>${esc(p.name)} a son compte et complète aussi ses goûts. Tes idées et tes notes lui sont cachées.</p>` : ''}
       </div>

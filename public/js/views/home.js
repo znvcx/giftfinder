@@ -6,6 +6,10 @@ import { personForm, readPersonForm } from './person-form.js';
 import { mountInterests } from './interests.js';
 import { NOTE_LABELS, learnedLine, readAgain } from '../notes.js';
 
+// Au carnet s'ajoute la demande précise, rangée en tête des idées.
+const { bought, ...OTHERS } = NOTE_LABELS;
+const KINDS = { bought, wish: { verb: 'voudrait recevoir', hint: 'un jeu vidéo, avec son titre exact' }, ...OTHERS };
+
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. */
 function occasion(people, christmasIn) {
   const b = people.filter((p) => p.birthdayIn != null).sort((x, y) => x.birthdayIn - y.birthdayIn)[0];
@@ -30,24 +34,75 @@ function size(p, i) {
 const shelfLabel = (p) => {
   const bits = [];
   if (p.birthdayIn != null && p.birthdayIn <= 60) bits.push(`Anniversaire ${inDays(p.birthdayIn)}`);
+  if (p.wishes) bits.push(plural(p.wishes, 'cadeau demandé', 'cadeaux demandés'));
   if (p.reserved) bits.push(plural(p.reserved, 'cadeau prévu', 'cadeaux prévus'));
   else if (p.kept) bits.push(plural(p.kept, 'idée gardée', 'idées gardées'));
+  if (bits.length > 2) bits.length = 2;
   if (bits.length < 2) bits.push(p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Papier encore uni');
   return bits;
 };
 
+/** Ses propres envies, ajoutées d'ici : un cadeau précis, ou un centre d'intérêt. */
+function mountMine(box, self) {
+  const HINTS = { wish: 'un jeu vidéo, avec son titre exact', like: 'l’escalade, les mangas' };
+  let { wishes } = self;
+  box.innerHTML = `<form class="jot jot-me">
+      <h2 class="jot-ask">Et toi, qu’est-ce qui te ferait plaisir ?</h2>
+      <div class="jot-line">
+        <label class="sr" for="me-kind">Genre d’envie</label>
+        <select id="me-kind" name="kind"><option value="wish">J’aimerais recevoir</option><option value="like">Je m’intéresse à</option></select>
+        <label class="sr" for="me-text">Quoi</label>
+        <input id="me-text" name="text" maxlength="140" autocomplete="off" required>
+        <button class="btn btn-main">Ajouter</button>
+      </div>
+      <p class="jot-out" role="status"></p>
+      <div class="mine" data-mine></div>
+    </form>`;
+  const form = $('form', box);
+  const out = $('.jot-out', form);
+  const hint = () => (form.text.placeholder = HINTS[form.kind.value]);
+  const paint = () => {
+    const more = wishes.length - 6;
+    $('[data-mine]', form).innerHTML = wishes.length
+      ? `<b>Tes demandes</b>${wishes.slice(0, 6).map((w) => `<span class="chip">${esc(w.title)}</span>`).join('')}<a href="#/p/${self.id}/envies">${more > 0 ? `Voir les ${more} autres` : 'Modifier'}</a>`
+      : '';
+  };
+  form.kind.addEventListener('change', hint);
+  hint();
+  paint();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('button', form), async () => {
+      if (form.kind.value === 'wish') {
+        ({ wishes } = await api.post(`/people/${self.id}/wishes`, { title: form.text.value }));
+        out.innerHTML = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${self.id}/cercle">invite un proche</a> pour qu’il le voie.`;
+        paint();
+      } else {
+        const d = await api.post(`/people/${self.id}/tastes/quick`, { label: form.text.value });
+        const names = d.added.map((x) => d.tastes.find((t) => t.id === x)?.label).filter(Boolean);
+        out.innerHTML = `Ajouté à tes goûts : ${listWords(names.map((n) => `<b>${esc(n)}</b>`))}. <a href="#/p/${self.id}/gouts">Voir mes goûts</a>`;
+      }
+      form.text.value = '';
+      form.text.focus();
+    });
+  });
+}
+
 export async function render(root) {
-  const { people, christmasIn } = await api.get('/home');
+  const { people, self, christmasIn } = await api.get('/home');
 
   if (!people.length) {
-    root.innerHTML = `<section class="first">
+    // Un proche a déjà relié ce compte à un profil : ses envies passent avant la création d'un premier profil.
+    const mine = '<div data-me></div>';
+    root.innerHTML = `${self.followed ? mine : ''}<section class="first">
       <div class="first-text">
         <h1 class="h1">À qui veux-tu faire plaisir ?</h1>
         <p class="lede">Commence par une personne. Son papier cadeau est uni : il se remplira de motifs à mesure que tu notes ce qu’elle aime.</p>
         <form class="panel" data-new>${personForm()}<div data-interests></div><button class="btn btn-main btn-big">Créer son profil</button></form>
       </div>
       <div class="first-art" aria-hidden="true"><div class="parcel" style="--pw:min(340px,70vw);--ph:min(380px,80vw)" data-blank></div></div>
-    </section>`;
+    </section>${self.followed ? '' : mine}`;
+    mountMine($('[data-me]', root), self);
     const draw = () => ($('[data-blank]', root).innerHTML = parcel({ id: 'blank', name: $('[name=name]', root).value.trim() || 'Qui ?', palette: 0, motifs: {} }));
     draw();
     $('[name=name]', root).addEventListener('input', draw);
@@ -68,13 +123,14 @@ export async function render(root) {
         <label class="sr" for="jot-who">Personne</label>
         <select id="jot-who" name="who">${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
         <label class="sr" for="jot-kind">Ce qui s’est passé</label>
-        <select id="jot-kind" name="kind">${Object.entries(NOTE_LABELS).map(([k, v]) => `<option value="${k}">${esc(v.verb)}</option>`).join('')}</select>
+        <select id="jot-kind" name="kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${esc(v.verb)}</option>`).join('')}</select>
         <label class="sr" for="jot-text">Quoi</label>
         <input id="jot-text" name="text" maxlength="600" autocomplete="off" required>
         <button class="btn btn-main">Noter</button>
       </div>
       <p class="jot-out" role="status"></p>
     </form>
+    <div data-me></div>
     <section class="shelf" aria-labelledby="shelf-h">
       <h2 class="sr" id="shelf-h">Mes proches</h2>
       <ul class="pile">
@@ -89,8 +145,9 @@ export async function render(root) {
       </ul>
     </section>`;
 
+  mountMine($('[data-me]', root), self);
   const form = $('[data-jot]', root);
-  const hint = () => (form.text.placeholder = NOTE_LABELS[form.kind.value].hint);
+  const hint = () => (form.text.placeholder = KINDS[form.kind.value].hint);
   form.kind.addEventListener('change', hint);
   hint();
   form.addEventListener('submit', (e) => {
@@ -98,6 +155,13 @@ export async function render(root) {
     const who = people.find((p) => p.id === form.who.value);
     const out = $('.jot-out', form);
     busy($('button', form), async () => {
+      if (form.kind.value === 'wish') {
+        await api.post(`/people/${who.id}/wishes`, { title: form.text.value });
+        form.text.value = '';
+        form.text.focus();
+        out.innerHTML = `Ajouté aux cadeaux demandés. <a href="#/p/${who.id}/idees">Voir les idées pour ${esc(who.name)}</a>`;
+        return;
+      }
       const r = await api.post(`/people/${who.id}/notes`, { kind: form.kind.value, text: form.text.value });
       form.text.value = '';
       form.text.focus();

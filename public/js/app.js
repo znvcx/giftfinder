@@ -16,7 +16,7 @@ const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
   [/^#?\/?$/, home, 'home'],
   [new RegExp(`^#/p/${ID}/trier$`, 'i'), discover, ''],
-  [new RegExp(`^#/p/${ID}(?:/(idees|gouts|carnet|objets|cercle))?$`, 'i'), person, ''],
+  [new RegExp(`^#/p/${ID}(?:/(idees|envies|gouts|carnet|objets|cercle))?$`, 'i'), person, ''],
   [/^#\/invitation\/([\w-]{10,60})$/, invite, ''],
   [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset, ''],
   [/^#\/compte$/, account, ''],
@@ -96,7 +96,7 @@ async function navigate() {
   if (!state.me && !isPublicPage(hash)) return show(auth, [], hash, '');
   if (hash === '#/moi') {
     const { self } = await api.get('/home');
-    return location.replace(`#/p/${self.id}/gouts`);
+    return location.replace(`#/p/${self.id}/envies`);
   }
   const hit = routes.map(([re, view, nav]) => ({ m: re.exec(hash), view, nav })).find((r) => r.m);
   if (!hit) return location.replace('#/');
