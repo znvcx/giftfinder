@@ -560,3 +560,4 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .criteria li { display: list-item; min-height: 0; padding: 0; border: 0; }
 .dialog textarea { background-color: var(--champ); }
 .hint-text { color: var(--encre-2); font-size: var(--t-sm); }
+[data-learned] + .notice { margin-top: 1.4rem; }
