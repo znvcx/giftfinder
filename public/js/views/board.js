@@ -21,7 +21,7 @@ export async function render(root) {
       <div class="fest-who"><a href="#/p/${r.person.id}/ideas">${esc(r.person.name)}</a>${
         s.kind === 'anniversaire'
           ? `<small>${esc(dayMonth(r.on.slice(5)))}, ${esc(when(r.in))}</small>
-             <form class="fest-budget fest-budget-inline" data-budget="${esc(r.event)}"><label class="sr" for="b-${esc(r.event)}">Budget pour ${esc(r.person.name)}</label><input id="b-${esc(r.event)}" name="amount" inputmode="decimal" maxlength="12" placeholder="Budget" value="${r.budget ?? ''}"><button class="btn btn-sm">OK</button></form>`
+             <form class="fest-budget fest-budget-inline" data-budget="${esc(r.event)}" data-initial="${esc(r.budget ?? '')}"><label class="sr" for="b-${esc(r.event)}">Budget pour ${esc(r.person.name)}</label><input id="b-${esc(r.event)}" name="amount" inputmode="decimal" maxlength="12" placeholder="Budget" value="${r.budget ?? ''}"><button type="submit" class="fest-budget-ok" aria-label="Enregistrer le budget pour ${esc(r.person.name)}" title="Enregistrer" hidden>${icon('check')}</button></form>`
           : ''
       }</div>
       ${
@@ -158,6 +158,13 @@ export async function render(root) {
         paint();
       });
     }
+  });
+  root.addEventListener('input', (e) => {
+    const input = e.target;
+    if (!input.matches('.fest-budget-inline input[name="amount"]')) return;
+    const f = input.closest('[data-budget]');
+    const ok = $('.fest-budget-ok', f);
+    if (ok) ok.hidden = input.value.trim() === (f.dataset.initial ?? '').trim();
   });
   root.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-budget]');
