@@ -8,7 +8,7 @@ import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
-import { ownWishes, readWish, addWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
+import { ownWishes, readWish, addWish, editWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, inferTopics, readClues } from '../services/clues.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
@@ -401,6 +401,11 @@ router.post('/people/:id/wishes', async (req, res) => {
   const wish = await readWish(req.user, req.body);
   const learned = tx(() => addWish(p, req.user, wish));
   res.status(201).json({ ...(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req) }), learned, person: publicPerson(p) });
+});
+router.patch('/people/:id/wishes/:wish', async (req, res) => {
+  const p = req.person;
+  const learned = await editWish(p, req.user, req.params.wish, req.body);
+  res.json({ wishes: ownWishes(p), learned, person: publicPerson(p) });
 });
 router.delete('/people/:id/wishes/:wish', (req, res) => {
   dropWish(req.person, req.user, req.params.wish, req.body?.have === true);

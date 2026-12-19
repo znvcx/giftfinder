@@ -554,7 +554,7 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 }
 @media (max-width: 440px) { .wish-fields { grid-template-columns: minmax(0, 1fr); } }
 .field-criteria { grid-column: 1 / -1; }
-.field-criteria[hidden] { display: none; }
+.dialog .wish-more > summary { display: none; }
 .criteria { margin-top: 0.4rem; font-size: var(--t-sm); }
 .criteria ul { padding-left: 1.1rem; list-style: disc; }
 .criteria li { display: list-item; min-height: 0; padding: 0; border: 0; }

@@ -215,6 +215,31 @@ test('demande précise : lien et prix gardés même si la page est illisible', a
   assert.equal((await camille.call('GET', `${u}/wishes/${i.id}/image`)).status, 404);
 });
 
+test('demande modifiée : nom, critères, lien et prix, sans toucher à ce qu’un proche a noté', async () => {
+  const { person } = await camille.post('/people', { name: 'Lou', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const site = `http://127.0.0.1:${llm.address().port}`;
+  await camille.post(`${u}/wishes`, { title: 'Bouilloire', url: `${site}/secret`, price: '30' });
+  const lou = basile;
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await lou.post(`/invites/${token(link)}/accept`, {});
+  const { wishes } = await lou.post(`${u}/wishes`, { title: 'Bouilloire' });
+  const { id } = wishes.find((w) => w.title === 'Bouilloire');
+  const edit = async (body) => (await lou.patch(`${u}/wishes/${id}`, body)).wishes.find((w) => w.id === id);
+  const seen = async () => (await camille.get(`${u}/ideas`)).ideas.find((i) => i.id === id);
+
+  assert.deepEqual(await edit({ title: 'Bouilloire en verre', criteria: '1 litre', url: '', price: '' }), { id, title: 'Bouilloire en verre', criteria: ['1 litre'] });
+  assert.deepEqual([(await seen()).title, (await seen()).url], ['Bouilloire en verre', `${site}/secret`], 'le lien du proche reste');
+  const full = await edit({ title: 'Bouilloire en verre', criteria: '', url: `${site}/lou`, price: '45', currency: 'CHF' });
+  assert.deepEqual([full.url, full.price, full.currency, full.criteria], [`${site}/lou`, 45, 'CHF', []]);
+  assert.deepEqual([(await edit({ title: 'Bouilloire en verre', url: `${site}/lou`, price: '' })).price, (await seen()).url], [null, `${site}/lou`], 'le prix s’efface seul');
+  assert.equal((await edit({ title: 'Bouilloire en verre', url: '', price: '' })).url, undefined);
+
+  await lou.post(`${u}/wishes`, { title: 'Tasse' });
+  const refused = async (who, body) => (await who.call('PATCH', `${u}/wishes/${id}`, body)).status;
+  assert.deepEqual([await refused(lou, { title: 'tasse' }), await refused(lou, { title: ' ' }), await refused(camille, { title: 'Autre' })], [409, 400, 404]);
+});
+
 test('critères : chacun les siens, ceux des proches restent cachés', async () => {
   const { person } = await camille.post('/people', { name: 'Yann', relation: 'conjoint' });
   const u = `/people/${person.id}`;

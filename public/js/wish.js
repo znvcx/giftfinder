@@ -74,7 +74,6 @@ export function bindWish(form, nameField) {
 
   const reset = () => {
     for (const f of [name, url, price, criteria]) f.value = '';
-    criteria.parentElement.hidden = false;
     read = '';
     waiting = false;
     filled = {};
@@ -95,18 +94,16 @@ export function bindWish(form, nameField) {
       box.hidden = !on;
       need();
     },
-    /** Reprend une demande déjà écrite, pour en changer le lien ou le prix. */
+    /** Reprend une demande déjà écrite, pour la modifier. */
     fill(w) {
       reset();
-      // Ses critères ont leur propre bouton.
-      criteria.parentElement.hidden = true;
+      criteria.value = w.criteria.join('\n');
       name.value = w.title;
       url.value = read = w.url || '';
       price.value = priceText(w.price);
       if (w.price != null) setCurrency(w.currency);
       need();
       box.open = true;
-      url.focus();
     },
   };
 }
@@ -126,6 +123,23 @@ export function editCriteria(personId, w, who, done) {
       d.close();
       done(r);
       toast('Critères enregistrés.');
+    });
+  });
+}
+
+/** Petite fenêtre pour modifier toute une demande : nom, critères, lien et prix. */
+export function editWish(personId, w, done) {
+  const d = dialog(`<h2 class="h2">Modifier cette demande</h2><form><label class="field"><span>Cadeau</span><input name="title" maxlength="140" required autocomplete="off"></label>${wishFields()}<button class="btn btn-main">Enregistrer</button></form>`, 'Modifier cette demande');
+  const form = $('form', d);
+  const wish = bindWish(form, 'title');
+  wish.fill(w);
+  form.elements.title.focus();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('button', form), async () => {
+      const r = await api.patch(`/people/${personId}/wishes/${w.id}`, wish.body());
+      d.close();
+      done(r);
     });
   });
 }

@@ -111,10 +111,42 @@ export function addWish(p, user, { title: text, detail, criteria = [] }) {
   return inferLocally(p, user.id, title);
 }
 
-/** Retire une de ses demandes. Un proche qui s'en occupe la garde sous les yeux, signalée comme retirée. */
-export function dropWish(p, user, id, have) {
+/** Une de ses propres demandes, encore dans sa liste. */
+function ownWish(p, id) {
   const w = p.as === 'self' && q.one("SELECT * FROM ideas WHERE uuid = ? AND person_id = ? AND wished = 'self' AND withdrawn = 0", String(id), p.id);
   if (!w) throw new HttpError(404, 'Demande introuvable.');
+  return w;
+}
+
+/** Modifie une de ses demandes : nom, critères, lien et prix. Renvoie les goûts que le nouveau nom révèle. */
+export async function editWish(p, user, id, b) {
+  const before = ownWish(p, id);
+  const mine = before.detail_by === 'self';
+  // Lien inchangé : la page n'est pas relue, l'image et la description restent.
+  const keep = mine && !!before.url && cleanUrl(b.url) === before.url;
+  const { title: text, criteria, detail } = await readWish(user, keep ? { ...b, url: '', price: b.price ?? '' } : b);
+  const title = text.replace(/\s+/g, ' ');
+  if (title.length < 2) throw new HttpError(400, 'Écris le cadeau souhaité.');
+  return tx(() => {
+    const w = ownWish(p, id); // peut avoir été retirée pendant la lecture de la page
+    if (ownWishes(p).some((x) => x.id !== w.uuid && norm(x.title) === norm(title))) throw new HttpError(409, 'Ce cadeau est déjà dans tes demandes.');
+    if (keep) q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ? WHERE uuid = ?', detail?.price ?? null, detail?.price ?? null, detail?.currency || w.currency, w.uuid);
+    else if (detail) saveDetail(p, w.uuid, detail);
+    // Champs vidés : seulement les siens. Le lien trouvé par un proche reste, sans qu'elle le sache.
+    else if (w.detail_by === 'self') {
+      q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL, detail_by = NULL WHERE uuid = ?', w.uuid);
+      q.run('DELETE FROM wish_images WHERE idea = ?', w.uuid);
+    }
+    saveCriteria(p, w.uuid, criteria);
+    if (title === w.title) return [];
+    q.run('UPDATE ideas SET title = ?, search = ?, read = 0 WHERE uuid = ?', title, title, w.uuid);
+    return inferLocally(p, user.id, title);
+  });
+}
+
+/** Retire une de ses demandes. Un proche qui s'en occupe la garde sous les yeux, signalée comme retirée. */
+export function dropWish(p, user, id, have) {
+  const w = ownWish(p, id);
   tx(() => {
     if (w.status === 'reserved' || w.status === 'given') q.run('UPDATE ideas SET withdrawn = 1 WHERE uuid = ?', w.uuid);
     else q.run('DELETE FROM ideas WHERE uuid = ?', w.uuid);

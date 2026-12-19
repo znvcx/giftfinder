@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
 import { tellLearned } from '../notes.js';
-import { wishFields, bindWish, wishPicture, wishPrice, wishLink, criteriaList, editCriteria } from '../wish.js';
+import { wishFields, bindWish, wishPicture, wishPrice, wishLink, criteriaList, editWish } from '../wish.js';
 
 export async function mount(root, ctx) {
   const { id } = ctx;
@@ -19,7 +19,7 @@ export async function mount(root, ctx) {
     list.innerHTML = wishes.length
       ? `<ul class="things">${wishes
           .map(
-            (w) => `<li class="wish" data-id="${w.id}">${wishPicture(id, w)}<div class="kept-main"><span>${esc(w.title)}</span>${precise(w) ? `<p class="idea-facts">${wishPrice(w)}${wishLink(w)}</p>` : ''}${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}${criteriaList(w.criteria)}</div><span class="things-do"><button type="button" class="btn btn-sm" data-criteria>Critères</button><button type="button" class="btn btn-sm" data-edit>${precise(w) ? 'Lien et prix' : 'Ajouter un lien'}</button><button type="button" class="btn btn-sm" data-have>Je l’ai</button><button type="button" class="icon-btn" data-drop aria-label="Retirer ${esc(w.title)}">${icon('x')}</button></span></li>`
+            (w) => `<li class="wish" data-id="${w.id}">${wishPicture(id, w)}<div class="kept-main"><span>${esc(w.title)}</span>${precise(w) ? `<p class="idea-facts">${wishPrice(w)}${wishLink(w)}</p>` : ''}${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}${criteriaList(w.criteria)}</div><span class="things-do"><button type="button" class="btn btn-sm" data-edit aria-label="Modifier ${esc(w.title)}">Modifier</button><button type="button" class="btn btn-sm" data-have>Je l’ai</button><button type="button" class="icon-btn" data-drop aria-label="Retirer ${esc(w.title)}">${icon('x')}</button></span></li>`
           )
           .join('')}</ul><p class="after">Tes proches voient cette liste en tête de leurs idées. Pour garder la surprise, rien ne te dit si l’un d’eux s’en occupe.</p>`
       : '<div class="empty-in"><p>Rien pour l’instant. Une idée vague suffit. Note les critères qui comptent, ou ajoute un lien et un prix : tes proches trouveront exactement le bon.</p></div>';
@@ -43,15 +43,16 @@ export async function mount(root, ctx) {
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-criteria')) {
-      editCriteria(id, wishes.find((w) => w.id === b.closest('[data-id]').dataset.id), 'Tes proches les voient avec ta demande.', (r) => {
-        wishes = r.wishes;
-        paint();
-      });
-      return;
-    }
     if (b.hasAttribute('data-edit')) {
-      wish.fill(wishes.find((w) => w.id === b.closest('[data-id]').dataset.id));
+      const w = wishes.find((x) => x.id === b.closest('[data-id]').dataset.id);
+      editWish(id, w, (r) => {
+        wishes = r.wishes;
+        ctx.update(r.person);
+        paint();
+        $(`[data-id="${w.id}"] [data-edit]`, list)?.focus({ preventScroll: true });
+        if (r.wishes.find((x) => x.id === w.id)?.title === w.title) toast('Demande modifiée.');
+        else tellLearned($('[data-learned]', root), id, 'Demande modifiée.', r, ctx.update);
+      });
       return;
     }
     const have = b.hasAttribute('data-have');
