@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.5.6",
     "date": "2026-12-19",
     "changes": [
       "Groupes partagés (ex. « Famille ») administrés par leur créateur : bannière d’accueil en un clic, déduction automatique des liens de parenté, détection/fusion des doublons et étanchéité vis-à-vis des fiches hors groupe.",
