@@ -557,6 +557,26 @@ test('administration : l’arbre des goûts se modifie sans rien perdre des prof
   await camille.del('/admin/topics/music');
   const back = await camille.post('/admin/topics/music/restore');
   assert.ok((await at('vinyl-records')) && !back.removed.some((r) => r.id === 'vinyl-records'));
+
+  // Ajout classé par l'IA : dans une catégorie existante, ou dans une nouvelle si aucune ne convient.
+  reply = () => ({ label: 'Escrime', parent: 'gardening', category: '' });
+  const fencing = await camille.post('/admin/topics/ai', { label: 'escrime' });
+  assert.equal(fencing.parent, 'gardening');
+  assert.equal(fencing.category, null);
+  assert.equal((await at(fencing.id)).parent, 'gardening');
+  assert.equal((await camille.call('POST', '/admin/topics/ai', { label: 'ESCRIME' })).status, 409, 'déjà dans l’arbre');
+  reply = () => ({ label: 'Cerf-volant', parent: 'gardening', category: 'Vol libre' });
+  const kite = await camille.post('/admin/topics/ai', { label: 'cerf-volant' });
+  assert.equal(kite.category, 'Vol libre');
+  assert.equal((await at(kite.parent)).parent, 'gardening');
+  assert.equal((await at(kite.id)).parent, kite.parent);
+  reply = () => ({ label: 'Deltaplane', parent: 'gardening', category: 'vol LIBRE' });
+  assert.equal((await camille.post('/admin/topics/ai', { label: 'Deltaplane' })).parent, kite.parent, 'la catégorie existante est reprise');
+  reply = () => ({ label: 'Truc', parent: 'inventé', category: '' });
+  assert.equal((await camille.post('/admin/topics/ai', { label: 'Truc' })).parent, 'other', 'parent inconnu : Autres');
+  reply = () => null;
+  assert.equal((await camille.call('POST', '/admin/topics/ai', { label: 'Panne' })).status, 502);
+  assert.equal((await basile.call('POST', '/admin/topics/ai', { label: 'Intrus' })).status, 403);
 });
 
 test('fêtes : un cadeau compte pour la sienne, offert ou non, et pas pour les autres', async () => {

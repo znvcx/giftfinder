@@ -5,7 +5,7 @@ import { rateLimit } from '../lib/auth.js';
 import { allSettings, setSetting } from '../services/settings.js';
 import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
-import { adminTree, addTopic, editTopic, removeTopic, restoreTopic } from '../services/topics.js';
+import { adminTree, addTopic, editTopic, removeTopic, restoreTopic, planTopic, addPlanned } from '../services/topics.js';
 import { createResetToken } from './auth.js';
 
 export const router = Router();
@@ -64,6 +64,21 @@ router.get('/topics', (_req, res) => res.json(adminTree()));
 router.post('/topics', (req, res) => {
   const id = addTopic(req.body.label, req.body.parent);
   res.status(201).json({ ...adminTree(), id });
+});
+// L'IA choisit la catégorie (et la crée si aucune ne convient) ; sans IA, l'ajout reste manuel.
+router.post('/topics/ai', async (req, res) => {
+  rateLimit(`ai:${req.user.id}`, 60, 3600_000, 'Beaucoup de demandes à la fois : réessaie dans un moment.');
+  let plan;
+  try {
+    plan = await planTopic(req.user, req.body.label);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    console.error('[classement]', err.message);
+    throw new HttpError(502, 'Le moteur IA n’a pas répondu. Tu peux ajouter le thème à la main.');
+  }
+  if (!plan) throw new HttpError(409, 'Aucun moteur IA disponible. Tu peux ajouter le thème à la main.');
+  const placed = addPlanned(plan);
+  res.status(201).json({ ...adminTree(), ...placed });
 });
 router.patch('/topics/:id', (req, res) => {
   editTopic(req.params.id, req.body.label, req.body.parent);

@@ -23,7 +23,8 @@ export async function mountTopics(root) {
       }
     })(data.tree, null);
     root.innerHTML = `<ul class="tree">${data.tree.map(row).join('')}</ul>
-      <button type="button" class="btn" data-add>${icon('plus')}Ajouter une grande famille</button>
+      <div class="row"><button type="button" class="btn btn-main" data-ai>${icon('plus')}Ajouter un thème (classé par l’IA)</button>
+      <button type="button" class="btn" data-add>${icon('plus')}Ajouter une grande famille</button></div>
       ${data.removed.length ? `<details class="wish-more"><summary>${plural(data.removed.length, 'goût d’origine supprimé', 'goûts d’origine supprimés')}</summary><ul class="things">${data.removed.map((n) => `<li><span>${esc(n.label)}</span><button type="button" class="btn btn-sm" data-restore="${n.id}">Rétablir</button></li>`).join('')}</ul></details>` : ''}`;
     if (focus) $(focus, root)?.focus({ preventScroll: true });
   }
@@ -70,12 +71,44 @@ export async function mountTopics(root) {
     });
   }
 
+  /** Un thème écrit librement : l'IA choisit sa catégorie, et la crée si aucune ne convient. */
+  function smart() {
+    const d = dialog(
+      `<h2 class="h2">Ajouter un thème</h2><form>
+        <label class="field"><span>Thème ou centre d’intérêt</span><input name="label" maxlength="60" required autocomplete="off" placeholder="Ex. : Apiculture"></label>
+        <p class="muted">L’IA le range dans la bonne catégorie, et en crée une si aucune ne convient.</p>
+        <div class="row"><button class="btn btn-main">Classer et ajouter</button></div></form>`,
+      'Ajouter un thème'
+    );
+    const f = $('form', d);
+    f.label.focus();
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      busy($('.btn-main', f), async () => {
+        const r = await api.post('/admin/topics/ai', { label: f.label.value });
+        d.close();
+        const up = new Map();
+        (function walk(list, parent) {
+          for (const n of list) {
+            up.set(n.id, { parent, label: n.label });
+            walk(n.children, n.id);
+          }
+        })(r.tree, null);
+        const home = up.get(r.parent)?.label;
+        for (let id = r.parent; id; id = up.get(id)?.parent) open.add(id);
+        take(r, at(r.id, 'edit'));
+        toast(r.category ? `Ajouté dans « ${home} » (catégorie créée).` : `Ajouté dans « ${home} ».`);
+      });
+    });
+  }
+
   paint();
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const id = b.closest('[data-id]')?.dataset.id || null;
-    if (b.hasAttribute('data-open')) {
+    if (b.hasAttribute('data-ai')) smart();
+    else if (b.hasAttribute('data-open')) {
       if (!open.delete(id)) open.add(id);
       paint(at(id, 'open'));
     } else if (b.hasAttribute('data-add')) form(null, id);
