@@ -3,7 +3,7 @@
     "version": null,
     "date": "2026-12-20",
     "changes": [
-      "Accueil : bouton « Mes intérêts » pour saisir en un clic ce qui t’intéresse (ex. « airsoft ») ; il est rangé tout seul dans tes goûts.",
+      "Accueil : le champ de saisie est associé à toi par défaut ; un mot seul (ex. « airsoft ») est un centre d’intérêt rangé tout seul dans tes goûts. Cite un prénom pour parler d’un proche.",
       "Administration : ajout d’un thème ou centre d’intérêt classé automatiquement par l’IA, avec création de la catégorie si aucune ne convient."
     ]
   },

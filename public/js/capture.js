@@ -12,15 +12,14 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_00
 
 /** people : proches, self : son propre profil. onPerson, onWishes : appelés quand un profil ou ses demandes changent. onSort : bouton de tri des cartes à côté du champ. */
 export function mountCapture(box, { people, self, onPerson = () => {}, onWishes = () => {}, onSort = null }) {
-  const only = people.length === 1 ? people[0].id : people.length ? null : 'me';
+  const only = 'me';
   box.innerHTML = `<form class="jot" autocomplete="off">
       <label class="jot-ask" for="jot-text">${people.length ? 'Quelque chose à retenir ?' : 'Et toi, qu’est-ce qui te ferait plaisir ?'}</label>
       <div class="jot-row">
         <div class="jot-line">
-          <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
+          <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `airsoft, ou : ${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
           <button class="btn btn-main">Noter</button>
         </div>
-        ${people.length ? `<button type="button" class="btn jot-sort" data-mine>${icon('heart')}Mes intérêts</button>` : ''}
         ${onSort ? `<button type="button" class="btn jot-sort" data-sort>${icon('cards')}Trier des cartes</button>` : ''}
       </div>
       <div class="jot-read" hidden>
@@ -45,7 +44,8 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
 
   const kinds = (value) => {
     const list = who.value === 'me' ? MINE : THEIRS;
-    const next = Object.hasOwn(list, value) ? value : who.value === 'me' ? 'wish' : 'other';
+    // Sans verbe : pour soi, un mot seul est un centre d'intérêt (sans proche, une demande).
+    const next = Object.hasOwn(list, value) ? value : who.value === 'me' ? (people.length ? 'likes' : 'wish') : 'other';
     kind.innerHTML = Object.entries(list).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
     kind.value = next;
   };
@@ -69,21 +69,6 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     understand();
   });
   // Un clic : ce qui est tapé est un centre d'intérêt de soi-même, rangé tout seul dans l'arbre des goûts.
-  // Le mode reste actif après l'envoi : on peut enchaîner plusieurs centres d'intérêt.
-  let mine = false;
-  const pinMine = () => {
-    fixed = { who: true, kind: true };
-    who.value = 'me';
-    kinds('likes');
-    understand();
-  };
-  $('[data-mine]', form)?.addEventListener('click', () => {
-    mine = true;
-    text.placeholder = 'airsoft, cuisine japonaise, jardinage…';
-    $('.jot-ask', form).textContent = 'Qu’est-ce qui t’intéresse ?';
-    pinMine();
-    text.focus();
-  });
   $('[data-sort]', form)?.addEventListener('click', () => {
     onSort(text.value.trim() || fixed.who ? who.value : '');
   });
@@ -106,7 +91,6 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     text.value = '';
     fixed = {};
     understand();
-    if (mine) pinMine();
     text.focus();
   };
   const tell = (html) => {
