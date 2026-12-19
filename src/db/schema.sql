@@ -77,14 +77,18 @@ CREATE TABLE IF NOT EXISTS topic_edits (
 );
 
 -- Une personne à qui offrir. self_user_id : son propre compte, si elle en a un et l'a relié.
--- birthday : jour et mois seulement (MM-DD). L'année, donc l'âge, n'est jamais demandée.
+-- birthday : jour et mois seulement (MM-DD). birth_year est facultatif (utile surtout pour un enfant).
+-- specs_self / specs_others : repères fixes (tailles, pointure, allergies...), isolés selon qui les écrit.
 CREATE TABLE IF NOT EXISTS people (
   id           INTEGER PRIMARY KEY,
   uuid         TEXT NOT NULL UNIQUE,
   name         TEXT NOT NULL,
   palette      INTEGER NOT NULL DEFAULT 0,
   birthday     TEXT,
+  birth_year   INTEGER,
   age_shift    INTEGER NOT NULL DEFAULT 0,
+  specs_self   TEXT,
+  specs_others TEXT,
   self_user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
   created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -95,6 +99,7 @@ CREATE TABLE IF NOT EXISTS members (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   relation   TEXT NOT NULL DEFAULT 'autre',
   role       TEXT NOT NULL DEFAULT 'contributor' CHECK (role IN ('owner', 'contributor')),
+  pinned     INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (person_id, user_id)
 );
@@ -162,6 +167,7 @@ CREATE TABLE IF NOT EXISTS notes (
   text        TEXT NOT NULL,
   happened_on TEXT NOT NULL,
   learned     TEXT NOT NULL DEFAULT '[]',
+  pinned      INTEGER NOT NULL DEFAULT 0,
   source      TEXT NOT NULL CHECK (source IN ('self', 'others')),
   author_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
@@ -215,6 +221,7 @@ CREATE TABLE IF NOT EXISTS ideas (
   shared     INTEGER NOT NULL DEFAULT 0,
   card       TEXT,
   quick      TEXT,
+  priority   INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -233,7 +240,62 @@ CREATE TABLE IF NOT EXISTS gift_shares (
   idea    TEXT NOT NULL REFERENCES ideas(uuid) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   amount  REAL NOT NULL,
+  paid    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (idea, user_id)
+);
+
+-- Photos jointes aux notes, idées ou objets possédés (isolées par source pour préserver les surprises).
+CREATE TABLE IF NOT EXISTS photos (
+  uuid       TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('note', 'idea', 'belonging')),
+  owner_id   TEXT NOT NULL,
+  source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
+  type       TEXT NOT NULL,
+  data       BLOB NOT NULL,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS photos_owner ON photos (owner_kind, owner_id);
+
+-- Fil de discussion entre proches sur une idée (jamais visible par la personne concernée).
+CREATE TABLE IF NOT EXISTS idea_comments (
+  uuid       TEXT PRIMARY KEY,
+  idea       TEXT NOT NULL REFERENCES ideas(uuid) ON DELETE CASCADE,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS comments_idea ON idea_comments (idea, created_at);
+
+-- Fêtes personnalisées (Fête des Mères, mariage, départ en retraite...).
+CREATE TABLE IF NOT EXISTS custom_events (
+  uuid       TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  person_id  INTEGER REFERENCES people(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  event_date TEXT NOT NULL,
+  recurring  INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS custom_events_user ON custom_events (user_id);
+
+-- Lien de partage public d'une liste de demandes (lecture seule + réservation anonyme pour des proches sans compte).
+CREATE TABLE IF NOT EXISTS public_wish_links (
+  token_hash TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (person_id, author_id)
+);
+
+-- Réservation anonyme depuis un lien de liste publique (jamais montrée à la personne concernée).
+CREATE TABLE IF NOT EXISTS public_wish_claims (
+  idea         TEXT PRIMARY KEY REFERENCES ideas(uuid) ON DELETE CASCADE,
+  claimer_name TEXT,
+  claimed_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- Budget qu'un compte se donne pour une fête (event : 'noel:AAAA-MM-JJ').
@@ -242,6 +304,14 @@ CREATE TABLE IF NOT EXISTS event_budgets (
   event   TEXT NOT NULL,
   amount  REAL NOT NULL,
   PRIMARY KEY (user_id, event)
+);
+
+-- Budget qu'un compte se donne pour une personne (enfant, proche...).
+CREATE TABLE IF NOT EXISTS person_budgets (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  amount    REAL NOT NULL,
+  PRIMARY KEY (user_id, person_id)
 );
 
 -- Lien pour répondre sans compte : la personne concernée trie des cartes et dit ce qu'elle aimerait recevoir.

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
-import { esc, icon, $, $$, confirmBox, plural, toast, toastError, wordmark } from './ui.js';
+import { esc, icon, $, $$, confirmBox, dialog, plural, toast, toastError, wordmark } from './ui.js';
 import { install, isInstalled } from './pwa.js';
 import { clearDevice, flush, knownPeople, pending } from './outbox.js';
 import * as auth from './views/auth.js';
@@ -14,7 +14,9 @@ import * as about from './views/about.js';
 import * as changelog from './views/changelog.js';
 import * as reset from './views/reset.js';
 import * as board from './views/board.js';
+import * as overview from './views/overview.js';
 import * as guest from './views/guest.js';
+import * as wishlistPublic from './views/wishlist-public.js';
 import { mountOffline } from './views/offline.js';
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
@@ -25,7 +27,9 @@ const routes = [
   [/^#\/invite\/([\w-]{10,60})$/, invite, ''],
   [/^#\/reset-password\/([\w-]{10,60})$/, reset, ''],
   [/^#\/reply\/([\w-]{10,60})$/, guest, ''],
+  [/^#\/wishlist\/([\w-]{10,60})$/, wishlistPublic, ''],
   [/^#\/occasions$/, board, 'occasions'],
+  [/^#\/overview$/, overview, 'overview'],
   [/^#\/account$/, account, ''],
   [/^#\/admin$/, admin, ''],
   [/^#\/about$/, about, ''],
@@ -43,6 +47,7 @@ function footerLinks(me) {
     ? [
         ['#/', 'Mes proches'],
         ['#/occasions', 'Fêtes'],
+        ['#/overview', 'Vue d’ensemble'],
         ['#/me', 'Mes envies'],
         ['#/account', 'Mon compte'],
         ...(me.user.role === 'admin' ? [['#/admin', 'Administration']] : []),
@@ -71,6 +76,7 @@ function pageContext(hash, box) {
       : ['Connexion', 'Connecte-toi ou crée un compte pour retrouver tes fiches et préparer tes cadeaux.'];
   }
   if (/^#\/occasions$/.test(hash)) return ['Fêtes', 'Suis l’avancement de chaque cadeau, les réservations et ton budget par fête.'];
+  if (/^#\/overview$/.test(hash)) return ['Vue d’ensemble', 'Retrouve en un coup d’œil les cadeaux prévus, le budget par enfant, par fête et le total général.'];
   if (/^#\/p\/[^/]+\/sort$/i.test(hash)) return ['Trier des cartes', 'Réponds par oui, non ou peut-être pour préciser les goûts et voir le papier cadeau se remplir.'];
   const pm = /^#\/p\/[^/]+(?:\/(ideas|wishes|tastes|notebook|belongings|circle))?$/i.exec(hash);
   if (pm) {
@@ -83,6 +89,7 @@ function pageContext(hash, box) {
   if (/^#\/changelog$/.test(hash)) return ['Nouveautés', 'Consulte l’historique des évolutions de l’application, version par version.'];
   if (/^#\/invite\//.test(hash)) return ['Invitation', 'Rejoins une fiche partagée pour préparer des cadeaux à plusieurs, en secret.'];
   if (/^#\/reply\//.test(hash)) return ['Répondre sans compte', 'Partage tes goûts en quelques cartes pour aider un proche à te faire plaisir.'];
+  if (/^#\/wishlist\//.test(hash)) return ['Liste partagée', 'Consulte cette liste d’envies et indique ce que tu prends pour éviter les doublons.'];
   if (/^#\/reset-password\//.test(hash)) return ['Mot de passe', 'Choisis un nouveau mot de passe pour retrouver l’accès à ton compte.'];
   return [state.about.name, 'Retiens ce que tes proches aiment et ce qu’ils ont déjà pour trouver des cadeaux qui tombent juste.'];
 }
@@ -107,7 +114,9 @@ function shell() {
           me
             ? `<a href="#/" data-nav="home">Mes proches</a>
         <a href="#/occasions" data-nav="occasions">Fêtes</a>
+        <a href="#/overview" data-nav="overview">Vue d’ensemble</a>
         <a href="#/me" data-self>Mes envies</a>
+        <button type="button" class="icon-btn nav-search" data-open-search aria-label="Rechercher partout (Ctrl+K)" title="Rechercher (Ctrl+K)">${icon('search')}</button>
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
             <a href="#/account">${icon('gear')}Mon compte</a>
@@ -145,6 +154,7 @@ function shell() {
     </footer>`;
   const menu = $('.menu');
   menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
+  $('[data-open-search]')?.addEventListener('click', openSearch);
   $('[data-install]')?.addEventListener('click', () => {
     menu.open = false;
     install();
@@ -179,7 +189,46 @@ document.addEventListener('keydown', (e) => {
     menu.open = false;
     $('summary', menu).focus();
   }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.me) {
+    e.preventDefault();
+    openSearch();
+  }
 });
+
+let searchTimer = null;
+function openSearch() {
+  if ($('.global-search')) return;
+  const d = dialog(
+    `<div class="global-search"><h2 class="h2">Rechercher partout</h2>
+      <div class="find">${icon('search')}<input type="search" name="q" placeholder="Un proche, une idée, une note, une taille, un objet…" autocomplete="off"></div>
+      <div class="search-out" role="status"><p class="hint-text">Tape au moins 2 lettres.</p></div></div>`,
+    'Rechercher partout'
+  );
+  const input = $('input', d);
+  const out = $('.search-out', d);
+  input.focus();
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const val = input.value.trim();
+    if (val.length < 2) {
+      out.innerHTML = '<p class="hint-text">Tape au moins 2 lettres.</p>';
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      try {
+        const { results } = await api.get(`/search?q=${encodeURIComponent(val)}`);
+        out.innerHTML = results.length
+          ? `<ul class="search-list">${results.map((r) => `<li><a href="${esc(r.href)}"><b>${esc(r.title)}</b><small>${esc(r.snippet)}</small></a></li>`).join('')}</ul>`
+          : '<p class="hint-text">Aucun résultat.</p>';
+      } catch (err) {
+        out.innerHTML = `<p class="hint-text">${esc(err.message)}</p>`;
+      }
+    }, 180);
+  });
+  out.addEventListener('click', (e) => {
+    if (e.target.closest('a')) d.close();
+  });
+}
 
 const LEGACY_TABS = { idees: 'ideas', envies: 'wishes', gouts: 'tastes', carnet: 'notebook', objets: 'belongings', cercle: 'circle', trier: 'sort' };
 const LEGACY_HASH = [

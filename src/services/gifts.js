@@ -6,7 +6,9 @@ import { CATALOGUE } from '../data/catalogue.js';
 import { addBelonging, setTaste, spotTopics } from './learn.js';
 import { inferTopics } from './clues.js';
 import { parsePrice } from './links.js';
-import { GRACE, daysTo, eventsOf } from './people.js';
+import { GRACE, RELATIONS, daysTo, eventsOf } from './people.js';
+import { listCustomEvents } from './events.js';
+import { uuid } from '../db/index.js';
 
 const STATUSES = ['new', 'kept', 'reserved', 'given', 'dismissed', 'owned'];
 const PROGRESS = ['chosen', 'bought', 'wrapped'];
@@ -97,7 +99,10 @@ export function updateGift(p, user, id, b) {
     }
     if (!holds && ['event', 'progress', 'paid', 'shared', 'card'].some((k) => b[k] !== undefined)) throw new HttpError(400, 'Dis d’abord que tu t’occupes de ce cadeau.');
     const set = (column, value) => q.run(`UPDATE ideas SET ${column} = ? WHERE uuid = ?`, value, i.uuid);
-    if (b.event !== undefined) set('event', oneOf(['autre', i.event, ...eventsOf(p, { past: true }).map((e) => e.event)], String(b.event), 'Fête'));
+    if (b.event !== undefined) {
+      const validCustom = listCustomEvents(user).map((e) => e.key);
+      set('event', oneOf(['autre', i.event, ...eventsOf(p, { past: true }).map((e) => e.event), ...validCustom], String(b.event), 'Fête'));
+    }
     if (b.progress !== undefined) set('progress', oneOf(PROGRESS, String(b.progress), 'Étape'));
     if (b.paid !== undefined) set('paid', amountOf(b.paid, 'Écris le prix en chiffres, par exemple 24,90.'));
     if (b.card !== undefined) set('card', cleanText(b.card, 2000) || null);
@@ -111,16 +116,58 @@ export function updateGift(p, user, id, b) {
 }
 
 /** Sa part dans un cadeau commun. Vide ou zéro : ne participe plus. */
-export function setShare(p, user, id, value) {
+export function setShare(p, user, id, value, paid) {
   const i = findIdea(p, id);
   if (!i.shared || i.status !== 'reserved') throw new HttpError(409, 'Ce cadeau n’est pas, ou plus, un cadeau commun.');
   const amount = amountOf(value, 'Écris ta part en chiffres, par exemple 20.');
-  if (amount) q.run('INSERT INTO gift_shares (idea, user_id, amount) VALUES (?, ?, ?) ON CONFLICT (idea, user_id) DO UPDATE SET amount = excluded.amount', i.uuid, user.id, amount);
-  else q.run('DELETE FROM gift_shares WHERE idea = ? AND user_id = ?', i.uuid, user.id);
+  if (amount) {
+    q.run(
+      'INSERT INTO gift_shares (idea, user_id, amount, paid) VALUES (?, ?, ?, ?) ON CONFLICT (idea, user_id) DO UPDATE SET amount = excluded.amount' + (paid !== undefined ? ', paid = excluded.paid' : ''),
+      i.uuid, user.id, amount, paid ? 1 : 0
+    );
+  } else {
+    q.run('DELETE FROM gift_shares WHERE idea = ? AND user_id = ?', i.uuid, user.id);
+  }
+}
+
+/** Marque la part d'un proche comme remboursée (accessible au porteur ou au proche concerné). */
+export function setSharePaid(p, user, id, memberUuid, paid) {
+  const i = findIdea(p, id);
+  if (!i.shared || i.status !== 'reserved') throw new HttpError(409, 'Ce cadeau n’est pas un cadeau commun.');
+  const target = q.one('SELECT id FROM users WHERE uuid = ?', String(memberUuid));
+  if (!target) throw new HttpError(404, 'Participant introuvable.');
+  if (i.holder_id !== user.id && target.id !== user.id) throw new HttpError(403, 'Seule la personne qui avance ou le participant peut modifier ce statut.');
+  const r = q.run('UPDATE gift_shares SET paid = ? WHERE idea = ? AND user_id = ?', paid ? 1 : 0, i.uuid, target.id);
+  if (!r.changes) throw new HttpError(404, 'Part introuvable.');
 }
 
 export const sharesOf = (idea, userId) =>
-  q.all('SELECT s.amount, s.user_id, u.name FROM gift_shares s JOIN users u ON u.id = s.user_id WHERE s.idea = ? ORDER BY s.rowid', idea).map((s) => ({ name: s.name, amount: s.amount, me: s.user_id === userId }));
+  q
+    .all('SELECT s.amount, s.paid, s.user_id, u.uuid, u.name FROM gift_shares s JOIN users u ON u.id = s.user_id WHERE s.idea = ? ORDER BY s.rowid', idea)
+    .map((s) => ({ userId: s.uuid, name: s.name, amount: s.amount, paid: !!s.paid, me: s.user_id === userId }));
+
+// ---------------------------------------------------------------- commentaires entre proches
+
+export const commentsOf = (ideaUuid, userId) =>
+  q
+    .all('SELECT c.uuid, c.text, c.created_at, c.author_id, u.name FROM idea_comments c JOIN users u ON u.id = c.author_id WHERE c.idea = ? ORDER BY c.created_at, c.rowid', ideaUuid)
+    .map((c) => ({ id: c.uuid, text: c.text, author: c.name, mine: c.author_id === userId, date: c.created_at }));
+
+export function addComment(p, user, ideaUuid, text) {
+  const i = findIdea(p, ideaUuid);
+  const body = cleanText(text, 800);
+  if (!body) throw new HttpError(400, 'Écris un message.');
+  const id = uuid();
+  q.run('INSERT INTO idea_comments (uuid, idea, person_id, author_id, text) VALUES (?, ?, ?, ?, ?)', id, i.uuid, p.id, user.id, body);
+  return commentsOf(i.uuid, user.id);
+}
+
+export function deleteComment(p, user, ideaUuid, commentUuid) {
+  const i = findIdea(p, ideaUuid);
+  const r = q.run('DELETE FROM idea_comments WHERE uuid = ? AND idea = ? AND author_id = ?', String(commentUuid), i.uuid, user.id);
+  if (!r.changes) throw new HttpError(404, 'Commentaire introuvable.');
+  return commentsOf(i.uuid, user.id);
+}
 
 /** La date de l'anniversaire change : les cadeaux prévus pour le prochain suivent. */
 export function moveBirthday(p, birthday) {
@@ -188,24 +235,68 @@ export function board(user) {
     return section(e.event, 'noel', e.in < 0 ? rows.filter((r) => r.gifts.length) : rows, { on: e.on, in: e.in, budget });
   });
   const birthdays = people
-    .flatMap((p) => eventsOf(p, { past: true }).filter((e) => e.kind === 'anniversaire').map((e) => row(p, e)))
+    .flatMap((p) => eventsOf(p, { past: true }).filter((e) => e.kind === 'anniversaire').map((e) => {
+      const budget = q.one('SELECT amount FROM event_budgets WHERE user_id = ? AND event = ?', user.id, e.event)?.amount ?? null;
+      return { ...row(p, e), event: e.event, budget };
+    }))
     .filter((r) => r.in >= 0 || r.gifts.length)
     .sort((a, b) => a.in - b.in);
+  const customSections = listCustomEvents(user).map((e) => {
+    const targetPeople = e.person ? people.filter((p) => p.uuid === e.person.id) : people;
+    const rows = targetPeople.map((p) => row(p, { event: e.key, on: e.on, in: e.in })).filter((r) => e.person || r.gifts.length);
+    const budget = q.one('SELECT amount FROM event_budgets WHERE user_id = ? AND event = ?', user.id, e.key)?.amount ?? null;
+    return section(e.key, 'custom', rows, { title: e.title, date: e.date, recurring: e.recurring, on: e.on, in: e.in, budget, person: e.person });
+  });
   const others = people
     .map((p) => row(p, { event: 'autre' }))
     .map((r) => ({ ...r, gifts: r.gifts.filter((g) => g.status === 'reserved') }))
     .filter((r) => r.gifts.length);
   return {
     currency: user.currency,
-    sections: [...noels, section('anniversaires', 'anniversaire', birthdays), section('autres', 'autre', others)].filter((s) => s.rows.length),
+    customEvents: listCustomEvents(user),
+    sections: [
+      ...noels,
+      ...customSections,
+      section('anniversaires', 'anniversaire', birthdays),
+      section('autres', 'autre', others),
+    ].filter((s) => s.rows.length || s.kind === 'custom'),
   };
 }
 
 export function setBudget(user, event, value) {
-  if (!eventsOf({ birthday: null }, { past: true }).some((e) => e.event === event)) throw new HttpError(400, 'Fête invalide.');
+  const isNoel = eventsOf({ birthday: null }, { past: true }).some((e) => e.event === event);
+  const isBday = /^anniversaire:\d{4}-\d{2}-\d{2}$/.test(event);
+  const isCustom = event.startsWith('custom:') && !!q.one('SELECT 1 FROM custom_events WHERE uuid = ? AND user_id = ?', event.slice(7), user.id);
+  if (!isNoel && !isBday && !isCustom) throw new HttpError(400, 'Fête invalide.');
   const amount = amountOf(value, 'Écris le budget en chiffres, par exemple 300.');
   if (amount) q.run('INSERT INTO event_budgets (user_id, event, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, event) DO UPDATE SET amount = excluded.amount', user.id, event, amount);
   else q.run('DELETE FROM event_budgets WHERE user_id = ? AND event = ?', user.id, event);
+}
+
+/** Liste de courses : tous les cadeaux réservés par ce compte (à acheter / emballer). */
+export function shoppingList(user) {
+  return q.all(
+    `SELECT i.uuid, i.title, i.event, i.progress, i.url, i.site, i.price_max, i.currency, i.paid, i.criteria_self, i.criteria_others, i.details,
+            p.uuid AS person_id, p.name AS person_name
+     FROM ideas i
+     JOIN people p ON p.id = i.person_id
+     WHERE i.holder_id = ? AND i.status = 'reserved'
+     ORDER BY i.progress = 'chosen' DESC, p.name COLLATE NOCASE, i.title`,
+    user.id
+  ).map((i) => ({
+    id: i.uuid,
+    person: { id: i.person_id, name: i.person_name },
+    title: i.title,
+    event: i.event,
+    progress: i.progress,
+    url: i.url,
+    site: i.site,
+    priceMax: i.price_max,
+    currency: i.currency,
+    paid: i.paid,
+    details: i.details,
+    criteria: [...(i.criteria_self ? i.criteria_self.split('\n').filter(Boolean) : []), ...(i.criteria_others ? i.criteria_others.split('\n').filter(Boolean) : [])],
+  }));
 }
 
 // ---------------------------------------------------------------- relances de l'accueil
@@ -253,3 +344,162 @@ export function weeklyQuestion(user) {
   return p ? { person: { id: p.uuid, name: p.name }, n: Number(week.slice(-2)) } : null;
 }
 export const closeQuestion = (user) => q.run('UPDATE users SET asked_week = ? WHERE id = ?', isoWeek(), user.id);
+
+// ---------------------------------------------------------------- vue d'ensemble (résumé global)
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+function eventTitleOf(event, customByKey) {
+  if (!event || event === 'autre') return 'Autre occasion';
+  if (customByKey.has(event)) return customByKey.get(event).title;
+  const m = /^(noel|anniversaire):(\d{4})/.exec(event);
+  return m ? `${m[1] === 'noel' ? 'Noël' : 'Anniversaire'} ${m[2]}` : 'Autre occasion';
+}
+
+/** Résumé complet : totaux globaux, budgets par fête et par proche/enfant, cadeaux prévus. */
+export function overview(user) {
+  const b = board(user);
+  const customByKey = new Map(b.customEvents.map((e) => [e.key, e]));
+  const events = b.sections.map((s) => {
+    const budget =
+      s.kind === 'anniversaire'
+        ? s.rows.some((r) => r.budget != null)
+          ? round2(s.rows.reduce((n, r) => n + (r.budget || 0), 0))
+          : null
+        : (s.budget ?? null);
+    const total = round2(s.spent + s.planned);
+    const giftsCount = s.rows.reduce((n, r) => n + r.gifts.length, 0);
+    const donePeople = s.rows.filter((r) => r.gifts.length > 0).length;
+    const title =
+      s.kind === 'noel'
+        ? eventTitleOf(s.key, customByKey)
+        : s.kind === 'custom'
+          ? s.title
+          : s.kind === 'anniversaire'
+            ? 'Anniversaires'
+            : 'Autres occasions';
+    return {
+      key: s.key,
+      kind: s.kind,
+      title,
+      on: s.on ?? null,
+      in: s.in ?? null,
+      spent: s.spent,
+      planned: s.planned,
+      total,
+      budget,
+      left: budget != null ? round2(budget - total) : null,
+      foreign: s.foreign,
+      giftsCount,
+      donePeople,
+      totalPeople: s.rows.length,
+      rows: s.rows,
+    };
+  });
+
+  const members = q.all(
+    `SELECT p.*, m.relation, pb.amount AS person_budget
+     FROM members m
+     JOIN people p ON p.id = m.person_id
+     LEFT JOIN person_budgets pb ON pb.person_id = p.id AND pb.user_id = m.user_id
+     WHERE m.user_id = ?
+     ORDER BY (m.relation = 'enfant') DESC, p.name COLLATE NOCASE`,
+    user.id
+  );
+  const keptMap = new Map(
+    q.all("SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.status = 'kept' AND i.withdrawn = 0 GROUP BY i.person_id", user.id).map((r) => [r.id, r.n])
+  );
+  const wishMap = new Map(
+    q.all("SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.wished IS NOT NULL AND i.withdrawn = 0 AND i.status IN ('new', 'kept') GROUP BY i.person_id", user.id).map((r) => [r.id, r.n])
+  );
+  const giftsByPerson = new Map();
+  for (const i of q.all(
+    `SELECT i.*, u.name AS holder_name
+     FROM ideas i
+     JOIN members m ON m.person_id = i.person_id AND m.user_id = ?
+     LEFT JOIN users u ON u.id = i.holder_id
+     WHERE i.status IN ('reserved', 'given')
+     ORDER BY i.event IS NULL, i.event, i.created_at, i.rowid`,
+    user.id
+  )) {
+    giftsByPerson.set(i.person_id, [...(giftsByPerson.get(i.person_id) || []), i]);
+  }
+
+  const people = members.map((p) => {
+    const gifts = (giftsByPerson.get(p.id) || []).map((i) => ({
+      id: i.uuid,
+      title: i.title,
+      event: i.event || 'autre',
+      eventTitle: eventTitleOf(i.event, customByKey),
+      status: i.status,
+      progress: i.progress,
+      mine: i.holder_id === user.id,
+      holder: i.holder_name || null,
+      shared: !!i.shared,
+      feedback: i.feedback,
+      paid: i.holder_id === user.id ? i.paid : null,
+      ...costOf(i, user),
+    }));
+    const spent = round2(gifts.reduce((n, g) => n + (g.spent || 0), 0));
+    const planned = round2(gifts.reduce((n, g) => n + (g.planned || 0), 0));
+    const total = round2(spent + planned);
+    const budget = p.person_budget ?? null;
+    return {
+      id: p.uuid,
+      name: p.name,
+      relation: p.relation,
+      relationLabel: RELATIONS[p.relation] || RELATIONS.autre,
+      isChild: p.relation === 'enfant' || p.relation === 'petit-enfant',
+      birthday: p.birthday || null,
+      birthYear: p.birth_year ?? null,
+      palette: p.palette,
+      budget,
+      spent,
+      planned,
+      total,
+      left: budget != null ? round2(budget - total) : null,
+      foreign: gifts.filter((g) => g.foreign).length,
+      keptCount: keptMap.get(p.id) || 0,
+      wishesCount: wishMap.get(p.id) || 0,
+      gifts,
+    };
+  });
+
+  const allGifts = people.flatMap((p) => p.gifts);
+  const spent = round2(people.reduce((n, p) => n + p.spent, 0));
+  const planned = round2(people.reduce((n, p) => n + p.planned, 0));
+  const total = round2(spent + planned);
+  const hasEventBudget = events.some((e) => e.budget != null);
+  const hasPersonBudget = people.some((p) => p.budget != null);
+  const byStage = { chosen: 0, bought: 0, wrapped: 0, given: 0 };
+  for (const g of allGifts) {
+    if (g.status === 'given') byStage.given++;
+    else if (Object.hasOwn(byStage, g.progress)) byStage[g.progress]++;
+  }
+
+  return {
+    currency: user.currency,
+    totals: {
+      spent,
+      planned,
+      total,
+      budgetEvents: hasEventBudget ? round2(events.reduce((n, e) => n + (e.budget || 0), 0)) : null,
+      budgetPeople: hasPersonBudget ? round2(people.reduce((n, p) => n + (p.budget || 0), 0)) : null,
+      foreign: allGifts.filter((g) => g.foreign).length,
+      giftsCount: allGifts.length,
+      byStage,
+      childrenCount: people.filter((p) => p.isChild).length,
+      peopleCount: people.length,
+    },
+    events,
+    people,
+  };
+}
+
+export function setPersonBudget(user, personUuid, value) {
+  const p = q.one('SELECT p.id FROM people p JOIN members m ON m.person_id = p.id WHERE p.uuid = ? AND m.user_id = ?', String(personUuid), user.id);
+  if (!p) throw new HttpError(404, 'Proche introuvable.');
+  const amount = amountOf(value, 'Écris le budget en chiffres, par exemple 100.');
+  if (amount) q.run('INSERT INTO person_budgets (user_id, person_id, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, person_id) DO UPDATE SET amount = excluded.amount', user.id, p.id, amount);
+  else q.run('DELETE FROM person_budgets WHERE user_id = ? AND person_id = ?', user.id, p.id);
+}

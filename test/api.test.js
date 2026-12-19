@@ -231,7 +231,7 @@ test('demande modifiée : nom, critères, lien et prix, sans toucher à ce qu’
   const edit = async (body) => (await lou.patch(`${u}/wishes/${id}`, body)).wishes.find((w) => w.id === id);
   const seen = async () => (await camille.get(`${u}/ideas`)).ideas.find((i) => i.id === id);
 
-  assert.deepEqual(await edit({ title: 'Bouilloire en verre', criteria: '1 litre', url: '', price: '' }), { id, title: 'Bouilloire en verre', criteria: ['1 litre'] });
+  assert.deepEqual(await edit({ title: 'Bouilloire en verre', criteria: '1 litre', url: '', price: '' }), { id, title: 'Bouilloire en verre', priority: false, criteria: ['1 litre'] });
   assert.deepEqual([(await seen()).title, (await seen()).url], ['Bouilloire en verre', `${site}/secret`], 'le lien du proche reste');
   const full = await edit({ title: 'Bouilloire en verre', criteria: '', url: `${site}/lou`, price: '45', currency: 'CHF' });
   assert.deepEqual([full.url, full.price, full.currency, full.criteria], [`${site}/lou`, 45, 'CHF', []]);
@@ -817,4 +817,125 @@ test('poids des goûts : soi-même devant parent, fratrie, puis cousin', async (
   assert.equal(byId.get('hiking').weight, 0.85);
   assert.equal(byId.get('hiking').level, 2);
   assert.equal(byId.get('board-games').weight, 0.45);
+});
+
+test('nouvelles fonctions : repères, année de naissance, notes modifiées/épinglées, photos, idées enrichies, commentaires, remboursement', async () => {
+  const { person } = await camille.post('/people', { name: 'Léo', relation: 'enfant', birthday: '06-15', birthYear: 2018 });
+  const u = `/people/${person.id}`;
+  assert.equal(person.age.exact, true);
+  assert.ok(person.age.from >= 7 && person.age.from <= 10);
+
+  // Repères fixes & épinglage
+  const { person: updated } = await camille.patch(u, { specs: 'Pointure 34\nAllergie : arachides', pinned: true });
+  assert.equal(updated.specs, 'Pointure 34\nAllergie : arachides');
+  assert.equal(updated.pinned, true);
+
+  // Note modifiée et épinglée
+  const { note } = await camille.post(`${u}/notes`, { kind: 'other', text: 'Aime le bleu' });
+  const { note: edited } = await camille.patch(`${u}/notes/${note.id}`, { text: 'Aime le vert', pinned: true });
+  assert.equal(edited.text, 'Aime le vert');
+  assert.equal(edited.pinned, true);
+
+  // Photo jointe à une note (tiny valid 1x1 PNG)
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const { photo } = await camille.post(`${u}/photos`, { ownerKind: 'note', ownerId: note.id, dataUrl: png });
+  assert.ok(photo.id);
+  const { notes } = await camille.get(`${u}/notes`);
+  assert.equal(notes[0].photos.length, 1);
+
+  // Idée personnelle avec lien, prix et édition
+  const { id: ideaId, ideas } = await camille.post(`${u}/ideas/own`, { title: 'Trottinette', url: 'https://exemple.org/trot', price: '89', criteria: 'Pliable' });
+  const created = ideas.find((i) => i.id === ideaId);
+  assert.equal(created.priceMax, 89);
+  assert.equal(created.url, 'https://exemple.org/trot');
+  const { ideas: afterEdit } = await camille.put(`${u}/ideas/${ideaId}/edit`, { title: 'Trottinette bleue', url: 'https://exemple.org/trot', price: '95', criteria: 'Pliable' });
+  assert.equal(afterEdit.find((i) => i.id === ideaId).title, 'Trottinette bleue');
+  assert.equal(afterEdit.find((i) => i.id === ideaId).priceMax, 95);
+
+  // Partage, commentaires et statut remboursé
+  const { path: inv } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+  await basile.post(`/invites/${token(inv)}/accept`, { relation: 'parent' });
+  await camille.patch(`${u}/ideas/${ideaId}`, { status: 'reserved', shared: true });
+  await basile.put(`${u}/ideas/${ideaId}/share`, { amount: '40' });
+  const basileId = (await basile.get('/auth/me')).user.id;
+  await camille.patch(`${u}/ideas/${ideaId}/share/${basileId}`, { paid: true });
+  const { ideas: sharedIdeas } = await camille.get(`${u}/ideas`);
+  assert.equal(sharedIdeas.find((i) => i.id === ideaId).shares[0].paid, true);
+
+  const { comments } = await basile.post(`${u}/ideas/${ideaId}/comments`, { text: 'Je peux passer en magasin samedi.' });
+  assert.equal(comments.length, 1);
+  assert.equal((await camille.get(`${u}/ideas/${ideaId}/comments`)).comments[0].text, 'Je peux passer en magasin samedi.');
+
+  // Fêtes personnalisées, budget, export .ics et liste de courses
+  const { event } = await camille.post('/events', { title: 'Fête des Mères', date: '2026-05-31', recurring: true });
+  assert.ok(event.key.startsWith('custom:'));
+  await camille.put('/board/budget', { event: event.key, amount: '80' });
+  const board = await camille.get('/board');
+  assert.equal(board.sections.find((s) => s.key === event.key).budget, 80);
+
+  const icsRes = await camille.call('GET', '/calendar.ics');
+  assert.equal(icsRes.status, 200);
+
+  const shopping = await camille.get('/shopping');
+  assert.ok(shopping.items.some((x) => x.id === ideaId));
+
+  // Recherche globale
+  const { results } = await camille.get('/search?q=Trottinette');
+  assert.ok(results.some((r) => r.kind === 'idea' && r.personId === person.id));
+
+  // Fusion de doublon
+  const { person: dup } = await camille.post('/people', { name: 'Leo bis', relation: 'enfant' });
+  await camille.post(`/people/${dup.id}/notes`, { kind: 'other', text: 'Note de la fiche en double' });
+  await camille.post(`${u}/merge`, { sourceId: dup.id });
+  const mergedNotes = await camille.get(`${u}/notes`);
+  assert.ok(mergedNotes.notes.some((n) => n.text === 'Note de la fiche en double'));
+
+  // Liste publique (lecture seule + réservation anonyme)
+  const { self } = await camille.get('/home');
+  const { wishes } = await camille.post(`/people/${self.id}/wishes`, { title: 'Album vinyle rare', priority: true });
+  const w = wishes.find((x) => x.title === 'Album vinyle rare');
+  assert.equal(w.priority, true);
+  const { path: pubPath } = await camille.post(`/people/${self.id}/wishlist-link`);
+  const pubTok = token(pubPath);
+  const pub = await (await fetch(`${base}/api/wishlist/${pubTok}`)).json();
+  assert.equal(pub.wishes[0].title, 'Album vinyle rare');
+  assert.equal(pub.wishes[0].priority, true);
+  const claimed = await (await fetch(`${base}/api/wishlist/${pubTok}/${w.id}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GiftFinder': '1' }, body: JSON.stringify({ claim: true, name: 'Tante Claire' }) })).json();
+  assert.equal(claimed.wishes[0].claimed, true);
+});
+
+test('vue d’ensemble : totaux globaux, budgets par fête et par enfant', async () => {
+  const { person: child } = await camille.post('/people', { name: 'Mia', relation: 'enfant', birthday: '07-14' });
+  const { person: friend } = await camille.post('/people', { name: 'Tom', relation: 'ami' });
+  const noel = (await camille.get('/board')).sections.find((s) => s.kind === 'noel').key;
+
+  const { id: g1 } = await camille.post(`/people/${child.id}/ideas/own`, { title: 'Lego Espace', price: '60' });
+  await camille.patch(`/people/${child.id}/ideas/${g1}`, { status: 'reserved', event: noel, progress: 'bought', paid: 55 });
+
+  const { id: g2 } = await camille.post(`/people/${friend.id}/ideas/own`, { title: 'Roman policier', price: '22' });
+  await camille.patch(`/people/${friend.id}/ideas/${g2}`, { status: 'reserved', event: noel, progress: 'chosen' });
+
+  await camille.put('/board/budget', { event: noel, amount: '120' });
+  const ov = await camille.put('/overview/budget', { personId: child.id, amount: '80' });
+
+  const mia = ov.people.find((p) => p.id === child.id);
+  const tom = ov.people.find((p) => p.id === friend.id);
+  assert.equal(mia.isChild, true);
+  assert.equal(mia.budget, 80);
+  assert.equal(mia.spent, 55);
+  assert.equal(mia.left, 25);
+  assert.equal(mia.gifts.length, 1);
+  assert.equal(tom.isChild, false);
+  assert.equal(tom.planned, 22);
+
+  const noelEv = ov.events.find((e) => e.key === noel);
+  assert.ok(noelEv.budget >= 120);
+  assert.ok(ov.totals.spent >= 55);
+  assert.ok(ov.totals.planned >= 22);
+  assert.equal(ov.totals.total, Math.round((ov.totals.spent + ov.totals.planned) * 100) / 100);
+  assert.ok(ov.totals.budgetPeople >= 80);
+  assert.ok(ov.totals.childrenCount >= 1);
+
+  assert.equal((await camille.call('PUT', '/overview/budget', { personId: '00000000-0000-0000-0000-000000000000', amount: '50' })).status, 404);
+  assert.equal((await camille.call('PUT', '/overview/budget', { personId: child.id, amount: 'abc' })).status, 400);
 });

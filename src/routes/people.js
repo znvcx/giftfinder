@@ -6,14 +6,16 @@ import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { answerCard, undoCard } from '../services/cards.js';
-import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink } from '../services/circle.js';
+import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink, mergeProfiles, createPublicWishLink } from '../services/circle.js';
+import { addPhoto, photosFor, getPhoto, deletePhoto } from '../services/photos.js';
+import { listCustomEvents, createCustomEvent, updateCustomEvent, deleteCustomEvent, buildIcs } from '../services/events.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { ownWishes, readWish, addWish, editWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, readClues } from '../services/clues.js';
 import { findIdeas, swapIdea, draftCard, publicIdea, KINDS } from '../services/ideas.js';
-import { board, closeQuestion, findIdea, followUps, ideaSql, moveBirthday, setBudget, setShare, updateGift, weeklyQuestion } from '../services/gifts.js';
+import { board, closeQuestion, findIdea, followUps, ideaSql, moveBirthday, overview, setBudget, setPersonBudget, setShare, setSharePaid, shoppingList, commentsOf, addComment, deleteComment, updateGift, weeklyQuestion } from '../services/gifts.js';
 
 export const router = Router();
 
@@ -45,18 +47,26 @@ function validBirthday(v) {
   return v;
 }
 
+function validBirthYear(v) {
+  if (v == null || v === '') return null;
+  const n = Math.trunc(Number(v));
+  const y = new Date().getFullYear();
+  if (!Number.isFinite(n) || n < 1900 || n > y) throw new HttpError(400, `Indique une année entre 1900 et ${y}.`);
+  return n;
+}
+
 // ---------------------------------------------------------------- accueil
 
 router.get('/home', (req, res) => {
-  const people = q.all('SELECT p.*, m.relation, m.role FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
+  const people = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
   const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
   const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
-  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25'), asks: followUps(req.user), question: weeklyQuestion(req.user) });
+  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25'), customEvents: listCustomEvents(req.user), asks: followUps(req.user), question: weeklyQuestion(req.user) });
 });
 
 router.post('/people', (req, res) => {
   if (q.one('SELECT COUNT(*) AS n FROM members WHERE user_id = ?', req.user.id).n >= 200) throw new HttpError(400, 'Deux cents profils au maximum.');
-  const id = createPerson(req.user.id, { name: validName(req.body.name), relation: validRelation(req.body.relation), birthday: validBirthday(req.body.birthday) });
+  const id = createPerson(req.user.id, { name: validName(req.body.name), relation: validRelation(req.body.relation), birthday: validBirthday(req.body.birthday), birthYear: validBirthYear(req.body.birthYear) });
   const p = access(req.user.id, id);
   // Centres d'intérêt écrits dès la création : pas besoin de passer par les cartes.
   const interests = (Array.isArray(req.body.interests) ? req.body.interests : []).slice(0, 40);
@@ -87,11 +97,23 @@ router.patch('/people/:id', (req, res) => {
     q.run('UPDATE people SET birthday = ? WHERE id = ?', birthday, p.id);
   }
   if (b.palette !== undefined) q.run('UPDATE people SET palette = ? WHERE id = ?', clamp(Math.trunc(Number(b.palette)) || 0, 0, 7), p.id);
+  if (b.birthYear !== undefined) q.run('UPDATE people SET birth_year = ? WHERE id = ?', validBirthYear(b.birthYear), p.id);
+  if (b.specs !== undefined) {
+    const col = p.as === 'self' ? 'specs_self' : 'specs_others';
+    q.run(`UPDATE people SET ${col} = ? WHERE id = ?`, cleanText(b.specs, 1200) || null, p.id);
+  }
   if (p.as === 'giver') {
     if (b.relation !== undefined) q.run('UPDATE members SET relation = ? WHERE person_id = ? AND user_id = ?', validRelation(b.relation), p.id, req.user.id);
+    if (b.pinned !== undefined) q.run('UPDATE members SET pinned = ? WHERE person_id = ? AND user_id = ?', b.pinned ? 1 : 0, p.id, req.user.id);
     if (b.ageShift !== undefined) q.run('UPDATE people SET age_shift = ? WHERE id = ?', clamp(Math.trunc(Number(b.ageShift)) || 0, -4, 4), p.id);
   }
   res.json(detail(req));
+});
+
+/** Fusionne une autre fiche en double (`sourceId`) dans celle-ci (`:id`). */
+router.post('/people/:id/merge', giver, (req, res) => {
+  const id = mergeProfiles(req.user, String(req.body.sourceId || ''), req.person.uuid);
+  res.json({ id });
 });
 
 /** Quitte le profil ; il disparaît si plus personne ne s'en sert. */
@@ -196,7 +218,7 @@ router.delete('/people/:id/cards', (req, res) => {
 const belongings = (p) =>
   q
     .all(`SELECT b.*, u.name AS author FROM belongings b JOIN users u ON u.id = b.author_id WHERE b.person_id = ?${p.as === 'self' ? " AND b.source = 'self'" : ''} ORDER BY b.created_at DESC, b.rowid DESC`, p.id)
-    .map((b) => ({ id: b.uuid, label: b.label, author: b.author, bySelf: b.source === 'self', date: b.created_at }));
+    .map((b) => ({ id: b.uuid, label: b.label, author: b.author, bySelf: b.source === 'self', date: b.created_at, photos: photosFor(p, 'belonging', b.uuid) }));
 
 router.get('/people/:id/belongings', (req, res) => res.json({ belongings: belongings(req.person) }));
 router.post('/people/:id/belongings', (req, res) => {
@@ -230,7 +252,7 @@ router.post('/people/:id/learn', async (req, res) => {
 
 // ---------------------------------------------------------------- carnet
 
-const noteRow = (n, userId) => ({ id: n.uuid, kind: n.kind, text: n.text, on: n.happened_on, learned: jsonParse(n.learned, []), author: n.author, mine: n.author_id === userId, bySelf: n.source === 'self' });
+const noteRow = (n, userId, p) => ({ id: n.uuid, kind: n.kind, text: n.text, on: n.happened_on, pinned: !!n.pinned, learned: jsonParse(n.learned, []), author: n.author, mine: n.author_id === userId, bySelf: n.source === 'self', photos: p ? photosFor(p, 'note', n.uuid) : [] });
 const noteSql = 'SELECT n.*, u.name AS author FROM notes n JOIN users u ON u.id = n.author_id WHERE n.person_id = ?';
 function ownNote(req) {
   const n = q.one(`${noteSql} AND n.uuid = ? AND n.author_id = ?`, req.person.id, req.params.note, req.user.id);
@@ -240,8 +262,8 @@ function ownNote(req) {
 
 router.get('/people/:id/notes', (req, res) => {
   const p = req.person;
-  const rows = q.all(`${noteSql}${p.as === 'self' ? " AND n.source = 'self'" : ''} ORDER BY n.happened_on DESC, n.created_at DESC, n.rowid DESC LIMIT 300`, p.id);
-  res.json({ notes: rows.map((n) => noteRow(n, req.user.id)) });
+  const rows = q.all(`${noteSql}${p.as === 'self' ? " AND n.source = 'self'" : ''} ORDER BY n.pinned DESC, n.happened_on DESC, n.created_at DESC, n.rowid DESC LIMIT 300`, p.id);
+  res.json({ notes: rows.map((n) => noteRow(n, req.user.id, p)) });
 });
 
 router.post('/people/:id/notes', (req, res) => {
@@ -255,13 +277,49 @@ router.post('/people/:id/notes', (req, res) => {
   // Une note écrite sans réseau peut partir deux fois : on ne la garde qu'une.
   const ref = refOf(req.body.ref);
   const twin = ref && q.one(`${noteSql} AND n.uuid = ? AND n.author_id = ?`, p.id, ref, req.user.id);
-  if (twin) return res.json({ note: noteRow(twin, req.user.id), person: publicPerson(p) });
+  if (twin) return res.json({ note: noteRow(twin, req.user.id, p), person: publicPerson(p) });
   const note = { uuid: ref && !q.one('SELECT 1 FROM notes WHERE uuid = ?', ref) ? ref : uuid(), kind, text };
   tx(() => {
     q.run('INSERT INTO notes (uuid, person_id, kind, text, happened_on, source, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)', note.uuid, p.id, kind, text, on, p.source, req.user.id);
     learnLocally(p, req.user.id, note);
   });
-  return res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id), person: publicPerson(p) });
+  return res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id, p), person: publicPerson(p) });
+});
+
+/** Modifie une note (texte, genre, date) ou l'épingle. */
+router.patch('/people/:id/notes/:note', (req, res) => {
+  const p = req.person;
+  const note = q.one(`${noteSql} AND n.uuid = ?${p.as === 'self' ? " AND n.source = 'self'" : ''}`, p.id, req.params.note);
+  if (!note) throw new HttpError(404, 'Note introuvable.');
+  const b = req.body;
+  if (b.pinned !== undefined && (b.text === undefined && b.kind === undefined && b.on === undefined)) {
+    q.run('UPDATE notes SET pinned = ? WHERE uuid = ?', b.pinned ? 1 : 0, note.uuid);
+  } else {
+    if (note.author_id !== req.user.id) throw new HttpError(403, 'Seule la personne qui a écrit cette note peut la modifier.');
+    const kind = b.kind !== undefined && Object.hasOwn(NOTE_KINDS, b.kind) ? b.kind : note.kind;
+    const text = b.text !== undefined ? cleanText(b.text, 600) : note.text;
+    if (text.length < 2) throw new HttpError(400, 'Écris quelques mots.');
+    const on = b.on !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(b.on)) && !Number.isNaN(Date.parse(b.on)) ? b.on : note.happened_on;
+    const pinned = b.pinned !== undefined ? (b.pinned ? 1 : 0) : note.pinned;
+    q.run('UPDATE notes SET kind = ?, text = ?, happened_on = ?, pinned = ? WHERE uuid = ?', kind, text, on, pinned, note.uuid);
+  }
+  res.json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id, p), person: publicPerson(p) });
+});
+
+// ---------------------------------------------------------------- photos jointes
+
+router.post('/people/:id/photos', (req, res) => {
+  rateLimit(`photo:${req.user.id}`, 60, 3600_000, 'Beaucoup de photos envoyées à la fois.');
+  const photo = addPhoto(req.person, req.user.id, req.body);
+  res.status(201).json({ photo });
+});
+router.get('/people/:id/photos/:photo', (req, res) => {
+  const row = getPhoto(req.person, req.params.photo);
+  res.set({ 'Content-Type': row.type, 'Cache-Control': 'private, max-age=604800' }).end(Buffer.from(row.data));
+});
+router.delete('/people/:id/photos/:photo', (req, res) => {
+  deletePhoto(req.person, req.user.id, req.params.photo);
+  res.json({ ok: true });
 });
 
 /** Relecture de la note par l'IA, demandée juste après l'ajout (sans faire attendre l'enregistrement). */
@@ -275,7 +333,7 @@ router.post('/people/:id/notes/:note/learn', async (req, res) => {
     console.error('[carnet]', err.message);
     throw new HttpError(502, 'La note est enregistrée, mais le moteur IA n’a pas pu la relire.');
   }
-  res.json({ note: noteRow(ownNote(req), req.user.id), person: publicPerson(req.person) });
+  res.json({ note: noteRow(ownNote(req), req.user.id, req.person), person: publicPerson(req.person) });
 });
 
 /** Retire une chose mal comprise. */
@@ -292,7 +350,7 @@ router.delete('/people/:id/notes/:note/learned/:what', (req, res) => {
       q.run('UPDATE notes SET learned = ? WHERE uuid = ?', JSON.stringify(learned.filter((l) => l !== x)), note.uuid);
     });
   }
-  res.json({ note: noteRow(ownNote(req), req.user.id), person: publicPerson(p) });
+  res.json({ note: noteRow(ownNote(req), req.user.id, p), person: publicPerson(p) });
 });
 
 router.delete('/people/:id/notes/:note', (req, res) => {
@@ -370,17 +428,46 @@ router.put('/people/:id/criteria/:idea', (req, res) => {
   res.json(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req) });
 });
 
-/** Idée trouvée soi-même. */
-router.post('/people/:id/ideas/own', giver, (req, res) => {
-  const title = cleanText(req.body.title, 140);
-  if (title.length < 2) throw new HttpError(400, 'Écris ton idée.');
+/** Idée trouvée soi-même (accepte aussi lien, prix et critères). */
+router.post('/people/:id/ideas/own', giver, async (req, res) => {
   const ref = refOf(req.body.ref);
   const twin = ref && q.one('SELECT author_id, person_id FROM ideas WHERE uuid = ?', ref);
   if (twin?.author_id === req.user.id && twin.person_id === req.person.id) return res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+  const parsed = await readWish(req.user, req.body);
+  const title = cleanText(parsed.title, 140).replace(/\s+/g, ' ');
+  if (title.length < 2) throw new HttpError(400, parsed.detail?.url ? 'Cette page n’a pas pu être lue : écris le nom de l’idée.' : 'Écris ton idée.');
   const id = ref && !twin ? ref : uuid();
   q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", id, req.person.id, title, title, req.user.currency, req.user.id);
-  saveCriteria(req.person, id, criteriaLines(req.body.criteria));
-  return res.status(201).json({ ideas: ideas(req), person: publicPerson(req.person) });
+  if (parsed.detail) {
+    const d = parsed.detail;
+    q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, id);
+    if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', id, uuid().slice(0, 8), d.image.type, d.image.data);
+  }
+  saveCriteria(req.person, id, parsed.criteria);
+  return res.status(201).json({ id, ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+/** Modifie une idée gardée/réservée (nom, lien, prix, critères). */
+router.put('/people/:id/ideas/:idea/edit', giver, async (req, res) => {
+  const before = findIdea(req.person, req.params.idea);
+  const keep = !!before.url && cleanUrl(req.body.url) === before.url;
+  const parsed = await readWish(req.user, keep ? { ...req.body, url: '', price: req.body.price ?? '' } : req.body);
+  const title = cleanText(parsed.title, 140).replace(/\s+/g, ' ');
+  if (title.length < 2) throw new HttpError(400, 'Écris le nom de l’idée.');
+  q.run('UPDATE ideas SET title = ?, search = ? WHERE uuid = ?', title, title, before.uuid);
+  if (keep) {
+    q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ? WHERE uuid = ?', parsed.detail?.price ?? null, parsed.detail?.price ?? null, parsed.detail?.currency || before.currency, before.uuid);
+  } else if (parsed.detail) {
+    const d = parsed.detail;
+    q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, before.uuid);
+    q.run('DELETE FROM wish_images WHERE idea = ?', before.uuid);
+    if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', before.uuid, uuid().slice(0, 8), d.image.type, d.image.data);
+  } else if (req.body.url === '' && req.body.price === '') {
+    q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL WHERE uuid = ?', before.uuid);
+    q.run('DELETE FROM wish_images WHERE idea = ?', before.uuid);
+  }
+  if (req.body.criteria !== undefined) saveCriteria(req.person, before.uuid, parsed.criteria);
+  res.json({ ideas: ideas(req), person: publicPerson(req.person) });
 });
 
 /** Suit un cadeau : statut, fête, avancement, prix payé, cadeau commun, mot, accueil. */
@@ -400,8 +487,27 @@ router.post('/people/:id/ideas/:idea/swap', giver, async (req, res) => {
 
 /** Sa part dans un cadeau commun. */
 router.put('/people/:id/ideas/:idea/share', giver, (req, res) => {
-  setShare(req.person, req.user, req.params.idea, req.body.amount);
+  setShare(req.person, req.user, req.params.idea, req.body.amount, req.body.paid);
   res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+/** Marque une part comme remboursée (ou non). */
+router.patch('/people/:id/ideas/:idea/share/:member', giver, (req, res) => {
+  setSharePaid(req.person, req.user, req.params.idea, req.params.member, req.body.paid === true);
+  res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+/** Commentaires entre proches sur une idée. */
+router.get('/people/:id/ideas/:idea/comments', giver, (req, res) => {
+  const i = findIdea(req.person, req.params.idea);
+  res.json({ comments: commentsOf(i.uuid, req.user.id) });
+});
+router.post('/people/:id/ideas/:idea/comments', giver, (req, res) => {
+  rateLimit(`comment:${req.user.id}`, 60, 3600_000);
+  res.status(201).json({ comments: addComment(req.person, req.user, req.params.idea, req.body.text) });
+});
+router.delete('/people/:id/ideas/:idea/comments/:comment', giver, (req, res) => {
+  res.json({ comments: deleteComment(req.person, req.user, req.params.idea, req.params.comment) });
 });
 
 /** Brouillon du mot qui accompagne le cadeau. Rien n'est enregistré tant que la personne qui offre ne l'a pas décidé. */
@@ -410,13 +516,72 @@ router.post('/people/:id/ideas/:idea/card', giver, async (req, res) => {
   res.json(await draftCard(req.person, req.user, findIdea(req.person, req.params.idea)));
 });
 
-// ---------------------------------------------------------------- fêtes
+// ---------------------------------------------------------------- fêtes, calendrier & liste de courses
 
 router.get('/board', (req, res) => res.json(board(req.user)));
 router.put('/board/budget', (req, res) => {
   setBudget(req.user, String(req.body.event), req.body.amount);
   res.json(board(req.user));
 });
+router.get('/overview', (req, res) => res.json(overview(req.user)));
+router.put('/overview/budget', (req, res) => {
+  setPersonBudget(req.user, req.body.personId, req.body.amount);
+  res.json(overview(req.user));
+});
+router.get('/shopping', (req, res) => res.json({ items: shoppingList(req.user), currency: req.user.currency }));
+router.get('/events', (req, res) => res.json({ events: listCustomEvents(req.user) }));
+router.post('/events', (req, res) => res.status(201).json({ event: createCustomEvent(req.user, req.body), board: board(req.user) }));
+router.patch('/events/:eventId', (req, res) => res.json({ event: updateCustomEvent(req.user, req.params.eventId, req.body), board: board(req.user) }));
+router.delete('/events/:eventId', (req, res) => {
+  deleteCustomEvent(req.user, req.params.eventId);
+  res.json({ board: board(req.user) });
+});
+router.get('/calendar.ics', (req, res) => {
+  res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="giftfinder-fetes.ics"' }).send(buildIcs(req.user));
+});
+
+// ---------------------------------------------------------------- recherche globale (respecte la confidentialité)
+
+router.get('/search', (req, res) => {
+  const raw = cleanText(req.query.q, 80);
+  if (raw.length < 2) return res.json({ results: [] });
+  const like = `%${raw}%`;
+  const results = [];
+  // Proches (noms & repères)
+  for (const p of q.all('SELECT p.uuid, p.name, p.specs_others FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND (p.name LIKE ? OR p.specs_others LIKE ?) LIMIT 10', req.user.id, like, like)) {
+    results.push({ kind: 'person', personId: p.uuid, personName: p.name, title: p.name, snippet: p.specs_others && p.specs_others.toLowerCase().includes(raw.toLowerCase()) ? p.specs_others.slice(0, 120) : 'Fiche du proche', href: `#/p/${p.uuid}` });
+  }
+  // Idées & demandes (jamais les idées des autres sur son propre profil)
+  for (const i of q.all(
+    `SELECT i.uuid, i.title, i.status, i.wished, p.uuid AS person_id, p.name AS person_name
+     FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
+     WHERE i.status IN ('kept', 'reserved', 'given') AND (i.title LIKE ? OR i.details LIKE ? OR i.criteria_others LIKE ? OR i.criteria_self LIKE ?)
+     ORDER BY i.updated_at DESC LIMIT 15`,
+    req.user.id, like, like, like, like
+  )) {
+    results.push({ kind: i.wished ? 'wish' : 'idea', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `${i.wished ? 'Demande' : 'Idée'} · ${i.person_name}`, href: `#/p/${i.person_id}/ideas` });
+  }
+  // Notes du carnet
+  for (const n of q.all(
+    `SELECT n.text, n.happened_on, p.uuid AS person_id, p.name AS person_name
+     FROM notes n JOIN members m ON m.person_id = n.person_id AND m.user_id = ? JOIN people p ON p.id = n.person_id
+     WHERE n.text LIKE ? ORDER BY n.happened_on DESC LIMIT 15`,
+    req.user.id, like
+  )) {
+    results.push({ kind: 'note', personId: n.person_id, personName: n.person_name, title: n.text.slice(0, 100), snippet: `Carnet · ${n.person_name} · ${n.happened_on}`, href: `#/p/${n.person_id}/notebook` });
+  }
+  // Objets possédés
+  for (const b of q.all(
+    `SELECT b.label, p.uuid AS person_id, p.name AS person_name
+     FROM belongings b JOIN members m ON m.person_id = b.person_id AND m.user_id = ? JOIN people p ON p.id = b.person_id
+     WHERE b.label LIKE ? LIMIT 10`,
+    req.user.id, like
+  )) {
+    results.push({ kind: 'belonging', personId: b.person_id, personName: b.person_name, title: b.label, snippet: `Déjà là · ${b.person_name}`, href: `#/p/${b.person_id}/belongings` });
+  }
+  res.json({ results });
+});
+
 /** La question de la semaine a reçu sa réponse, ou attendra la suivante. */
 router.delete('/question', (req, res) => {
   closeQuestion(req.user);
@@ -428,7 +593,18 @@ router.delete('/question', (req, res) => {
 router.get('/people/:id/invites', (req, res) => {
   const rows = q.all("SELECT uuid, kind, expires_at FROM invites WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
   const guest = q.one("SELECT expires_at, used_at FROM guest_links WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
-  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, expiresAt: i.expires_at })), guest: guest ? { expiresAt: guest.expires_at, usedAt: guest.used_at } : null });
+  const pubWish = q.one("SELECT expires_at FROM public_wish_links WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
+  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, expiresAt: i.expires_at })), guest: guest ? { expiresAt: guest.expires_at, usedAt: guest.used_at } : null, wishlistLink: pubWish ? { expiresAt: pubWish.expires_at } : null });
+});
+
+/** Lien de liste de souhaits publique (lecture seule + réservation anonyme). */
+router.post('/people/:id/wishlist-link', (req, res) => {
+  rateLimit(`invite:${req.user.id}`, 40, 3600_000);
+  res.status(201).json({ path: createPublicWishLink(req.person.id, req.user.id) });
+});
+router.delete('/people/:id/wishlist-link', (req, res) => {
+  q.run('DELETE FROM public_wish_links WHERE person_id = ? AND author_id = ?', req.person.id, req.user.id);
+  res.json({ ok: true });
 });
 router.post('/people/:id/invites', (req, res) => {
   const p = req.person;
