@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-20",
     "changes": [
+      "Accueil : bouton « Mes intérêts » pour saisir en un clic ce qui t’intéresse (ex. « airsoft ») ; il est rangé tout seul dans tes goûts.",
       "Administration : ajout d’un thème ou centre d’intérêt classé automatiquement par l’IA, avec création de la catégorie si aucune ne convient."
     ]
   },

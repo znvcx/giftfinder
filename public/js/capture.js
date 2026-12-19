@@ -20,6 +20,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
           <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
           <button class="btn btn-main">Noter</button>
         </div>
+        ${people.length ? `<button type="button" class="btn jot-sort" data-mine>${icon('heart')}Mes intérêts</button>` : ''}
         ${onSort ? `<button type="button" class="btn jot-sort" data-sort>${icon('cards')}Trier des cartes</button>` : ''}
       </div>
       <div class="jot-read" hidden>
@@ -67,6 +68,22 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     fixed.kind = true;
     understand();
   });
+  // Un clic : ce qui est tapé est un centre d'intérêt de soi-même, rangé tout seul dans l'arbre des goûts.
+  // Le mode reste actif après l'envoi : on peut enchaîner plusieurs centres d'intérêt.
+  let mine = false;
+  const pinMine = () => {
+    fixed = { who: true, kind: true };
+    who.value = 'me';
+    kinds('likes');
+    understand();
+  };
+  $('[data-mine]', form)?.addEventListener('click', () => {
+    mine = true;
+    text.placeholder = 'airsoft, cuisine japonaise, jardinage…';
+    $('.jot-ask', form).textContent = 'Qu’est-ce qui t’intéresse ?';
+    pinMine();
+    text.focus();
+  });
   $('[data-sort]', form)?.addEventListener('click', () => {
     onSort(text.value.trim() || fixed.who ? who.value : '');
   });
@@ -89,6 +106,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     text.value = '';
     fixed = {};
     understand();
+    if (mine) pinMine();
     text.focus();
   };
   const tell = (html) => {
