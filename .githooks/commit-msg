@@ -1,0 +1,14 @@
+#!/bin/sh
+# Un commit « feat » ou « fix » doit venir avec son entrée dans public/changelog.json.
+# Activation (une fois par copie du dépôt) : git config core.hooksPath .githooks
+case "$(head -n1 "$1")" in
+  feat*|fix*) ;;
+  *) exit 0 ;;
+esac
+if git diff --cached --name-only | grep -qx 'public/changelog.json'; then exit 0; fi
+cat >&2 <<'MSG'
+Commit refusé : ajoute l'entrée du changelog dans ce même commit.
+  node scripts/changelog.mjs "Résumé simple du changement, à la deuxième personne"
+  git add public/changelog.json
+MSG
+exit 1
