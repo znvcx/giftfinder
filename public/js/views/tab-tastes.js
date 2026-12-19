@@ -1,12 +1,15 @@
 // Onglet « Goûts » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
 import { api } from '../api.js';
 import { state, loadTree } from '../state.js';
-import { esc, icon, $, $$, busy, toastError, plural } from '../ui.js';
+import { esc, icon, $, $$, busy, toast, toastError, plural } from '../ui.js';
 import { motif } from '../paper.js';
 
 const flat = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe');
-const LEVELS = [[-1, 'Non'], [1, 'Aime'], [2, 'Adore']];
-const LEVELS_SELF = [[-1, 'Non'], [1, 'J’aime'], [2, 'J’adore']];
+const LEVELS = [[-1, 'Non'], [1, 'Aime'], [2, 'Coup de cœur']];
+const LEVELS_SELF = [[-1, 'Non'], [1, 'J’aime'], [2, 'Coup de cœur']];
+
+// La vue à plat de tout ce qui est déjà noté, coups de cœur d'abord.
+const KNOWN = 'tout';
 
 // Famille ouverte, gardée le temps de la visite.
 const opened = new Map();
@@ -20,15 +23,14 @@ export async function mount(root, ctx) {
   const suggestions = new Map();
   // La seule branche dont le champ « Préciser » est ouvert : sinon la page se couvre de champs vides.
   let writing = null;
-  const heavy = () => tree.map((r) => [r.id, [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length]).sort((a, b) => b[1] - a[1])[0];
-  let cat = opened.get(id) || (heavy()[1] ? heavy()[0] : tree[0].id);
+  let cat = opened.get(id) || (tastes.size ? KNOWN : tree[0].id);
   let query = '';
 
   root.innerHTML = `
     <div class="tastes">
       <div class="cats-col">
-        <label class="sr" for="find">Chercher un goût</label>
-        <div class="find">${icon('search')}<input id="find" type="search" placeholder="Chercher un goût" autocomplete="off"></div>
+        <label class="sr" for="find">Chercher ou ajouter un goût</label>
+        <div class="find">${icon('search')}<input id="find" type="search" placeholder="Chercher ou ajouter" enterkeyhint="done" maxlength="60" autocomplete="off"></div>
         <nav class="cats" aria-label="Grandes familles"></nav>
       </div>
       <div class="branch"></div>
@@ -41,19 +43,20 @@ export async function mount(root, ctx) {
   const hasBelow = (n) => customs(n.id).length > 0 || n.children.some((c) => level(c.id) != null || hasBelow(c));
 
   function paintCats() {
-    cats.innerHTML = tree
+    const all = `<button type="button" class="cat" data-cat="${KNOWN}" ${cat === KNOWN && !query ? 'aria-current="true"' : ''}><span>Déjà notés</span>${tastes.size ? `<b>${tastes.size}</b>` : ''}</button>`;
+    cats.innerHTML = all + tree
       .map((r) => {
         const n = [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length;
-        return `<button type="button" class="cat" data-cat="${r.id}" ${r.id === cat && !query ? 'aria-current="true"' : ''}>${motif(r.id, 'var(--encre)', 'var(--beurre)')}<span>${esc(r.label)}</span>${n ? `<b aria-label="${plural(n, 'goût connu', 'goûts connus')}">${n}</b>` : ''}</button>`;
+        return `<button type="button" class="cat" data-cat="${r.id}" ${r.id === cat && !query ? 'aria-current="true"' : ''}>${motif(r.id, 'var(--encre)', 'var(--choix)')}<span>${esc(r.label)}</span>${n ? `<b aria-label="${plural(n, 'goût connu', 'goûts connus')}">${n}</b>` : ''}</button>`;
       })
       .join('');
   }
 
-  /** Boutons Non / Aime / Adore. La parole de la personne elle-même ne se modifie pas à sa place. */
+  /** Boutons Non / Aime / Coup de cœur. La parole de la personne elle-même ne se modifie pas à sa place. */
   function meter(t, label) {
     const x = tastes.get(t);
-    if (!self && x?.source === 'self') return `<span class="said">${esc({ '-1': 'N’aime pas', 1: 'Aime', 2: 'Adore' }[x.level])}, dit par ${esc(ctx.p.name)}</span>`;
-    return `<span class="meter" role="group" aria-label="${esc(label)}">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${x?.level === v}">${l}</button>`).join('')}</span>`;
+    if (!self && x?.source === 'self') return `<span class="said">${esc({ '-1': 'N’aime pas', 1: 'Aime', 2: 'Coup de cœur' }[x.level])}, dit par ${esc(ctx.p.name)}</span>`;
+    return `<span class="meter" role="group" aria-label="${esc(label)}">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${x?.level === v}">${v === 2 ? `${icon('heart')}<span class="long">${l}</span>` : l}</button>`).join('')}</span>`;
   }
 
   function row(n) {
@@ -84,11 +87,16 @@ export async function mount(root, ctx) {
       const q = flat(query);
       const hits = [...state.nodes.values()].filter((n) => flat(n.label).includes(q)).slice(0, 30);
       const own = [...tastes.values()].filter((t) => t.custom && flat(t.label).includes(q));
-      branch.innerHTML = `<h2 class="h2">${hits.length + own.length ? 'Résultats' : `Rien pour « ${esc(query)} »`}</h2>${hits.length + own.length ? `<ul class="topics">${hits.map(row).join('')}${own.map(customRow).join('')}</ul>` : '<p>Ouvre la famille la plus proche et ajoute-le avec « Préciser ».</p>'}`;
+      branch.innerHTML = `<button type="button" class="btn btn-main add-typed" data-quick>${icon('plus')}<span>Ajouter « ${esc(query)} »</span></button>${hits.length + own.length ? `<h2 class="h2">Dans la liste</h2><ul class="topics">${hits.map(row).join('')}${own.map(customRow).join('')}</ul>` : ''}`;
+      return;
+    }
+    const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
+    if (cat === KNOWN) {
+      const known = [...tastes.values()].sort((a, b) => b.level - a.level || a.label.localeCompare(b.label, 'fr'));
+      branch.innerHTML = `<h2 class="h2 known-title">Déjà notés</h2>${known.length ? `<ul class="topics">${known.map(customRow).join('')}</ul>` : '<p>Rien pour l’instant. Écris un goût dans le champ de recherche, ou ouvre une famille.</p>'}${roots}`;
       return;
     }
     const r = state.nodes.get(cat);
-    const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
     const own = customs(r.id);
     branch.innerHTML = `<div class="branch-head lv-${level(r.id) ?? 0}" data-topic="${r.id}"><h2 class="h2">${esc(r.label)}</h2>${meter(r.id, r.label)}</div>
       <ul class="topics">${r.children.map(row).join('')}${own.map(customRow).join('')}</ul>${preciser(r)}${roots}`;
@@ -117,10 +125,23 @@ export async function mount(root, ctx) {
       keepFocus(`#more-${CSS.escape(parent)}`);
     });
 
+  /** Ajoute ce qui est écrit dans le champ, puis montre où c'est rangé. */
+  const quick = (btn) =>
+    busy(btn, async () => {
+      const d = await api.post(`/people/${id}/tastes/quick`, { label: query });
+      take(d);
+      cat = KNOWN;
+      opened.set(id, cat);
+      toast(`Ajouté : ${d.added.map((x) => tastes.get(x)?.label).filter(Boolean).join(', ')}.`);
+      query = $('#find', root).value = '';
+      keepFocus('#find');
+    });
+
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.cat) {
+    if (b.hasAttribute('data-quick')) quick(b);
+    else if (b.dataset.cat) {
       cat = b.dataset.cat;
       opened.set(id, cat);
       query = $('#find', root).value = '';
@@ -176,6 +197,11 @@ export async function mount(root, ctx) {
     if (!f) return;
     e.preventDefault();
     if (f.label.value.trim()) add(f.dataset.more, f.label.value.trim(), $('.btn', f));
+  });
+  $('#find', root).addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !query) return;
+    e.preventDefault();
+    quick(e.target);
   });
   $('#find', root).addEventListener('input', (e) => {
     query = e.target.value.trim();

@@ -4,9 +4,9 @@ import { state, reboot } from '../state.js';
 import { esc, $, busy, parcel } from '../ui.js';
 
 const SHOW = [
-  { id: 'demo-a', name: 'Léa', palette: 1, motifs: { musique: 9, creation: 7, lecture: 5, sorties: 3, cuisine: 2 } },
+  { id: 'demo-a', name: 'Léa', palette: 3, motifs: { musique: 9, creation: 7, lecture: 5, sorties: 3, cuisine: 2 } },
   { id: 'demo-b', name: 'Hugo', palette: 2, motifs: { 'jeux-video': 9, jeux: 8, univers: 6, sport: 3 } },
-  { id: 'demo-c', name: 'Papi', palette: 0, motifs: { nature: 9, cuisine: 4, sport: 3, lecture: 2 } },
+  { id: 'demo-c', name: 'Papi', palette: 1, motifs: { nature: 9, cuisine: 4, sport: 3, lecture: 2 } },
 ];
 
 /** Formulaire de compte. invite : jeton d'invitation, qui ouvre aussi les inscriptions fermées. */

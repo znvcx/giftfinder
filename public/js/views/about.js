@@ -5,7 +5,7 @@ import { paper, MOTIFS, motif } from '../paper.js';
 
 const REPO = 'https://github.com/znvcx/giftfinder';
 const out = (href, label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-const NAMES = { 'jeux-video': 'Jeux vidéo', jeux: 'Jeux et jouets', lecture: 'Lecture', musique: 'Musique', ecran: 'Films et séries', sport: 'Sport', nature: 'Plein air et animaux', creation: 'Création', cuisine: 'Cuisine', mode: 'Mode et bien-être', maison: 'Maison', sciences: 'Sciences', sorties: 'Voyages et sorties', univers: 'Univers favoris' };
+const NAMES = { 'jeux-video': 'Jeux vidéo', jeux: 'Jeux et jouets', lecture: 'Lecture', musique: 'Musique', ecran: 'Films et séries', sport: 'Sport', nature: 'Plein air et animaux', creation: 'Création', cuisine: 'Cuisine', mode: 'Mode et bien-être', maison: 'Maison', sciences: 'Sciences', sorties: 'Voyages et sorties', univers: 'Univers favoris', autres: 'Autres intérêts' };
 
 const STAGES = [
   [{}, 'Au début, on ne sait rien.'],
@@ -21,7 +21,7 @@ export async function render(root) {
     <p class="lede">${name} retient ce que tes proches aiment et ce qu’ils ont déjà, puis t’aide à choisir un cadeau. Chaque personne a son papier cadeau, imprimé avec ses goûts.</p>
 
     <div class="stages">${STAGES.map(([m, t], i) => `<figure><div>${paper({ id: 'a-propos', palette: 5, motifs: m })}</div><figcaption>${t}</figcaption></figure>`).join('')}</div>
-    <ul class="legend">${MOTIFS.map((m) => `<li>${motif(m, 'var(--encre)', 'var(--beurre)')}${NAMES[m]}</li>`).join('')}</ul>
+    <ul class="legend">${MOTIFS.map((m) => `<li>${motif(m, 'var(--encre)', 'var(--choix)')}${NAMES[m]}</li>`).join('')}</ul>
 
     <h2 class="h2">Comment les idées sont trouvées</h2>
     <p>Les goûts vont du plus large au plus fin : « Jeux vidéo », puis « Stratégie », puis « Stratégie au tour par tour », puis le nom d’un jeu. Un moteur d’IA lit ce profil et les notes du carnet, et propose des idées dans ton budget. ${name} retire ensuite lui-même tout ce qui ressemble à un objet déjà possédé, à une idée écartée ou à un cadeau déjà offert.</p>

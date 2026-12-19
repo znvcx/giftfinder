@@ -11,13 +11,16 @@ Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la cl�
 ## Ce que ça fait
 
 - **Un profil par personne**, rempli par toi, par d'autres proches, ou par la personne elle-même avec son compte. Pas besoin qu'elle s'inscrive.
-- **Des cartes à trier** : un thème ou un objet apparaît, tu réponds « aime », « non » ou « l'a déjà ». On commence large, puis les cartes se précisent selon les réponses.
+- **Des goûts écrits à la main** : dès l'ajout d'un proche, tape « parfum, jardinage » et c'est noté. Les mots connus se rangent dans la bonne famille, les autres sont gardés tels quels.
+- **Des cartes à trier, si tu veux** : un thème ou un objet apparaît, tu réponds « aime », « non » ou « l'a déjà ». On commence large, puis les cartes se précisent selon les réponses.
 - **Des goûts du plus large au plus fin** : 14 familles, plus de 300 goûts, et tes propres précisions en dessous (un auteur, une marque, un style).
 - **Un carnet** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
 - **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
 - **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
 - **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau.
 - **Un papier cadeau par personne** : ses motifs viennent de ses goûts, et il se remplit avec le profil.
+
+Sur téléphone, GiftFinder s'installe comme une application (PWA). Sur Android, avec Chrome ou Edge : menu du compte, « Installer l'application ». Sur iPhone ou iPad, avec Safari : Partager, puis « Sur l'écran d'accueil ». L'adresse doit être en https. Thème sombre ou clair au choix.
 
 | Trier des cartes | Les goûts |
 | --- | --- |

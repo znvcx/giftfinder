@@ -157,6 +157,22 @@ test('à plusieurs : idées partagées, réservation exclusive, départ', async 
   assert.equal((await sis.call('GET', u)).status, 404);
 });
 
+test('centres d’intérêt écrits à la main, dès la création ou plus tard', async () => {
+  const { person } = await camille.post('/people', { name: 'Maud', relation: 'conjoint', interests: [{ label: 'parfum', level: 2 }, { label: 'Apiculture' }, { label: '' }] });
+  assert.equal(person.likes, 2);
+  const u = `/people/${person.id}`;
+  const t = (await camille.get(`${u}/tastes`)).tastes;
+  assert.equal(t.find((x) => x.id === 'parfums').level, 2, '« parfum » est rangé avec les parfums');
+  assert.equal(t.find((x) => x.label === 'Apiculture').root, 'autres');
+  const more = await camille.post(`${u}/tastes/quick`, { label: 'yoga, parfum Chanel, Apiculture' });
+  assert.equal(more.added.length, 3);
+  assert.equal(more.person.likes, 4, 'pas de doublon');
+  assert.equal(more.tastes.find((x) => x.label === 'Parfum Chanel').parent, 'parfums');
+  assert.equal(more.tastes.find((x) => x.id === 'parfums').level, 2, 'un coup de cœur le reste');
+  assert.equal((await camille.call('POST', `${u}/tastes/quick`, { label: ' ' })).status, 400);
+  assert.ok((await camille.post(`${u}/ideas`, {})).found > 0);
+});
+
 test('cartes : répondre fait avancer, annuler rend la question', async () => {
   const { person } = await camille.post('/people', { name: 'Hugo', relation: 'enfant' });
   const u = `/people/${person.id}`;
@@ -197,7 +213,7 @@ test('avec une IA : anonymat, doublons retirés, panne, quota', async () => {
 
   const idea = (title, priceMin = 20, priceMax = 40) => ({ title, why: 'Parce que.', basedOn: ['Poterie'], priceMin, priceMax, kind: 'objet', search: title });
   reply = () => ({ ideas: [idea('Ukulélé pour débuter'), idea('Kit de cuisson raku'), idea('Four de potier', 900, 1500)] });
-  const r = await sam.post(`${u}/ideas`, { occasion: 'Fête de Zoé', max: 50, wish: 'Martin adore le bleu' });
+  const r = await sam.post(`${u}/ideas`, { occasion: 'Fête de Zoé', max: 50, wish: 'Martin aime le bleu' });
   assert.equal(r.notice, null);
   assert.deepEqual(r.ideas.map((i) => i.title), ['Kit de cuisson raku']);
   assert.ok(asked.length >= 2);
@@ -240,7 +256,7 @@ test('supprimer son compte laisse les profils partagés aux autres', async () =>
 });
 
 test('les fichiers de l’interface et les polices sont servis', async () => {
-  for (const f of ['/', '/css/app.css', '/js/app.js', '/fonts/display.woff2', '/fonts/text.woff2', '/fonts/display-ext.woff2', '/fonts/text-ext.woff2', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png']) {
+  for (const f of ['/', '/css/app.css', '/js/app.js', '/fonts/display.woff2', '/fonts/text.woff2', '/fonts/display-ext.woff2', '/fonts/text-ext.woff2', '/favicon.svg', '/manifest.webmanifest', '/sw.js', '/js/theme.js', '/icons/icon-192.png', '/icons/maskable-512.png']) {
     assert.equal((await fetch(base + f)).status, 200, f);
   }
 });

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, parcel, plural, inDays, de, listWords, toast, dialog, busy } from '../ui.js';
 import { personForm, readPersonForm } from './person-form.js';
+import { mountInterests } from './interests.js';
 import { NOTE_LABELS, learnedLine, readAgain } from '../notes.js';
 
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. */
@@ -43,14 +44,15 @@ export async function render(root) {
       <div class="first-text">
         <h1 class="h1">À qui veux-tu faire plaisir ?</h1>
         <p class="lede">Commence par une personne. Son papier cadeau est uni : il se remplira de motifs à mesure que tu notes ce qu’elle aime.</p>
-        <form class="panel" data-new>${personForm()}<button class="btn btn-main btn-big">Créer son profil</button></form>
+        <form class="panel" data-new>${personForm()}<div data-interests></div><button class="btn btn-main btn-big">Créer son profil</button></form>
       </div>
       <div class="first-art" aria-hidden="true"><div class="parcel" style="--pw:min(340px,70vw);--ph:min(380px,80vw)" data-blank></div></div>
     </section>`;
     const draw = () => ($('[data-blank]', root).innerHTML = parcel({ id: 'blank', name: $('[name=name]', root).value.trim() || 'Qui ?', palette: 0, motifs: {} }));
     draw();
     $('[name=name]', root).addEventListener('input', draw);
-    $('[data-new]', root).addEventListener('submit', create);
+    const read = mountInterests($('[data-interests]', root));
+    $('[data-new]', root).addEventListener('submit', (e) => create(e, read));
     return;
   }
 
@@ -115,20 +117,23 @@ export async function render(root) {
   });
 
   $('[data-add]', root).addEventListener('click', () => {
-    const d = dialog(`<h2 class="h2">Ajouter quelqu’un</h2><form data-new>${personForm()}<button class="btn btn-main">Créer son profil</button></form>`, 'Ajouter quelqu’un');
+    const d = dialog(`<h2 class="h2">Ajouter quelqu’un</h2><form data-new>${personForm()}<div data-interests></div><button class="btn btn-main">Créer son profil</button></form>`, 'Ajouter quelqu’un');
+    const read = mountInterests($('[data-interests]', d));
     $('form', d).addEventListener('submit', async (e) => {
-      if (await create(e)) d.close();
+      if (await create(e, read)) d.close();
     });
   });
 }
 
-async function create(e) {
+async function create(e, read) {
   e.preventDefault();
   const form = e.currentTarget;
   return busy($('button.btn-main', form), async () => {
-    const { person } = await api.post('/people', readPersonForm(form));
-    toast(`Le profil ${de(person.name)} est créé. Quelques cartes pour commencer ?`);
-    location.hash = `#/p/${person.id}/trier`;
+    const interests = read();
+    const { person } = await api.post('/people', { ...readPersonForm(form), interests });
+    toast(`Le profil ${de(person.name)} est créé.`);
+    // Des goûts déjà écrits : droit au profil. Sinon, les cartes aident à commencer.
+    location.hash = interests.length ? `#/p/${person.id}/gouts` : `#/p/${person.id}/trier`;
     return true;
   });
 }

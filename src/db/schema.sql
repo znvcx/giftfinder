@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS members (
 CREATE INDEX IF NOT EXISTS members_user ON members (user_id);
 
 -- source : 'self' = la personne l'a dit elle-même, 'others' = un proche l'a noté. La première l'emporte.
--- level : 2 = adore, 1 = aime, -1 = n'aime pas.
+-- level : 2 = coup de cœur, 1 = aime, -1 = n'aime pas.
 CREATE TABLE IF NOT EXISTS interests (
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   topic      TEXT NOT NULL,

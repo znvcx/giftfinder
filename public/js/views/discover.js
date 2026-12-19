@@ -4,7 +4,7 @@ import { esc, icon, $, nameTag, toastError, plural } from '../ui.js';
 import { paper, motif, palette } from '../paper.js';
 
 const ANSWERS = {
-  topic: [['no', 'Non', 'Non'], ['skip', 'Je ne sais pas', 'Bof'], ['like', 'Aime', 'J’aime'], ['love', 'Adore', 'J’adore']],
+  topic: [['no', 'Non', 'Non'], ['skip', 'Je ne sais pas', 'Bof'], ['like', 'Aime', 'J’aime'], ['love', 'Coup de cœur', 'Coup de cœur']],
   item: [['no', 'Non', 'Non merci'], ['skip', 'Je ne sais pas', 'Bof'], ['have', 'L’a déjà', 'Je l’ai déjà'], ['want', 'Oui', 'Avec plaisir']],
 };
 
@@ -22,6 +22,7 @@ export async function render(root, id) {
       <aside class="sort-side"><div class="sort-paper"></div><div class="sort-tag">${nameTag(p, 'span')}</div><p class="sort-count" role="status"></p></aside>
       <section class="sort-main">
         <h1 class="sort-h">${self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${esc(p.name)} ?`}</h1>
+        <p class="sort-alt"><a href="#/p/${id}/gouts">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>
         <div class="deck"></div>
         <div class="answers"></div>
         <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Revenir à la carte précédente</button><a class="btn" href="#/p/${id}${self ? '/gouts' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a></div>

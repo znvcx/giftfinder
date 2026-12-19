@@ -32,6 +32,9 @@ export const cleanText = (v, max = 500) =>
     .trim()
     .slice(0, max);
 
+/** Mot banni de l'application : s'il vient d'une IA, il est remplacé, conjugaison comprise (même terminaison). */
+export const plainWords = (s) => String(s ?? '').replace(/(?<!\p{L})([Aa])dor(?!abl|ation|ateur|atrice)(?=\p{L})/gu, '$1im');
+
 /** Texte utilisateur pour un prompt encadré par """ : sans sauts de ligne ni """. */
 export const promptText = (v, max = 1200) =>
   cleanText(String(v ?? '').replace(/[\r\n]+/g, ' '), max).replace(/"{3,}/g, "'''");

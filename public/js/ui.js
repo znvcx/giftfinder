@@ -30,6 +30,9 @@ export const agoDate = (s) => new Date(`${String(s).replace(' ', 'T')}Z`).toLoca
 const P = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.500h.01"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
+  heart: '<path d="M12 20C5 15.500 3 12 3.500 8.500 4.200 4.500 9.500 3.500 12 7.500c2.500-4 7.800-3 8.500 1 .5 3.500-1.500 7-8.500 11.500z"/>',
+  moon: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>',
+  phone: '<rect x="6.500" y="2.500" width="11" height="19" rx="2"/><path d="M12 7v7m-3-3 3 3 3-3"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

@@ -4,7 +4,7 @@
 import { q, uuid, tx } from '../db/index.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { CATALOGUE, ITEM_BY_ID } from '../data/catalogue.js';
-import { cleanText, clamp, promptText, jsonParse } from '../lib/util.js';
+import { plainWords, cleanText, clamp, promptText, jsonParse } from '../lib/util.js';
 import { tastes, ageOf, RELATION_HINT } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
@@ -40,7 +40,7 @@ Ce qui fait une bonne idée ici :
 
 Pour chaque idée :
 - title : l'idée en dix mots au plus.
-- why : une ou deux phrases adressées à celui ou celle qui offre, qui relient l'idée à ce qu'on sait. Dis « cette personne », sans supposer son genre. Ton simple, sans superlatif.
+- why : une ou deux phrases adressées à celui ou celle qui offre, qui relient l'idée à ce qu'on sait. Dis « cette personne », sans supposer son genre. Pour un goût très fort, écris « coup de cœur ». Ton simple, sans superlatif.
 - basedOn : un à trois libellés repris tels quels du profil.
 - priceMin, priceMax : fourchette réaliste, en nombres entiers, dans la devise indiquée.
 - kind : objet, experience ou maison (fait maison).
@@ -73,7 +73,7 @@ const inBudget = (min, max, [lo, hi]) => (hi == null || min <= hi) && (lo == nul
 export function buildPrompt(p, d, o, currency) {
   const likes = [...d.t.values()].filter((x) => x.level > 0).sort((a, b) => b.level - a.level || b.depth - a.depth);
   const say = (x) => promptText(anonymise(x, p.name), 200);
-  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (adore)' : ''}${x.source === 'self' ? ' (dit par la personne)' : ''}`;
+  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (coup de cœur)' : ''}${x.source === 'self' ? ' (dit par la personne)' : ''}`;
   const block = (title, rows) => (rows.length ? `\n${title} :\n${rows.join('\n')}` : '');
   const bullets = (rows) => rows.map((r) => `- ${say(r)}`);
   const [lo, hi] = o.budget;
@@ -112,8 +112,8 @@ async function fromAI(p, user, d, o, engines) {
     .map((i) => {
       const prices = [n(i?.priceMin), n(i?.priceMax)].filter((x) => x != null);
       return {
-        title: cleanText(i?.title, 140),
-        why: cleanText(i?.why, 500),
+        title: cleanText(plainWords(i?.title), 140),
+        why: cleanText(plainWords(i?.why), 500),
         basedOn: (Array.isArray(i?.basedOn) ? i.basedOn : []).map((x) => cleanText(x, 60)).filter(Boolean).slice(0, 3),
         priceMin: prices.length ? Math.min(...prices) : null,
         priceMax: prices.length ? Math.max(...prices) : null,

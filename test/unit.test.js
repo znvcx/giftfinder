@@ -12,6 +12,7 @@ const { CATALOGUE } = await import('../src/data/catalogue.js');
 const { estimateAge, daysUntil } = await import('../src/services/people.js');
 const { spotTopics, anonymise, bareThing } = await import('../src/services/learn.js');
 const { sameThing } = await import('../src/services/match.js');
+const { plainWords } = await import('../src/lib/util.js');
 const { keepFresh } = await import('../src/services/ideas.js');
 
 const liking = (...ids) => new Map(ids.map((id) => [id, { ...TOPICS.get(id), id, level: 1 }]));
@@ -61,4 +62,19 @@ test('daysUntil passe à l’année suivante', () => {
   assert.equal(daysUntil('12-25', new Date(2026, 11, 19)), 6);
   assert.equal(daysUntil('12-25', new Date(2026, 11, 25)), 0);
   assert.equal(daysUntil('12-25', new Date(2026, 11, 26)), 364);
+});
+
+const root = path.resolve(import.meta.dirname, '..');
+const files = (dir) => fs.readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+
+test('un verbe banni n’apparaît nulle part dans l’interface', () => {
+  for (const f of [...files('public'), ...files('src/data')].filter((x) => /\.(js|html|css|webmanifest)$/.test(x))) assert.ok(!/(?<!\p{L})ador/iu.test(fs.readFileSync(f, 'utf8')), f);
+  assert.equal(plainWords('Elle adore et adorait ; Adorer'), 'Elle aime et aimait ; Aimer');
+});
+
+test('hors ligne : le service worker connaît tous les modules de l’interface', () => {
+  const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
+  const listed = [...sw.slice(sw.indexOf('SHELL = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const f of files('public/js')) assert.ok(listed.includes(path.relative(path.join(root, 'public'), f).replaceAll('\\', '/')), f);
+  for (const f of listed.filter((x) => x !== './' && !x.startsWith('fonts/'))) assert.ok(fs.existsSync(path.join(root, 'public', f)), f);
 });

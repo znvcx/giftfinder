@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
 import { esc, icon, $, $$, toastError, wordmark } from './ui.js';
+import { install, isInstalled } from './pwa.js';
 import * as auth from './views/auth.js';
 import * as home from './views/home.js';
 import * as person from './views/person.js';
@@ -27,6 +28,8 @@ const app = document.getElementById('app');
 let cleanup = null;
 let last = '';
 
+const themeLabel = () => (document.documentElement.dataset.theme === 'clair' ? 'Passer en sombre' : 'Passer en clair');
+
 function shell() {
   const me = state.me;
   app.innerHTML = `
@@ -43,6 +46,8 @@ function shell() {
             <a href="#/compte">${icon('gear')}Mon compte</a>
             ${me.user.role === 'admin' ? `<a href="#/admin">${icon('shield')}Administration</a>` : ''}
             <a href="#/a-propos">${icon('info')}À propos</a>
+            ${isInstalled() ? '' : `<button type="button" data-install>${icon('phone')}Installer l’application</button>`}
+            <button type="button" data-theme-switch>${icon('moon')}<span>${themeLabel()}</span></button>
             <button type="button" data-logout>${icon('logout')}Se déconnecter</button>
           </div>
         </details>`
@@ -54,6 +59,14 @@ function shell() {
     <footer class="foot"><a href="#/a-propos">À propos</a><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source</a><span>Version ${esc(state.about.version)}</span></footer>`;
   const menu = $('.menu');
   menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
+  $('[data-install]')?.addEventListener('click', () => {
+    menu.open = false;
+    install();
+  });
+  $('[data-theme-switch]')?.addEventListener('click', (e) => {
+    window.gfTheme();
+    $('span', e.currentTarget).textContent = themeLabel();
+  });
   $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
     state.me = null;

@@ -7,7 +7,7 @@ import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
-import { NOTE_KINDS, setTaste, addCustom, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
+import { NOTE_KINDS, setTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
 
 export const router = Router();
@@ -48,7 +48,11 @@ router.get('/home', (req, res) => {
 router.post('/people', (req, res) => {
   if (q.one('SELECT COUNT(*) AS n FROM members WHERE user_id = ?', req.user.id).n >= 200) throw new HttpError(400, 'Deux cents profils au maximum.');
   const id = createPerson(req.user.id, { name: validName(req.body.name), relation: validRelation(req.body.relation), birthday: validBirthday(req.body.birthday) });
-  res.status(201).json({ person: publicPerson(access(req.user.id, id)) });
+  const p = access(req.user.id, id);
+  // Centres d'intérêt écrits dès la création : pas besoin de passer par les cartes.
+  const interests = (Array.isArray(req.body.interests) ? req.body.interests : []).slice(0, 40);
+  tx(() => interests.forEach((i) => addInterest(p, req.user.id, i?.label, i?.level === 2 ? 2 : 1)));
+  res.status(201).json({ person: publicPerson(p) });
 });
 
 // ---------------------------------------------------------------- une personne
@@ -121,6 +125,14 @@ router.post('/people/:id/tastes/custom', (req, res) => {
   if (cleanText(req.body.label, 60).length < 2) throw new HttpError(400, 'Écris au moins deux lettres.');
   addCustom(req.person, req.user.id, parent, req.body.label, LEVELS.includes(req.body.level) ? req.body.level : 1);
   res.status(201).json(tastePayload(req.person));
+});
+
+/** Centres d'intérêt écrits librement, séparés par des virgules. */
+router.post('/people/:id/tastes/quick', (req, res) => {
+  const words = cleanText(req.body.label, 300).split(/[,;\n]/).slice(0, 10);
+  const added = tx(() => words.map((w) => addInterest(req.person, req.user.id, w, req.body.level === 2 ? 2 : 1)).filter(Boolean));
+  if (!added.length) throw new HttpError(400, 'Écris au moins deux lettres.');
+  res.status(201).json({ ...tastePayload(req.person), added });
 });
 
 router.post('/people/:id/tastes/refine', async (req, res) => {

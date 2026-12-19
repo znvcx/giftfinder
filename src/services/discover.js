@@ -28,7 +28,7 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
   const add = (card, weight) => !out.has(card.key) && pool.push({ card, weight });
 
   for (const n of TOPICS.values()) {
-    if (t.has(n.id) || warm.has(n.id) || rejected(n) || (isAdultTopic(n) && !age.adultOk)) continue;
+    if (n.id === 'autres' || t.has(n.id) || warm.has(n.id) || rejected(n) || (isAdultTopic(n) && !age.adultOk)) continue;
     if (n.age && !suits(...n.age)) continue;
     const up = level(n.parent);
     const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : up > 0 ? 6 + up * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;

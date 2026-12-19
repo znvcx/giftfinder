@@ -3,14 +3,14 @@
 
 // Papiers : fond, encre principale, encre claire, ruban, encre du ruban.
 export const PALETTES = [
-  { name: 'Beurre', bg: '#FFD95A', a: '#2440B8', b: '#FFFFFF', r: '#E4406B' },
-  { name: 'Dragée', bg: '#FFB4CC', a: '#B5123C', b: '#FFF3C4', r: '#2B1238' },
-  { name: 'Ciel', bg: '#A8D3FA', a: '#12377F', b: '#FFFFFF', r: '#FF7A45' },
-  { name: 'Mandarine', bg: '#FF8F4F', a: '#5B113F', b: '#FFE9CC', r: '#FFE9CC' },
-  { name: 'Sapin', bg: '#1F7A5C', a: '#F7CFE0', b: '#FFFFFF', r: '#FFD95A' },
-  { name: 'Lilas', bg: '#CDB9F4', a: '#46208F', b: '#FFF3A8', r: '#D6224F' },
-  { name: 'Cerise', bg: '#D6224F', a: '#FFC6D5', b: '#FFFFFF', r: '#A8D3FA' },
-  { name: 'Nuit', bg: '#33194A', a: '#FF9D6E', b: '#BDE6D6', r: '#FFB4CC' },
+  { name: 'Prune', bg: '#4D3160', a: '#E6B8A6', b: '#F4E9DA', r: '#DDAA62' },
+  { name: 'Sable', bg: '#D6C6AB', a: '#573A45', b: '#FBF7EE', r: '#7B3047' },
+  { name: 'Bleu encre', bg: '#2B4066', a: '#A9C3E4', b: '#F2EBDC', r: '#D9927F' },
+  { name: 'Bordeaux', bg: '#6C2739', a: '#EBB3AE', b: '#F6E9D8', r: '#DDB06A' },
+  { name: 'Lavande', bg: '#B7ACD3', a: '#3C2C64', b: '#F8F3FD', r: '#3C2C64' },
+  { name: 'Sapin', bg: '#264A43', a: '#B9CFB4', b: '#F2EBDC', r: '#C9A25E' },
+  { name: 'Rose ancien', bg: '#CFA2A6', a: '#58253A', b: '#FBF0ED', r: '#58253A' },
+  { name: 'Ardoise', bg: '#4C5668', a: '#CBD5E3', b: '#EDC07C', r: '#EBE3D8' },
 ];
 export const palette = (i) => PALETTES[(((i | 0) % PALETTES.length) + PALETTES.length) % PALETTES.length];
 
@@ -30,6 +30,7 @@ const DRAW = {
   sciences: (a, b) => `<g fill="none" stroke="${a}" stroke-width="3"><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(-45 20 20)"/></g><circle cx="20" cy="20" r="4" fill="${b}"/>`,
   sorties: (a, b) => `<path d="M2 34 15 12l8 13 4-6 11 15z" fill="${a}"/><circle cx="29" cy="10" r="5.500" fill="${b}"/>`,
   univers: (a, b) => `<path d="m20 2 4.500 13.500L38 20l-13.500 4.500L20 38l-4.500-13.500L2 20l13.500-4.500z" fill="${a}"/><circle cx="20" cy="20" r="3.500" fill="${b}"/>`,
+  autres: (a, b) => `<path d="M20 35C6 26 3 18 5 12c3-7 12-7 15 0 3-7 12-7 15 0 2 6-1 14-15 23z" fill="${a}"/><circle cx="20" cy="18" r="4" fill="${b}"/>`,
 };
 export const MOTIFS = Object.keys(DRAW);
 
@@ -90,7 +91,7 @@ export function paper(person, { scale = 1, cls = '' } = {}) {
 /** Le nœud posé au croisement des rubans. */
 export const bow = (person) => {
   const { r } = palette(person.palette);
-  return `<svg class="bow" viewBox="0 0 120 84" aria-hidden="true"><g fill="${r}"><path d="M58 40C40 6 6 2 5 22s28 28 53 20z"/><path d="M62 40C80 6 114 2 115 22s-28 28-53 20z"/><path d="M56 42 34 82l-6-13-14 2 38-33zM64 42l22 40 6-13 14 2-38-33z"/></g><g fill="none" stroke="#2B1238" stroke-opacity=".28" stroke-width="2.500" stroke-linecap="round"><path d="M50 36C40 24 26 17 17 20M70 36c10-12 24-19 33-16"/></g><rect x="50" y="30" width="20" height="20" rx="5" fill="${r}"/><rect x="50" y="30" width="20" height="20" rx="5" fill="#2B1238" fill-opacity=".16"/></svg>`;
+  return `<svg class="bow" viewBox="0 0 120 84" aria-hidden="true"><g fill="${r}"><path d="M58 40C40 6 6 2 5 22s28 28 53 20z"/><path d="M62 40C80 6 114 2 115 22s-28 28-53 20z"/><path d="M56 42 34 82l-6-13-14 2 38-33zM64 42l22 40 6-13 14 2-38-33z"/></g><g fill="none" stroke="#15121E" stroke-opacity=".28" stroke-width="2.500" stroke-linecap="round"><path d="M50 36C40 24 26 17 17 20M70 36c10-12 24-19 33-16"/></g><rect x="50" y="30" width="20" height="20" rx="5" fill="${r}"/><rect x="50" y="30" width="20" height="20" rx="5" fill="#15121E" fill-opacity=".16"/></svg>`;
 };
 
 /** Largeur des lettres d'un nom : un nom court s'étale, un nom long se resserre (police à largeur variable). */

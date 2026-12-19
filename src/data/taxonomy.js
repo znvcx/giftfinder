@@ -332,6 +332,7 @@ Univers favoris #univers | 3-70
   Astérix et Tintin | 7-90
   Kawaii | 6-28
   Pat' Patrouille et compagnie #pat-patrouille | 2-6
+Autres centres d’intérêt #autres
 `;
 
 export const slug = (s) => norm(String(s).replace(/œ/gi, 'oe')).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

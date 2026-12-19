@@ -1,7 +1,7 @@
 // Ce qu'une note du carnet apprend sur la personne : goûts reconnus, objets qu'elle a désormais.
 import { q, uuid, now } from '../db/index.js';
 import { TOPICS, ROOTS, pathOf } from '../data/taxonomy.js';
-import { norm, cleanText, jsonParse, promptText } from '../lib/util.js';
+import { plainWords, norm, cleanText, jsonParse, promptText } from '../lib/util.js';
 import { enginesFor, callChain } from './engines.js';
 import { tastes } from './people.js';
 
@@ -89,6 +89,33 @@ export function addCustom(p, userId, parent, label, level = 1) {
   const id = twin?.uuid || uuid();
   if (!twin) q.run('INSERT INTO custom_topics (uuid, person_id, parent, label, source, author_id) VALUES (?, ?, ?, ?, ?, ?)', id, p.id, parent, l, p.source, userId);
   return setTaste(p, userId, `c:${id}`, level, { soft: true }) ? `c:${id}` : null;
+}
+
+const bare = (s) => flatten(s).split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');
+// « parfum », « yoga » ou « couture » : libellé entier, mot courant, ou l'un des termes d'un libellé composé.
+const BY_WORD = new Map();
+{
+  const nodes = [...TOPICS.values()].sort((a, b) => a.depth - b.depth);
+  const put = (w, id) => w.length > 1 && !BY_WORD.has(w) && BY_WORD.set(w, id);
+  for (const n of nodes) put(bare(n.label), n.id);
+  for (const [w, id] of Object.entries(SYNONYMS)) put(bare(w), id);
+  for (const n of nodes) for (const part of n.label.split(/,| et /)) put(bare(part), n.id);
+}
+
+/** Centre d'intérêt écrit à la main. Rangé dans l'arbre s'il s'y trouve, sinon gardé tel quel. Renvoie son identifiant. */
+export function addInterest(p, userId, text, level = 1) {
+  const label = bareThing(cleanText(text, 60));
+  if (label.length < 2) return null;
+  const id = BY_WORD.get(bare(label));
+  if (id) {
+    setTaste(p, userId, id, level, { soft: true });
+    return id;
+  }
+  const parent = spotTopics(label)[0] || 'autres';
+  const made = addCustom(p, userId, parent, label, level);
+  if (made) return made;
+  const twin = q.all('SELECT uuid, label FROM custom_topics WHERE person_id = ? AND parent = ? AND source = ?', p.id, parent, p.source).find((c) => norm(c.label) === norm(label));
+  return twin ? `c:${twin.uuid}` : null;
 }
 
 /** Note que la personne possède un objet. Renvoie son identifiant, ou null s'il était déjà noté. */
@@ -216,5 +243,5 @@ export async function refineTopic(p, user, node) {
     maxTokens: 500,
   });
   const taken = new Set([...node.children.map((c) => c.label), ...known].map(norm));
-  return [...new Set((Array.isArray(data.labels) ? data.labels : []).map((l) => cleanText(l, 40)).filter((l) => l.length > 1 && !taken.has(norm(l))))].slice(0, 10);
+  return [...new Set((Array.isArray(data.labels) ? data.labels : []).map((l) => cleanText(plainWords(l), 40)).filter((l) => l.length > 1 && !taken.has(norm(l))))].slice(0, 10);
 }
