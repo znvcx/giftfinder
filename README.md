@@ -81,6 +81,8 @@ npm run reset-link -- adresse@exemple.org   # lien de mot de passe oublié
 
 Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute l'instance, avec une limite d'appels par personne et un budget mensuel réglables. Chacun peut aussi brancher sa propre clé dans **Mon compte**. Les clés sont chiffrées dans la base et ne reviennent jamais au navigateur.
 
+Une fois la clé collée, la liste des modèles est lue chez le fournisseur et le prix s'affiche dès qu'un modèle est choisi. Les fournisseurs ne donnent pas leurs prix par API : ils viennent du catalogue public d'OpenRouter, relu une fois par jour sans clé ni donnée personnelle (`PRICES_URL=` pour s'en passer). Un modèle absent du catalogue ou un serveur libre s'affiche en « tarif inconnu » : le prix peut alors se saisir à la main.
+
 Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
 
 Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'API d'Anthropic : si un modèle refuse une demande, un autre y répond.

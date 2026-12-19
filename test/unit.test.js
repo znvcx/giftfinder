@@ -1,10 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-unit-'));
+// Un faux catalogue de prix, pour ne dépendre d'aucun service extérieur.
+const prices = http.createServer((req, res) => {
+  const price = (prompt, completion, more) => ({ prompt, completion, ...more });
+  const data = req.url.endsWith('/endpoints')
+    ? { endpoints: [{ tag: 'tiers/fp8', pricing: price('0.00000001', '0.00000001') }, { tag: 'mistral/promo', pricing: price('0.000009', '0.000009', { discount: 0.5 }) }, { tag: 'mistral/zdr', pricing: price('0.0000015', '0.0000075', { discount: 0 }) }] }
+    : [{ id: 'mistralai/mistral-medium-3.5', is_open_weight: true, pricing: price('0.00000001', '0.00000001') }];
+  res.end(JSON.stringify({ data }));
+});
+await new Promise((r) => prices.listen(0, '127.0.0.1', r));
+prices.unref();
+process.env.PRICES_URL = `http://127.0.0.1:${prices.address().port}/models`;
+process.env.ALLOW_PRIVATE_URLS = 'true';
 process.env.APP_SECRET = 'x'.repeat(40);
 
 const { TOPICS } = await import('../src/data/taxonomy.js');
@@ -77,4 +90,15 @@ test('hors ligne : le service worker connaît tous les modules de l’interface'
   const listed = [...sw.slice(sw.indexOf('SHELL = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const f of files('public/js')) assert.ok(listed.includes(path.relative(path.join(root, 'public'), f).replaceAll('\\', '/')), f);
   for (const f of listed.filter((x) => x !== './' && !x.startsWith('fonts/'))) assert.ok(fs.existsSync(path.join(root, 'public', f)), f);
+});
+
+test('tarif d’un modèle ouvert : celui du fournisseur choisi, alias compris', async () => {
+  const { refreshPrices, learnPrices, knownPrice } = await import('../src/llm/pricing.js');
+  await refreshPrices();
+  assert.equal(knownPrice('mistral', 'mistral-medium-3-5'), null, 'pas le prix d’un autre hébergeur');
+  await learnPrices('mistral', [{ id: 'mistral-medium-latest', aliases: ['mistral-medium-3-5'] }, { id: 'inconnu' }]);
+  assert.deepEqual(knownPrice('mistral', 'mistral-medium-latest'), { input: 1.5, output: 7.5, source: 'openrouter' });
+  assert.equal(knownPrice('mistral', 'inconnu'), null);
+  prices.closeAllConnections();
+  prices.close();
 });

@@ -509,3 +509,9 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
   .meter .i { display: block; }
   .meter .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* ---------------------------------------------------------------- choix du modèle */
+.model-field .link { justify-self: start; }
+.model-price { display: grid; gap: 0.15rem; }
+.model-price:empty { display: none; }
+.model-field select:disabled { color: var(--encre-2); }

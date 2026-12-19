@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-'));
 let server;
 let llm;
+const keys = [];
 let base;
 const asked = [];
 let reply = () => ({});
@@ -47,6 +48,16 @@ before(async () => {
     let raw = '';
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
+      if (req.url.endsWith('/endpoints')) {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ data: { endpoints: [{ tag: 'autre/fp8', pricing: { prompt: '0.00000001', completion: '0.00000001' } }, { tag: 'mistral/zdr', pricing: { prompt: '0.0000015', completion: '0.0000075', discount: 0 } }] } }));
+      }
+      if (req.url.endsWith('/models')) {
+        keys.push(req.headers.authorization || '');
+        res.setHeader('content-type', 'application/json');
+        const or = (id, prompt, completion, open = false) => ({ id, is_open_weight: open, pricing: { prompt, completion } });
+        return res.end(JSON.stringify({ data: req.url.startsWith('/prix') ? [or('anthropic/claude-opus-5.5', '0.000004', '0.00002'), or('anthropic/claude-opus-5.5:batch', '0.000002', '0.00001'), or('mistralai/mistral-nemo', '0.00000002', '0.00000003', true), or('openrouter/auto', '-1', '-1')] : [{ id: 'zeta' }, { id: 'nomic-embed-text' }, { id: 'faux' }] }));
+      }
       const body = JSON.parse(raw);
       asked.push(body.messages.map((m) => m.content).join('\n'));
       const out = reply(body);
@@ -61,7 +72,7 @@ before(async () => {
   await new Promise((r) => probe.close(r));
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.resolve(import.meta.dirname, '../src/server.js')], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, APP_SECRET: 'x'.repeat(40), ALLOW_PRIVATE_URLS: 'true', SETUP_CODE: '', BASE_PATH: '/', SECURE_COOKIES: 'false', ALLOW_REGISTRATION: 'true' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, APP_SECRET: 'x'.repeat(40), ALLOW_PRIVATE_URLS: 'true', SETUP_CODE: '', PRICES_URL: `http://127.0.0.1:${llm.address().port}/prix/models`, BASE_PATH: '/', SECURE_COOKIES: 'false', ALLOW_REGISTRATION: 'true' },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i++) {
@@ -196,6 +207,28 @@ test('carnet : un achat devient un objet possédé, jamais reproposé', async ()
   const again = (await camille.post(`${u}/ideas`, {})).ideas.filter((i) => i.status === 'new').map((i) => i.title);
   assert.ok(again.length);
   for (const i of first) assert.ok(!again.includes(i.title), `${i.title} revient`);
+});
+
+test('moteurs : la liste des modèles et les tarifs viennent des API', async () => {
+  const baseUrl = `http://127.0.0.1:${llm.address().port}/v1`;
+  const { models } = await camille.post('/admin/engines/models', { provider: 'openai_compatible', baseUrl, apiKey: 'cle-secrete-1' });
+  assert.deepEqual(models.map((m) => m.id), ['faux', 'zeta'], 'sans les modèles de vecteurs');
+  assert.ok(keys.includes('Bearer cle-secrete-1'));
+  assert.ok(keys.includes(''), 'le catalogue des prix est lu sans clé');
+  assert.equal((await camille.call('POST', '/admin/engines/models', { provider: 'anthropic' })).status, 400);
+
+  const opus = await camille.post('/me/engines', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'cle-bidon' });
+  assert.deepEqual(opus.price, { input: 4, output: 20, source: 'openrouter' });
+  const nemo = await camille.post('/me/engines', { provider: 'mistral', model: 'mistral-nemo', apiKey: 'cle-bidon' });
+  assert.equal(nemo.price, null, 'poids ouverts : le prix d’un autre hébergeur ne vaut pas');
+  const own = await camille.post('/me/engines', { provider: 'openai_compatible', model: 'faux', baseUrl, apiKey: 'cle-secrete-2' });
+  await camille.post('/me/engines/models', { provider: 'openai_compatible', baseUrl, engine: own.id });
+  assert.equal(keys.at(-1), 'Bearer cle-secrete-2', 'la clé enregistrée sert à relire la liste');
+  await camille.post('/me/engines/models', { provider: 'openai_compatible', baseUrl: baseUrl.replace('/v1', '/ailleurs'), engine: own.id });
+  assert.equal(keys.at(-1), '', 'mais elle ne part pas vers une autre adresse');
+  const sam = await camille.call('POST', '/admin/engines/models', { provider: 'openai_compatible', baseUrl, engine: own.id });
+  assert.equal(sam.status, 404, 'ni pour un autre propriétaire');
+  for (const x of [opus, nemo, own]) await camille.del(`/me/engines/${x.id}`);
 });
 
 test('avec une IA : anonymat, doublons retirés, panne, quota', async () => {

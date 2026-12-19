@@ -38,6 +38,8 @@ export const config = {
   // Valeur de départ : l'administration peut ensuite ouvrir ou fermer les inscriptions.
   allowRegistration: bool(process.env.ALLOW_REGISTRATION, true),
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
+  // Catalogue public des tarifs. Vide (PRICES_URL=) : aucun appel, les prix se saisissent à la main.
+  pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
   // Code à saisir pour devenir administrateur en créant le premier compte.
   setupCode: process.env.SETUP_CODE || '',
   // Chemin public de l'application derrière le proxy (ex. /giftfinder). Limite aussi le cookie de session.

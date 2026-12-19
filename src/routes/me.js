@@ -7,7 +7,7 @@ import { checkNewPassword } from '../lib/password.js';
 import { rateLimit, revokeOtherSessions, currentSessionHash, destroySession } from '../lib/auth.js';
 import { PROVIDERS } from '../llm/index.js';
 import { getSetting } from '../services/settings.js';
-import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
+import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
 import { adminExists, mePayload, CURRENCIES } from './auth.js';
 
@@ -57,6 +57,10 @@ router.use('/engines', (_req, _res, next) => {
 router.get('/engines', (req, res) => res.json({ engines: listEngines(req.user.id).map(publicEngine) }));
 router.post('/engines', async (req, res) => res.status(201).json(await addEngine(req.user.id, req.body)));
 router.patch('/engines/:id', async (req, res) => res.json(await updateEngine(req.user.id, req.params.id, req.body)));
+router.post('/engines/models', async (req, res) => {
+  rateLimit(`engine-models:${req.user.id}`, 60);
+  res.json({ models: await availableModels(req.user.id, req.body) });
+});
 router.post('/engines/:id/default', (req, res) => {
   setDefault(req.user.id, req.params.id);
   res.json({ ok: true });

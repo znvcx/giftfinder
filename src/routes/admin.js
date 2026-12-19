@@ -3,7 +3,7 @@ import { q } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { allSettings, setSetting } from '../services/settings.js';
-import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
+import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
 import { createResetToken } from './auth.js';
 
@@ -40,6 +40,10 @@ router.patch('/settings', (req, res) => {
 
 router.post('/engines', async (req, res) => res.status(201).json(await addEngine(null, req.body)));
 router.patch('/engines/:id', async (req, res) => res.json(await updateEngine(null, req.params.id, req.body)));
+router.post('/engines/models', async (req, res) => {
+  rateLimit(`engine-models:${req.user.id}`, 60);
+  res.json({ models: await availableModels(null, req.body) });
+});
 router.post('/engines/:id/default', (req, res) => {
   setDefault(null, req.params.id);
   res.json({ ok: true });
