@@ -135,6 +135,10 @@ test('page d’un cadeau : données structurées, sinon balises, sinon rien', as
   const at = 'https://www.boutique.fr/p/1';
   const ld = { '@graph': [{ '@type': 'WebPage', name: 'Accueil' }, { '@type': ['Product'], name: 'Catan &amp; Cie', image: [{ url: '/catan.jpg' }], description: '<p>Un jeu de <b>colons</b></p>', offers: [{ price: '39.90', priceCurrency: 'EUR' }] }] };
   assert.deepEqual(parsePage(`<title>x</title><script type="application/ld+json">${JSON.stringify(ld)}</script>`, at), { title: 'Catan & Cie', details: 'Un jeu de colons', price: 39.9, currency: 'EUR', images: ['https://www.boutique.fr/catan.jpg'] });
+  // Forme des fiches de digitec.ch : marque à part, offre groupée.
+  const digitec = { '@type': 'Product', name: 'HomePod mini 2', brand: { '@type': 'Brand', name: 'Apple' }, offers: { '@type': 'AggregateOffer', lowPrice: 139, priceCurrency: 'CHF' } };
+  const pod = parsePage(`<script type="application/ld+json">${JSON.stringify(digitec)}</script>`, 'https://www.digitec.ch/fr/s1/product/x-1');
+  assert.deepEqual([pod.title, pod.price, pod.currency], ['Apple HomePod mini 2', 139, 'CHF']);
   const og = parsePage('<meta property="og:title" content="V&eacute;lo bleu | Boutique"><meta content="12,50" property="product:price:amount"><meta property="product:price:currency" content="chf"><meta property="og:image" content="javascript:alert(1)">', at);
   assert.deepEqual([og.title, og.price, og.currency, og.images], ['Vélo bleu', 12.5, 'CHF', []]);
   assert.equal(parsePage('<title>Catan - Langue anglaise : Amazon.fr: Jeux et Jouets</title>', at).title, 'Catan - Langue anglaise');

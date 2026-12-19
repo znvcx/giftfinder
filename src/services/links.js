@@ -135,7 +135,11 @@ export function parsePage(html, pageUrl) {
   }
   const get = (...keys) => keys.map((k) => meta.get(k)).find(Boolean);
   const product = findProduct(html) || {};
-  const title = plain(product.name, 140) || pageTitle(html, get, pageUrl);
+  let title = plain(product.name, 140);
+  // « HomePod mini 2 » : la marque, donnée à part, aide à retrouver l'objet.
+  const brand = plain(list(product.brand).map((b) => (isObj(b) ? b.name : b))[0], 40);
+  if (title && brand && !norm(title).includes(norm(brand))) title = truncate(`${brand} ${title}`, 140);
+  title ||= pageTitle(html, get, pageUrl);
   if (!title) return null;
 
   const offer = offerOf(product) || {
@@ -187,7 +191,7 @@ export async function readPage(url, options = {}) {
   const { images, ...info } = found;
   let image = null;
   for (const src of images.slice(0, 2)) {
-    const file = await fetchPublic(src, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif', timeout: 5000, maxBytes: 1.5 * 1024 * 1024, ...options }).catch(() => null);
+    const file = await fetchPublic(src, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif', timeout: 5000, maxBytes: 3 * 1024 * 1024, ...options }).catch(() => null);
     const type = file && imageType(file.body);
     if (type) {
       image = { type, data: file.body };

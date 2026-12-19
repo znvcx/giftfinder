@@ -1,6 +1,7 @@
 // Requêtes sortantes vers des URL fournies par l'utilisateur (serveur IA compatible OpenAI, lien d'un cadeau) :
 // protection SSRF, redirections vérifiées, taille plafonnée.
 import dns from 'node:dns';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -9,7 +10,8 @@ import { pipeline } from 'node:stream';
 import { config } from '../config.js';
 import { HttpError } from './util.js';
 
-const UA = 'GiftFinder (+https://github.com/znvcx/giftfinder)';
+// Nom et version, sans adresse : des boutiques (digitec.ch, galaxus.ch) coupent la connexion d'un client qui joint un lien.
+const UA = `GiftFinder/${JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version}`;
 const PRIVATE_MSG = 'Les adresses du réseau local ne sont pas autorisées sur ce serveur.';
 const PUBLIC_HTTP_MSG = 'Les adresses publiques doivent utiliser https://.';
 
