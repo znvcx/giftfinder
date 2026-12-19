@@ -303,6 +303,8 @@ form > .btn { justify-self: start; }
 .lv--1 > .topic-row .topic-name { color: var(--encre-2); text-decoration: line-through; }
 .topic-in { padding-left: 1.5rem; animation: up 0.2s var(--ease); }
 .meter { display: inline-flex; flex: none; gap: 2px; }
+.taste-do { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.2rem; flex: none; }
+.taste-do:not(:has(.icon-btn)) { padding-right: 2.95rem; }
 .meter button { min-height: 2.5rem; min-width: 3.4rem; padding: 0 0.7rem; border: 0; background: var(--sol-2); font-size: 0.95rem; }
 .meter button:first-child { border-radius: 6px 0 0 6px; }
 .meter button:last-child { border-radius: 0 6px 6px 0; }

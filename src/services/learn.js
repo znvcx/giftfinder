@@ -1,7 +1,7 @@
 // Ce qu'une note du carnet apprend sur la personne : goûts reconnus, objets qu'elle a désormais.
-import { q, uuid, now } from '../db/index.js';
+import { q, tx, uuid, now } from '../db/index.js';
 import { TOPICS, ROOTS, pathOf } from '../data/taxonomy.js';
-import { plainWords, norm, cleanText, jsonParse, promptText } from '../lib/util.js';
+import { HttpError, plainWords, norm, cleanText, jsonParse, promptText } from '../lib/util.js';
 import { enginesFor, callChain } from './engines.js';
 import { tastes } from './people.js';
 
@@ -89,6 +89,46 @@ export function addCustom(p, userId, parent, label, level = 1) {
   const id = twin?.uuid || uuid();
   if (!twin) q.run('INSERT INTO custom_topics (uuid, person_id, parent, label, source, author_id) VALUES (?, ?, ?, ?, ?, ?)', id, p.id, parent, l, p.source, userId);
   return setTaste(p, userId, `c:${id}`, level, { soft: true }) ? `c:${id}` : null;
+}
+
+/**
+ * Renomme un goût déjà noté ou le range ailleurs, sans changer son niveau. Renvoie son nouvel identifiant.
+ * L'arbre est commun à tous : un goût de l'arbre modifié devient une précision propre à cette personne.
+ */
+export function editTaste(p, userId, topic, parent, text) {
+  const custom = topic.startsWith('c:') ? q.one('SELECT * FROM custom_topics WHERE uuid = ? AND person_id = ? AND source = ?', topic.slice(2), p.id, p.source) : null;
+  const noted = (custom || TOPICS.has(topic)) && q.one('SELECT level FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
+  if (!noted) throw new HttpError(404, 'Goût introuvable, ou noté par la personne elle-même.');
+  const home = TOPICS.get(parent);
+  if (!home) throw new HttpError(400, 'Choisis une catégorie.');
+  const label = cleanText(text, 60);
+  if (label.length < 2) throw new HttpError(400, 'Écris au moins deux lettres.');
+  const same = (x) => norm(x.label) === norm(label);
+  const there = q.all('SELECT uuid, label FROM custom_topics WHERE person_id = ? AND parent = ? AND source = ?', p.id, parent, p.source).filter((c) => c.uuid !== custom?.uuid);
+  const twin = there.find(same);
+  // Ce nom existe déjà à cet endroit : le goût le rejoint, sans doublon.
+  const known = [home, ...home.children].find(same)?.id || (twin && `c:${twin.uuid}`);
+  if (known === topic) return topic;
+  if (!known && there.length >= 40) throw new HttpError(400, 'Cette catégorie est pleine : quarante précisions au maximum.');
+  return tx(() => {
+    if (custom && !known) {
+      // read : rangé à la main, l'IA ne le déplacera plus.
+      q.run('UPDATE custom_topics SET label = ?, parent = ?, read = ? WHERE uuid = ?', label, parent, custom.read || parent !== custom.parent, custom.uuid);
+      return topic;
+    }
+    const id = known || `c:${uuid()}`;
+    if (!known) q.run('INSERT INTO custom_topics (uuid, person_id, parent, label, source, author_id, read) VALUES (?, ?, ?, ?, ?, ?, 1)', id.slice(2), p.id, parent, label, p.source, userId);
+    setTaste(p, userId, id, noted.level, { soft: true });
+    dropTaste(p, topic);
+    return id;
+  });
+}
+
+/** Oublie un goût, et la précision elle-même si c'en est une. */
+export function dropTaste(p, topic) {
+  q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
+  if (topic.startsWith('c:')) q.run('DELETE FROM custom_topics WHERE uuid = ? AND person_id = ? AND source = ?', topic.slice(2), p.id, p.source);
+  q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, `t:${topic}`, p.source);
 }
 
 const bare = (s) => flatten(s).split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');

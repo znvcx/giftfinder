@@ -247,6 +247,42 @@ test('centres d’intérêt écrits à la main, dès la création ou plus tard',
   assert.ok((await camille.post(`${u}/ideas`, {})).found > 0);
 });
 
+test('goûts : renommer, changer de catégorie, supprimer', async () => {
+  const { person } = await camille.post('/people', { name: 'Elsa', relation: 'ami', interests: [{ label: 'Apiculture', level: 2 }] });
+  const u = `/people/${person.id}`;
+  const list = async (who = camille) => (await who.get(`${u}/tastes`)).tastes.map((t) => [t.label, t.parent, t.level]);
+  const edit = (topic, parent, label) => camille.patch(`${u}/tastes`, { topic, parent, label });
+  const own = (await camille.get(`${u}/tastes`)).tastes[0].id;
+
+  assert.equal((await edit(own, 'jardinage', 'Les abeilles')).id, own);
+  assert.deepEqual(await list(), [['Les abeilles', 'jardinage', 2]], 'le niveau reste');
+
+  // Un goût de l'arbre devient une précision, et le redevient si son nom existe à cet endroit.
+  await camille.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
+  const home = (await import('../src/data/taxonomy.js')).TOPICS.get('poterie').parent;
+  assert.equal((await edit('poterie', home, 'Poterie')).id, 'poterie', 'rien à changer');
+  const raku = await edit('poterie', 'poterie', 'Raku');
+  assert.deepEqual((await list()).find(([l]) => l === 'Raku'), ['Raku', 'poterie', -1]);
+  assert.equal((await edit(raku.id, home, 'poterie')).id, 'poterie');
+  assert.equal((await list()).length, 2, 'pas de doublon');
+
+  const refused = async (body, who = camille) => (await who.call('PATCH', `${u}/tastes`, body)).status;
+  assert.equal(await refused({ topic: own, parent: 'inventé', label: 'Abeilles' }), 400);
+  assert.equal(await refused({ topic: own, parent: 'jardinage', label: ' ' }), 400);
+  assert.equal(await refused({ topic: 'trail', parent: 'sport', label: 'Trail' }), 404, 'pas encore noté');
+
+  // Chacun ne modifie que ce qui vient de son côté.
+  const elsa = basile;
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await elsa.post(`/invites/${token(link)}/accept`, {});
+  assert.equal(await refused({ topic: own, parent: 'jardinage', label: 'Vu' }, elsa), 404);
+  const said = (await elsa.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Grès' })).tastes[0].id;
+  assert.equal(await refused({ topic: said, parent: 'poterie', label: 'Autre' }), 404);
+
+  await camille.put(`${u}/tastes`, { topic: own, level: null });
+  assert.ok(!(await list()).some(([l]) => l === 'Les abeilles'));
+});
+
 test('cartes : répondre fait avancer, annuler rend la question', async () => {
   const { person } = await camille.post('/people', { name: 'Hugo', relation: 'enfant' });
   const u = `/people/${person.id}`;

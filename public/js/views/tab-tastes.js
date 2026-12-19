@@ -1,7 +1,7 @@
 // Onglet « Goûts » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
 import { api } from '../api.js';
 import { state, loadTree } from '../state.js';
-import { esc, icon, $, $$, busy, toast, toastError, plural } from '../ui.js';
+import { esc, icon, $, $$, busy, dialog, toast, toastError, plural } from '../ui.js';
 import { motif } from '../paper.js';
 import { enrich } from '../notes.js';
 
@@ -57,7 +57,8 @@ export async function mount(root, ctx) {
   function meter(t, label) {
     const x = tastes.get(t);
     if (!self && x?.source === 'self') return `<span class="said">${esc({ '-1': 'N’aime pas', 1: 'Aime', 2: 'Coup de cœur' }[x.level])}, dit par ${esc(ctx.p.name)}</span>`;
-    return `<span class="meter" role="group" aria-label="${esc(label)}">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${x?.level === v}">${v === 2 ? `${icon('heart')}<span class="long">${l}</span>` : l}</button>`).join('')}</span>`;
+    const edit = x ? `<button type="button" class="icon-btn" data-edit aria-label="Modifier ou supprimer ${esc(label)}">${icon('pencil')}</button>` : '';
+    return `<span class="taste-do"><span class="meter" role="group" aria-label="${esc(label)}">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${x?.level === v}">${v === 2 ? `${icon('heart')}<span class="long">${l}</span>` : l}</button>`).join('')}</span>${edit}</span>`;
   }
 
   function row(n) {
@@ -118,6 +119,53 @@ export async function mount(root, ctx) {
   };
   paint();
 
+  /** Toutes les branches de l'arbre, par grande famille. */
+  const branches = (selected) => {
+    const option = (n) => `<option value="${n.id}" ${n.id === selected ? 'selected' : ''}>${'\u2003'.repeat(n.depth)}${esc(n.label)}</option>${n.children.map(option).join('')}`;
+    return tree.map((r) => `<optgroup label="${esc(r.label)}">${option(r)}</optgroup>`).join('');
+  };
+
+  /** Petite fenêtre : renommer un goût, le ranger ailleurs ou le supprimer. */
+  function edit(topic) {
+    const t = tastes.get(topic);
+    // Une grande famille n'est rangée nulle part : elle est sa propre catégorie.
+    const parent = t.parent || topic;
+    const d = dialog(
+      `<h2 class="h2">Modifier ce goût</h2><form>
+        <label class="field"><span>Nom</span><input name="label" maxlength="60" required autocomplete="off" value="${esc(t.label)}"></label>
+        <label class="field"><span>Catégorie</span><select name="parent">${branches(parent)}</select></label>
+        <div class="row"><button class="btn btn-main">Enregistrer</button><button type="button" class="btn" data-remove>${icon('trash')}Supprimer</button></div></form>`,
+      'Modifier ce goût'
+    );
+    const form = $('form', d);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      busy($('.btn-main', form), async () => {
+        const r = await api.patch(`/people/${id}/tastes`, { topic, parent: form.parent.value, label: form.label.value });
+        d.close();
+        take(r);
+        keepFocus(`[data-topic="${CSS.escape(r.id)}"] [data-edit]`);
+        if (form.parent.value !== parent) toast(`Rangé dans « ${state.nodes.get(form.parent.value).label} ».`);
+      });
+    });
+    $('[data-remove]', d).addEventListener('click', (e) =>
+      busy(e.currentTarget, async () => {
+        const r = await api.put(`/people/${id}/tastes`, { topic, level: null });
+        d.close();
+        take(r);
+        paint();
+        toast(`« ${t.label} » est supprimé.`, {
+          action: 'Annuler',
+          onAction: () =>
+            busy(null, async () => {
+              take(t.custom ? await api.post(`/people/${id}/tastes/custom`, { parent: t.parent, label: t.label, level: t.level }) : await api.put(`/people/${id}/tastes`, { topic, level: t.level }));
+              if (root.isConnected) paint();
+            }),
+        });
+      })
+    );
+  }
+
   const add = (parent, label, btn) =>
     busy(btn, async () => {
       take(await api.post(`/people/${id}/tastes/custom`, { parent, label }));
@@ -150,6 +198,7 @@ export async function mount(root, ctx) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-quick')) quick(b);
+    else if (b.hasAttribute('data-edit')) edit(b.closest('[data-topic]').dataset.topic);
     else if (b.dataset.cat) {
       cat = b.dataset.cat;
       opened.set(id, cat);

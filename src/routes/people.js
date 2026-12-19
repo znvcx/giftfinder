@@ -7,7 +7,7 @@ import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
-import { NOTE_KINDS, setTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
+import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { ownWishes, readWish, addWish, dropWish, wishImage } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, inferTopics, readClues } from '../services/clues.js';
@@ -119,13 +119,19 @@ router.put('/people/:id/tastes', (req, res) => {
   const custom = topic.startsWith('c:') ? q.one('SELECT * FROM custom_topics WHERE uuid = ? AND person_id = ?', topic.slice(2), p.id) : null;
   if (!TOPICS.has(topic) && (!custom || (p.as === 'self' && custom.source !== 'self'))) throw new HttpError(404, 'Goût inconnu.');
   if (level !== null && !LEVELS.includes(level)) throw new HttpError(400, 'Réponse invalide.');
-  if (level === null) {
-    q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
-    if (custom?.source === p.source) q.run('DELETE FROM custom_topics WHERE uuid = ?', custom.uuid);
-  } else setTaste(p, req.user.id, topic, level);
-  // La réponse donnée sur la carte ne vaut plus.
-  q.run(`DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?${level === null ? '' : " AND nuance = 'depends'"}`, p.id, `t:${topic}`, p.source);
+  if (level === null) dropTaste(p, topic);
+  else {
+    setTaste(p, req.user.id, topic, level);
+    // Le « ça dépend » donné sur la carte ne vaut plus.
+    q.run("DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ? AND nuance = 'depends'", p.id, `t:${topic}`, p.source);
+  }
   res.json(tastePayload(p));
+});
+
+/** Renomme un goût noté, ou le change de catégorie. */
+router.patch('/people/:id/tastes', (req, res) => {
+  const id = editTaste(req.person, req.user.id, String(req.body.topic || ''), String(req.body.parent || ''), req.body.label);
+  res.json({ ...tastePayload(req.person), id });
 });
 
 router.post('/people/:id/tastes/custom', (req, res) => {
