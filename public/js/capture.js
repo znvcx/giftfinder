@@ -6,8 +6,8 @@ import { wishFields, bindWish } from './wish.js';
 import { parsePhrase } from './parse.js';
 import { forget, pending, send } from './outbox.js';
 
-const THEIRS = { talked: 'a parlé de', wish: 'voudrait recevoir', likes: 's’intéresse à', bought: 'a acheté ou reçu', dislikes: 'n’aime pas, ou plus,', idea: ': j’ai une idée,', other: ': à savoir,' };
-const MINE = { wish: 'j’aimerais recevoir', likes: 'je m’intéresse à', bought: 'j’ai acheté ou reçu', dislikes: 'je n’aime pas, ou plus,' };
+const THEIRS = { talked: 'a parlé de', wish: 'voudrait recevoir', likes: 's’intéresse à', bought: 'a acheté ou reçu', dislikes: 'n’aime pas, ou plus', idea: 'j’ai une idée', other: 'à savoir' };
+const MINE = { wish: 'j’aimerais recevoir', likes: 'je m’intéresse à', bought: 'j’ai acheté ou reçu', dislikes: 'je n’aime pas, ou plus' };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 /** people : proches, self : son propre profil. onPerson, onWishes : appelés quand un profil ou ses demandes changent. */
@@ -104,7 +104,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     const me = who.value === 'me';
     const p = me ? null : people.find((x) => x.id === who.value);
     const id = me ? self.id : p.id;
-    const label = `${me ? 'Moi' : p.name} ${verbAnd((me ? MINE : THEIRS)[k], what || link).join(' ')}`.replace(' :', '\u00a0:');
+    const label = `${me ? 'Moi' : p.name}${k === 'idea' || k === 'other' ? '\u00a0:' : ''} ${verbAnd((me ? MINE : THEIRS)[k], what || link).join(k === 'idea' || k === 'other' ? ', ' : ' ')}`;
     return busy($('.btn-main', form), async () => {
       const body = k === 'wish' ? { ...wish.body(), title: what } : k === 'idea' ? { title: what } : me && k === 'likes' ? { label: what } : { kind: k, text: what, on: today() };
       const path = `/people/${id}/${k === 'wish' ? 'wishes' : k === 'idea' ? 'ideas/own' : me && k === 'likes' ? 'tastes/quick' : 'notes'}`;
