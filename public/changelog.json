@@ -1,7 +1,7 @@
 [
   {
-    "version": null,
-    "date": "2026-12-19",
+    "version": "0.5.7",
+    "date": "2026-12-20",
     "changes": [
       "Recherche globale : elle ignore les accents et les majuscules, et couvre aussi ton propre profil (demandes, notes, objets) sans dévoiler les surprises."
     ]
