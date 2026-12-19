@@ -7,7 +7,7 @@ import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { answerCard, undoCard } from '../services/cards.js';
 import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink, mergeProfiles, createPublicWishLink } from '../services/circle.js';
-import { addPhoto, photosFor, getPhoto, deletePhoto } from '../services/photos.js';
+import { addPhoto, photosByOwner, getPhoto, deletePhoto } from '../services/photos.js';
 import { listCustomEvents, createCustomEvent, updateCustomEvent, deleteCustomEvent, buildIcs } from '../services/events.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
@@ -215,10 +215,19 @@ router.delete('/people/:id/cards', (req, res) => {
 
 // ---------------------------------------------------------------- ce qu'elle a déjà
 
-const belongings = (p) =>
-  q
+function validIsoDate(v) {
+  const s = String(v || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
+}
+
+const belongings = (p) => {
+  const photos = photosByOwner(p, 'belonging');
+  return q
     .all(`SELECT b.*, u.name AS author FROM belongings b JOIN users u ON u.id = b.author_id WHERE b.person_id = ?${p.as === 'self' ? " AND b.source = 'self'" : ''} ORDER BY b.created_at DESC, b.rowid DESC`, p.id)
-    .map((b) => ({ id: b.uuid, label: b.label, author: b.author, bySelf: b.source === 'self', date: b.created_at, photos: photosFor(p, 'belonging', b.uuid) }));
+    .map((b) => ({ id: b.uuid, label: b.label, author: b.author, bySelf: b.source === 'self', date: b.created_at, photos: photos.get(b.uuid) || [] }));
+};
 
 router.get('/people/:id/belongings', (req, res) => res.json({ belongings: belongings(req.person) }));
 router.post('/people/:id/belongings', (req, res) => {
@@ -252,7 +261,7 @@ router.post('/people/:id/learn', async (req, res) => {
 
 // ---------------------------------------------------------------- carnet
 
-const noteRow = (n, userId, p) => ({ id: n.uuid, kind: n.kind, text: n.text, on: n.happened_on, pinned: !!n.pinned, learned: jsonParse(n.learned, []), author: n.author, mine: n.author_id === userId, bySelf: n.source === 'self', photos: p ? photosFor(p, 'note', n.uuid) : [] });
+const noteRow = (n, userId, photosMap = null) => ({ id: n.uuid, kind: n.kind, text: n.text, on: n.happened_on, pinned: !!n.pinned, learned: jsonParse(n.learned, []), author: n.author, mine: n.author_id === userId, bySelf: n.source === 'self', photos: photosMap ? (photosMap.get(n.uuid) || []) : [] });
 const noteSql = 'SELECT n.*, u.name AS author FROM notes n JOIN users u ON u.id = n.author_id WHERE n.person_id = ?';
 function ownNote(req) {
   const n = q.one(`${noteSql} AND n.uuid = ? AND n.author_id = ?`, req.person.id, req.params.note, req.user.id);
@@ -262,8 +271,9 @@ function ownNote(req) {
 
 router.get('/people/:id/notes', (req, res) => {
   const p = req.person;
+  const photos = photosByOwner(p, 'note');
   const rows = q.all(`${noteSql}${p.as === 'self' ? " AND n.source = 'self'" : ''} ORDER BY n.pinned DESC, n.happened_on DESC, n.created_at DESC, n.rowid DESC LIMIT 300`, p.id);
-  res.json({ notes: rows.map((n) => noteRow(n, req.user.id, p)) });
+  res.json({ notes: rows.map((n) => noteRow(n, req.user.id, photos)) });
 });
 
 router.post('/people/:id/notes', (req, res) => {
@@ -273,17 +283,17 @@ router.post('/people/:id/notes', (req, res) => {
   const text = cleanText(req.body.text, 600);
   if (text.length < 2) throw new HttpError(400, 'Écris quelques mots.');
   const today = new Date().toISOString().slice(0, 10);
-  const on = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.on || '')) && !Number.isNaN(Date.parse(req.body.on)) ? req.body.on : today;
+  const on = validIsoDate(req.body.on) || today;
   // Une note écrite sans réseau peut partir deux fois : on ne la garde qu'une.
   const ref = refOf(req.body.ref);
   const twin = ref && q.one(`${noteSql} AND n.uuid = ? AND n.author_id = ?`, p.id, ref, req.user.id);
-  if (twin) return res.json({ note: noteRow(twin, req.user.id, p), person: publicPerson(p) });
+  if (twin) return res.json({ note: noteRow(twin, req.user.id, photosByOwner(p, 'note')), person: publicPerson(p) });
   const note = { uuid: ref && !q.one('SELECT 1 FROM notes WHERE uuid = ?', ref) ? ref : uuid(), kind, text };
   tx(() => {
     q.run('INSERT INTO notes (uuid, person_id, kind, text, happened_on, source, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)', note.uuid, p.id, kind, text, on, p.source, req.user.id);
     learnLocally(p, req.user.id, note);
   });
-  return res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id, p), person: publicPerson(p) });
+  return res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id), person: publicPerson(p) });
 });
 
 /** Modifie une note (texte, genre, date) ou l'épingle. */
@@ -299,11 +309,11 @@ router.patch('/people/:id/notes/:note', (req, res) => {
     const kind = b.kind !== undefined && Object.hasOwn(NOTE_KINDS, b.kind) ? b.kind : note.kind;
     const text = b.text !== undefined ? cleanText(b.text, 600) : note.text;
     if (text.length < 2) throw new HttpError(400, 'Écris quelques mots.');
-    const on = b.on !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(b.on)) && !Number.isNaN(Date.parse(b.on)) ? b.on : note.happened_on;
+    const on = b.on !== undefined ? (validIsoDate(b.on) || note.happened_on) : note.happened_on;
     const pinned = b.pinned !== undefined ? (b.pinned ? 1 : 0) : note.pinned;
     q.run('UPDATE notes SET kind = ?, text = ?, happened_on = ?, pinned = ? WHERE uuid = ?', kind, text, on, pinned, note.uuid);
   }
-  res.json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id, p), person: publicPerson(p) });
+  res.json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id, photosByOwner(p, 'note')), person: publicPerson(p) });
 });
 
 // ---------------------------------------------------------------- photos jointes
@@ -315,7 +325,15 @@ router.post('/people/:id/photos', (req, res) => {
 });
 router.get('/people/:id/photos/:photo', (req, res) => {
   const row = getPhoto(req.person, req.params.photo);
-  res.set({ 'Content-Type': row.type, 'Cache-Control': 'private, max-age=604800' }).end(Buffer.from(row.data));
+  res
+    .set({
+      'Content-Type': row.type,
+      'Content-Disposition': `inline; filename="${row.filename}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox",
+      'Cache-Control': 'private, max-age=604800',
+    })
+    .end(Buffer.from(row.data));
 });
 router.delete('/people/:id/photos/:photo', (req, res) => {
   deletePhoto(req.person, req.user.id, req.params.photo);
@@ -333,7 +351,7 @@ router.post('/people/:id/notes/:note/learn', async (req, res) => {
     console.error('[carnet]', err.message);
     throw new HttpError(502, 'La note est enregistrée, mais le moteur IA n’a pas pu la relire.');
   }
-  res.json({ note: noteRow(ownNote(req), req.user.id, req.person), person: publicPerson(req.person) });
+  res.json({ note: noteRow(ownNote(req), req.user.id, photosByOwner(req.person, 'note')), person: publicPerson(req.person) });
 });
 
 /** Retire une chose mal comprise. */
@@ -350,7 +368,7 @@ router.delete('/people/:id/notes/:note/learned/:what', (req, res) => {
       q.run('UPDATE notes SET learned = ? WHERE uuid = ?', JSON.stringify(learned.filter((l) => l !== x)), note.uuid);
     });
   }
-  res.json({ note: noteRow(ownNote(req), req.user.id, p), person: publicPerson(p) });
+  res.json({ note: noteRow(ownNote(req), req.user.id, photosByOwner(p, 'note')), person: publicPerson(p) });
 });
 
 router.delete('/people/:id/notes/:note', (req, res) => {
@@ -361,10 +379,25 @@ router.delete('/people/:id/notes/:note', (req, res) => {
 // ---------------------------------------------------------------- idées (jamais pour la personne concernée)
 
 // Une demande retirée disparaît, sauf pour qui s'en occupait.
-const ideas = (req) =>
-  q
-    .all(`${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) ORDER BY i.created_at DESC, i.rowid`, req.person.id, req.user.id)
-    .map((i) => publicIdea(i, req.user.id));
+const ideas = (req) => {
+  const p = req.person;
+  const rows = q.all(
+    `${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) ORDER BY i.created_at DESC, i.rowid`,
+    p.id, req.user.id
+  );
+  if (!rows.length) return [];
+  const photos = photosByOwner(p, 'idea');
+  const commentCounts = new Map(q.all('SELECT idea, COUNT(*) AS n FROM idea_comments WHERE person_id = ? GROUP BY idea', p.id).map((r) => [r.idea, r.n]));
+  const pubClaims = new Map(q.all('SELECT c.idea, c.claimer_name, c.claimed_at FROM public_wish_claims c JOIN ideas i ON i.uuid = c.idea WHERE i.person_id = ?', p.id).map((r) => [r.idea, { name: r.claimer_name || null, at: r.claimed_at }]));
+  const shares = new Map();
+  for (const s of q.all('SELECT s.idea, s.amount, s.paid, s.user_id, u.uuid, u.name FROM gift_shares s JOIN ideas i ON i.uuid = s.idea JOIN users u ON u.id = s.user_id WHERE i.person_id = ? ORDER BY s.rowid', p.id)) {
+    let list = shares.get(s.idea);
+    if (!list) shares.set(s.idea, (list = []));
+    list.push({ userId: s.uuid, name: s.name, amount: s.amount, paid: !!s.paid, me: s.user_id === req.user.id });
+  }
+  const meta = { photos, commentCounts, pubClaims, shares };
+  return rows.map((i) => publicIdea(i, req.user.id, meta));
+};
 
 router.get('/people/:id/ideas', giver, (req, res) => res.json({ ideas: ideas(req) }));
 
@@ -545,17 +578,17 @@ router.get('/calendar.ics', (req, res) => {
 router.get('/search', (req, res) => {
   const raw = cleanText(req.query.q, 80);
   if (raw.length < 2) return res.json({ results: [] });
-  const like = `%${raw}%`;
+  const like = `%${raw.replace(/[\\%_]/g, '\\$&')}%`;
   const results = [];
   // Proches (noms & repères)
-  for (const p of q.all('SELECT p.uuid, p.name, p.specs_others FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND (p.name LIKE ? OR p.specs_others LIKE ?) LIMIT 10', req.user.id, like, like)) {
+  for (const p of q.all("SELECT p.uuid, p.name, p.specs_others FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND (p.name LIKE ? ESCAPE '\\' OR p.specs_others LIKE ? ESCAPE '\\') LIMIT 10", req.user.id, like, like)) {
     results.push({ kind: 'person', personId: p.uuid, personName: p.name, title: p.name, snippet: p.specs_others && p.specs_others.toLowerCase().includes(raw.toLowerCase()) ? p.specs_others.slice(0, 120) : 'Fiche du proche', href: `#/p/${p.uuid}` });
   }
   // Idées & demandes (jamais les idées des autres sur son propre profil)
   for (const i of q.all(
     `SELECT i.uuid, i.title, i.status, i.wished, p.uuid AS person_id, p.name AS person_name
      FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
-     WHERE i.status IN ('kept', 'reserved', 'given') AND (i.title LIKE ? OR i.details LIKE ? OR i.criteria_others LIKE ? OR i.criteria_self LIKE ?)
+     WHERE i.status IN ('kept', 'reserved', 'given') AND (i.title LIKE ? ESCAPE '\\' OR i.details LIKE ? ESCAPE '\\' OR i.criteria_others LIKE ? ESCAPE '\\' OR i.criteria_self LIKE ? ESCAPE '\\')
      ORDER BY i.updated_at DESC LIMIT 15`,
     req.user.id, like, like, like, like
   )) {
@@ -565,7 +598,7 @@ router.get('/search', (req, res) => {
   for (const n of q.all(
     `SELECT n.text, n.happened_on, p.uuid AS person_id, p.name AS person_name
      FROM notes n JOIN members m ON m.person_id = n.person_id AND m.user_id = ? JOIN people p ON p.id = n.person_id
-     WHERE n.text LIKE ? ORDER BY n.happened_on DESC LIMIT 15`,
+     WHERE n.text LIKE ? ESCAPE '\\' ORDER BY n.happened_on DESC LIMIT 15`,
     req.user.id, like
   )) {
     results.push({ kind: 'note', personId: n.person_id, personName: n.person_name, title: n.text.slice(0, 100), snippet: `Carnet · ${n.person_name} · ${n.happened_on}`, href: `#/p/${n.person_id}/notebook` });
@@ -574,7 +607,7 @@ router.get('/search', (req, res) => {
   for (const b of q.all(
     `SELECT b.label, p.uuid AS person_id, p.name AS person_name
      FROM belongings b JOIN members m ON m.person_id = b.person_id AND m.user_id = ? JOIN people p ON p.id = b.person_id
-     WHERE b.label LIKE ? LIMIT 10`,
+     WHERE b.label LIKE ? ESCAPE '\\' LIMIT 10`,
     req.user.id, like
   )) {
     results.push({ kind: 'belonging', personId: b.person_id, personName: b.person_name, title: b.label, snippet: `Déjà là · ${b.person_name}`, href: `#/p/${b.person_id}/belongings` });

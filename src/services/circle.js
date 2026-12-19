@@ -118,7 +118,7 @@ export function findGuest(token) {
 
 /** Réunit deux profils de la même personne : tout ce que contient `from` passe dans `into`. */
 function merge(from, into) {
-  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links', 'photos', 'idea_comments', 'custom_events', 'public_wish_links']) {
+  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links', 'photos', 'idea_comments', 'custom_events', 'public_wish_links', 'person_budgets']) {
     q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
   }
   q.run(

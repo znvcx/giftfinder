@@ -292,3 +292,72 @@ test('poids des goûts : hiérarchie selon la relation, et priorité dans le tri
   const ranked = fromCatalogue(d, { budget: [null, null] });
   assert.ok(ranked.length > 0);
 });
+
+test('images : format vérifié, métadonnées supprimées et scripts en fin de fichier tronqués', async () => {
+  const { sanitizeImage } = await import('../src/lib/image-sanitize.js');
+
+  // JPEG avec APP1 (EXIF), COM (script) et données ajoutées après EOI
+  const app1Body = Buffer.from('Exif\0\0GPS-SECRET');
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, 0, app1Body.length + 2]), app1Body]);
+  const comBody = Buffer.from('<script>alert(1)</script>');
+  const com = Buffer.concat([Buffer.from([0xff, 0xfe, 0, comBody.length + 2]), comBody]);
+  const sos = Buffer.from([0xff, 0xda, 0, 4, 0, 0, 0xaa, 0xbb, 0xff, 0xd9]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1, com, sos, Buffer.from('<script>tail</script>')]);
+  const cleanJpg = sanitizeImage(jpeg, 'image/jpeg');
+  assert.equal(cleanJpg.type, 'image/jpeg');
+  assert.ok(!cleanJpg.data.includes('GPS-SECRET'));
+  assert.ok(!cleanJpg.data.includes('<script>'));
+  assert.deepEqual(cleanJpg.data.subarray(-2), Buffer.from([0xff, 0xd9]));
+
+  // PNG avec tEXt, eXIf et données ajoutées après IEND
+  const pngChunk = (type, body) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(body.length, 0);
+    return Buffer.concat([len, Buffer.from(type, 'latin1'), body, Buffer.alloc(4)]);
+  };
+  const png = Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    pngChunk('IHDR', Buffer.alloc(13)),
+    pngChunk('tEXt', Buffer.from('Author\0secret')),
+    pngChunk('eXIf', Buffer.from('GPSDATA')),
+    pngChunk('IDAT', Buffer.from([1, 2, 3])),
+    pngChunk('IEND', Buffer.alloc(0)),
+    Buffer.from('<script>after-iend</script>'),
+  ]);
+  const cleanPng = sanitizeImage(png, 'image/png');
+  assert.equal(cleanPng.type, 'image/png');
+  assert.ok(!cleanPng.data.includes('secret'));
+  assert.ok(!cleanPng.data.includes('GPSDATA'));
+  assert.ok(!cleanPng.data.includes('after-iend'));
+
+  // WebP avec VP8X (bits ICC/EXIF/XMP actifs), EXIF, XMP et octets en fin de fichier
+  const riffChunk = (fourcc, body) => {
+    const sz = Buffer.alloc(4);
+    sz.writeUInt32LE(body.length, 0);
+    return Buffer.concat([Buffer.from(fourcc, 'latin1'), sz, body, body.length % 2 ? Buffer.from([0]) : Buffer.alloc(0)]);
+  };
+  const vp8xBody = Buffer.alloc(10);
+  vp8xBody[0] = 0x20 | 0x08 | 0x04;
+  const webpPayload = Buffer.concat([
+    riffChunk('VP8X', vp8xBody),
+    riffChunk('EXIF', Buffer.from('GPS-WEBP')),
+    riffChunk('XMP ', Buffer.from('<xmp>secret</xmp>')),
+    riffChunk('VP8L', Buffer.from([0x2f, 0x00, 0x00, 0x00])),
+  ]);
+  const webpHdr = Buffer.alloc(12);
+  webpHdr.write('RIFF', 0, 'latin1');
+  webpHdr.writeUInt32LE(4 + webpPayload.length, 4);
+  webpHdr.write('WEBP', 8, 'latin1');
+  const webp = Buffer.concat([webpHdr, webpPayload, Buffer.from('<script>webp-tail</script>')]);
+  const cleanWebp = sanitizeImage(webp, 'image/webp');
+  assert.equal(cleanWebp.type, 'image/webp');
+  assert.ok(!cleanWebp.data.includes('GPS-WEBP'));
+  assert.ok(!cleanWebp.data.includes('secret'));
+  assert.ok(!cleanWebp.data.includes('webp-tail'));
+  assert.equal(cleanWebp.data[20] & (0x20 | 0x08 | 0x04), 0);
+
+  // Refus : SVG, faux MIME et fichiers non image
+  assert.throws(() => sanitizeImage(Buffer.from('<svg onload=alert(1)></svg>'), 'image/png'), { status: 400 });
+  assert.throws(() => sanitizeImage(jpeg, 'image/png'), { status: 400 });
+  assert.throws(() => sanitizeImage(Buffer.from('<html><script>x</script></html>')), { status: 400 });
+});

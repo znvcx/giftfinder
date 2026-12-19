@@ -19,7 +19,8 @@ export async function complete({ apiKey, model }, { system, prompt, maxTokens, s
   const body = {
     model,
     max_tokens: thinks(model) ? maxTokens + 8000 : maxTokens,
-    system,
+    // Mise en cache du prompt système (particulièrement utile pour l'arbre des goûts et les règles répétées).
+    system: system ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : undefined,
     messages: [{ role: 'user', content: prompt }],
     ...(Object.keys(output).length ? { output_config: output } : {}),
   };

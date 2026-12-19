@@ -221,7 +221,10 @@ export async function readLink(user, url) {
   recent.delete(key);
   recent.set(key, { at: Date.now(), page });
   if (recent.size > 20) recent.delete(recent.keys().next().value);
-  page.catch((err) => console.error('[lien]', siteOf(url), err.message));
+  page.catch((err) => {
+    recent.delete(key);
+    console.error('[lien]', siteOf(url), err.message);
+  });
   return page;
 }
 setInterval(() => {

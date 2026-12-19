@@ -41,8 +41,9 @@ export function listCustomEvents(user) {
 
 function validDate(v) {
   const s = String(v || '').trim();
-  const m = DATE_RE.exec(s);
-  if (!m || Number.isNaN(Date.parse(`${s}T12:00:00Z`))) throw new HttpError(400, 'Indique une date valide.');
+  if (!DATE_RE.test(s)) throw new HttpError(400, 'Indique une date valide.');
+  const d = new Date(`${s}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) throw new HttpError(400, 'Indique une date valide.');
   return s;
 }
 

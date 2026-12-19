@@ -1,7 +1,7 @@
 // Du choix au déballage : pour quelle fête, où on en est, combien, à plusieurs, et l'accueil reçu.
 // Rien de tout cela n'est jamais montré à la personne concernée.
 import { q, tx } from '../db/index.js';
-import { HttpError, cleanText, jsonParse } from '../lib/util.js';
+import { HttpError, cleanText, criteriaLines, jsonParse } from '../lib/util.js';
 import { CATALOGUE } from '../data/catalogue.js';
 import { addBelonging, setTaste, spotTopics } from './learn.js';
 import { inferTopics } from './clues.js';
@@ -95,6 +95,7 @@ export function updateGift(p, user, id, b) {
       // Un objet qu'elle avait déjà en dit long sur ses goûts ; un cadeau choisi par un proche, seulement s'il a plu.
       if (status === 'owned' || (status === 'given' && i.status !== 'given')) addBelonging(p, user.id, i.title, origin, { read: status === 'given' });
       else if (status !== 'given') q.run('DELETE FROM belongings WHERE person_id = ? AND origin = ?', p.id, origin);
+      if (status === 'given') q.run('DELETE FROM public_wish_claims WHERE idea = ?', i.uuid);
       i = findIdea(p, id);
     }
     if (!holds && ['event', 'progress', 'paid', 'shared', 'card'].some((k) => b[k] !== undefined)) throw new HttpError(400, 'Dis d’abord que tu t’occupes de ce cadeau.');
@@ -179,9 +180,9 @@ export function moveBirthday(p, birthday) {
 // ---------------------------------------------------------------- le tableau des fêtes
 
 /** Ce qu'un cadeau coûte à ce compte, dans sa devise. foreign : prix connu dans une autre devise, donc pas compté. */
-function costOf(i, user) {
+function costOf(i, user, myShareMap = null) {
   if (i.shared) {
-    const mine = sharesOf(i.uuid, user.id).find((s) => s.me)?.amount || 0;
+    const mine = myShareMap ? (myShareMap.get(i.uuid) || 0) : (sharesOf(i.uuid, user.id).find((s) => s.me)?.amount || 0);
     if (!mine) return {};
     if (i.currency !== user.currency) return { foreign: true };
     return i.progress === 'chosen' && i.status === 'reserved' ? { planned: mine } : { spent: mine };
@@ -192,9 +193,16 @@ function costOf(i, user) {
   return i.currency === user.currency ? { planned: i.price_max } : { foreign: true };
 }
 
+/** Parts du compte courant sur les cadeaux communs (1 requête au lieu de N). */
+const mySharesMap = (userId) =>
+  new Map(q.all('SELECT idea, amount FROM gift_shares WHERE user_id = ?', userId).map((s) => [s.idea, s.amount]));
+
 /** Chaque fête, et pour chacun : ce qui est prévu, où ça en est, ce que ça coûte. */
 export function board(user) {
   const people = q.all('SELECT p.* FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY p.name COLLATE NOCASE', user.id);
+  const budgets = new Map(q.all('SELECT event, amount FROM event_budgets WHERE user_id = ?', user.id).map((r) => [r.event, r.amount]));
+  const myShares = mySharesMap(user.id);
+  const customEvents = listCustomEvents(user);
   const held = new Map();
   for (const i of q.all(
     `SELECT i.*, u.name AS holder_name FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? LEFT JOIN users u ON u.id = i.holder_id
@@ -220,7 +228,7 @@ export function board(user) {
       shared: !!i.shared,
       feedback: i.feedback,
       paid: i.holder_id === user.id ? i.paid : null,
-      ...costOf(i, user),
+      ...costOf(i, user, myShares),
     })),
   });
   const section = (key, kind, rows, extra = {}) => {
@@ -230,21 +238,18 @@ export function board(user) {
   };
   const noels = eventsOf({ birthday: null }, { past: true }).map((e) => {
     const rows = people.map((p) => row(p, e));
-    const budget = q.one('SELECT amount FROM event_budgets WHERE user_id = ? AND event = ?', user.id, e.event)?.amount ?? null;
+    const budget = budgets.get(e.event) ?? null;
     // Un Noël passé ne garde que les cadeaux faits : plus rien n'y est « à trouver ».
     return section(e.event, 'noel', e.in < 0 ? rows.filter((r) => r.gifts.length) : rows, { on: e.on, in: e.in, budget });
   });
   const birthdays = people
-    .flatMap((p) => eventsOf(p, { past: true }).filter((e) => e.kind === 'anniversaire').map((e) => {
-      const budget = q.one('SELECT amount FROM event_budgets WHERE user_id = ? AND event = ?', user.id, e.event)?.amount ?? null;
-      return { ...row(p, e), event: e.event, budget };
-    }))
+    .flatMap((p) => eventsOf(p, { past: true }).filter((e) => e.kind === 'anniversaire').map((e) => ({ ...row(p, e), event: e.event, budget: budgets.get(e.event) ?? null })))
     .filter((r) => r.in >= 0 || r.gifts.length)
     .sort((a, b) => a.in - b.in);
-  const customSections = listCustomEvents(user).map((e) => {
+  const customSections = customEvents.map((e) => {
     const targetPeople = e.person ? people.filter((p) => p.uuid === e.person.id) : people;
     const rows = targetPeople.map((p) => row(p, { event: e.key, on: e.on, in: e.in })).filter((r) => e.person || r.gifts.length);
-    const budget = q.one('SELECT amount FROM event_budgets WHERE user_id = ? AND event = ?', user.id, e.key)?.amount ?? null;
+    const budget = budgets.get(e.key) ?? null;
     return section(e.key, 'custom', rows, { title: e.title, date: e.date, recurring: e.recurring, on: e.on, in: e.in, budget, person: e.person });
   });
   const others = people
@@ -253,7 +258,7 @@ export function board(user) {
     .filter((r) => r.gifts.length);
   return {
     currency: user.currency,
-    customEvents: listCustomEvents(user),
+    customEvents,
     sections: [
       ...noels,
       ...customSections,
@@ -295,7 +300,7 @@ export function shoppingList(user) {
     currency: i.currency,
     paid: i.paid,
     details: i.details,
-    criteria: [...(i.criteria_self ? i.criteria_self.split('\n').filter(Boolean) : []), ...(i.criteria_others ? i.criteria_others.split('\n').filter(Boolean) : [])],
+    criteria: criteriaLines(`${i.criteria_self || ''}\n${i.criteria_others || ''}`),
   }));
 }
 
@@ -425,6 +430,7 @@ export function overview(user) {
     giftsByPerson.set(i.person_id, [...(giftsByPerson.get(i.person_id) || []), i]);
   }
 
+  const myShares = mySharesMap(user.id);
   const people = members.map((p) => {
     const gifts = (giftsByPerson.get(p.id) || []).map((i) => ({
       id: i.uuid,
@@ -438,7 +444,7 @@ export function overview(user) {
       shared: !!i.shared,
       feedback: i.feedback,
       paid: i.holder_id === user.id ? i.paid : null,
-      ...costOf(i, user),
+      ...costOf(i, user, myShares),
     }));
     const spent = round2(gifts.reduce((n, g) => n + (g.spent || 0), 0));
     const planned = round2(gifts.reduce((n, g) => n + (g.planned || 0), 0));
