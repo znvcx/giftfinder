@@ -4,11 +4,12 @@ import { state } from '../state.js';
 import { esc, icon, $, parcel, plural, inDays, de, listWords, toast, dialog, busy } from '../ui.js';
 import { personForm, readPersonForm } from './person-form.js';
 import { mountInterests } from './interests.js';
+import { wishFields, bindWish } from '../wish.js';
 import { NOTE_LABELS, learnedLine, readAgain, enrich, tellLearned } from '../notes.js';
 
-// Au carnet s'ajoute la demande précise, rangée en tête des idées.
+// Au carnet s'ajoute la demande, vague ou précise, rangée en tête des idées.
 const { bought, ...OTHERS } = NOTE_LABELS;
-const KINDS = { bought, wish: { verb: 'voudrait recevoir', hint: 'un jeu vidéo, avec son titre exact' }, ...OTHERS };
+const KINDS = { bought, wish: { verb: 'voudrait recevoir', hint: 'une idée vague, ou un titre exact' }, ...OTHERS };
 
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. */
 function occasion(people, christmasIn) {
@@ -42,9 +43,9 @@ const shelfLabel = (p) => {
   return bits;
 };
 
-/** Ses propres envies, ajoutées d'ici : un cadeau précis, ou un centre d'intérêt. */
+/** Ses propres envies, ajoutées d'ici : un cadeau, ou un centre d'intérêt. */
 function mountMine(box, self) {
-  const HINTS = { wish: 'un jeu vidéo, avec son titre exact', like: 'l’escalade, les mangas' };
+  const HINTS = { wish: 'une idée vague, ou un titre exact', like: 'l’escalade, les mangas' };
   let { wishes } = self;
   box.innerHTML = `<form class="jot jot-me">
       <h2 class="jot-ask">Et toi, qu’est-ce qui te ferait plaisir ?</h2>
@@ -55,12 +56,17 @@ function mountMine(box, self) {
         <input id="me-text" name="text" maxlength="140" autocomplete="off" required>
         <button class="btn btn-main">Ajouter</button>
       </div>
+      ${wishFields()}
       <p class="jot-out" role="status"></p>
       <div class="mine" data-mine></div>
     </form>`;
   const form = $('form', box);
   const out = $('.jot-out', form);
-  const hint = () => (form.text.placeholder = HINTS[form.kind.value]);
+  const wish = bindWish(form, 'text');
+  const hint = () => {
+    form.text.placeholder = HINTS[form.kind.value];
+    wish.show(form.kind.value === 'wish');
+  };
   const paint = () => {
     const more = wishes.length - 6;
     $('[data-mine]', form).innerHTML = wishes.length
@@ -74,7 +80,8 @@ function mountMine(box, self) {
     e.preventDefault();
     busy($('button', form), async () => {
       if (form.kind.value === 'wish') {
-        const r = await api.post(`/people/${self.id}/wishes`, { title: form.text.value });
+        const r = await api.post(`/people/${self.id}/wishes`, wish.body());
+        wish.reset();
         wishes = r.wishes;
         const base = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${self.id}/cercle">invite un proche</a> pour qu’il le voie.`;
         tellLearned(out, self.id, base, r);
@@ -136,6 +143,7 @@ export async function render(root) {
         <input id="jot-text" name="text" maxlength="600" autocomplete="off" required>
         <button class="btn btn-main">Noter</button>
       </div>
+      ${wishFields()}
       <p class="jot-out" role="status"></p>
     </form>
     <div data-me></div>
@@ -155,7 +163,11 @@ export async function render(root) {
 
   mountMine($('[data-me]', root), self);
   const form = $('[data-jot]', root);
-  const hint = () => (form.text.placeholder = KINDS[form.kind.value].hint);
+  const wish = bindWish(form, 'text');
+  const hint = () => {
+    form.text.placeholder = KINDS[form.kind.value].hint;
+    wish.show(form.kind.value === 'wish');
+  };
   form.kind.addEventListener('change', hint);
   hint();
   form.addEventListener('submit', (e) => {
@@ -170,8 +182,8 @@ export async function render(root) {
     };
     busy($('button', form), async () => {
       if (form.kind.value === 'wish') {
-        const r = await api.post(`/people/${who.id}/wishes`, { title: form.text.value });
-        form.text.value = '';
+        const r = await api.post(`/people/${who.id}/wishes`, wish.body());
+        wish.reset();
         form.text.focus();
         redraw(r.person);
         tellLearned(out, who.id, `Ajouté aux cadeaux demandés. <a href="#/p/${who.id}/idees">Voir les idées pour ${esc(who.name)}</a>.`, r, redraw);

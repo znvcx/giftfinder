@@ -81,14 +81,14 @@ test('daysUntil passe à l’année suivante', () => {
 
 test('une base de la première version reçoit les nouvelles colonnes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-old-'));
-  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read) .*\n/gm, '');
+  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read|url|site|details|detail_by) .*\n/gm, '');
   const old = new DatabaseSync(path.join(dir, 'giftfinder.db'));
   old.exec(schema);
   assert.ok(!old.prepare('PRAGMA table_info(ideas)').all().some((c) => c.name === 'wished'));
   old.close();
   const code = "const { db } = await import('./src/db/index.js'); console.log(db.prepare('PRAGMA table_info(ideas)').all().map((c) => c.name).join()); db.close();";
   const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
-  assert.match(out, /wished,withdrawn,read/);
+  assert.match(out, /wished,withdrawn,read,url,site,details,detail_by/);
 });
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -115,4 +115,79 @@ test('tarif d’un modèle ouvert : celui du fournisseur choisi, alias compris',
   assert.equal(knownPrice('mistral', 'inconnu'), null);
   prices.closeAllConnections();
   prices.close();
+});
+
+test('prix écrits de toutes les façons', async () => {
+  const { parsePrice } = await import('../src/services/links.js');
+  for (const [text, n] of [['24,90', 24.9], ['24.90 €', 24.9], ['1 299,00 €', 1299], ['1,299.50', 1299.5], ['1.299', 1299], ['CHF 19.-', 19], [12.5, 12.5], ['0', 0]]) assert.equal(parsePrice(text), n, String(text));
+  for (const text of ['', 'cher', '-5', '12 ou 15', '999999999']) assert.equal(parsePrice(text), null, text);
+});
+
+test('liens : seules les adresses web sont gardées', async () => {
+  const { cleanUrl } = await import('../src/services/links.js');
+  assert.equal(cleanUrl('www.exemple.org/catan'), 'https://www.exemple.org/catan');
+  assert.equal(cleanUrl(' '), null);
+  for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'https://moi:secret@exemple.org', 'bonjour']) assert.throws(() => cleanUrl(bad), { status: 400 }, bad);
+});
+
+test('page d’un cadeau : données structurées, sinon balises, sinon rien', async () => {
+  const { parsePage } = await import('../src/services/links.js');
+  const at = 'https://www.boutique.fr/p/1';
+  const ld = { '@graph': [{ '@type': 'WebPage', name: 'Accueil' }, { '@type': ['Product'], name: 'Catan &amp; Cie', image: [{ url: '/catan.jpg' }], description: '<p>Un jeu de <b>colons</b></p>', offers: [{ price: '39.90', priceCurrency: 'EUR' }] }] };
+  assert.deepEqual(parsePage(`<title>x</title><script type="application/ld+json">${JSON.stringify(ld)}</script>`, at), { title: 'Catan & Cie', details: 'Un jeu de colons', price: 39.9, currency: 'EUR', images: ['https://www.boutique.fr/catan.jpg'] });
+  const og = parsePage('<meta property="og:title" content="V&eacute;lo bleu | Boutique"><meta content="12,50" property="product:price:amount"><meta property="product:price:currency" content="chf"><meta property="og:image" content="javascript:alert(1)">', at);
+  assert.deepEqual([og.title, og.price, og.currency, og.images], ['Vélo bleu', 12.5, 'CHF', []]);
+  assert.equal(parsePage('<title>Catan - Langue anglaise : Amazon.fr: Jeux et Jouets</title>', at).title, 'Catan - Langue anglaise');
+  assert.equal(parsePage('<title>Économisez 35 % sur ELDEN RING sur Steam</title>', at).title, 'ELDEN RING');
+  assert.equal(parsePage('<title>Just a moment...</title>', at), null);
+  assert.equal(parsePage('<title>Boutique.fr</title>', at), null);
+  assert.equal(parsePage('<script type="application/ld+json">{oups</script>', at), null);
+  const t0 = Date.now();
+  for (const junk of ['<meta ', '<meta a="', '<script type="application/ld+json">', '<title><', '<script ', '<img ']) parsePage(junk.repeat(3_000_000 / junk.length), at);
+  assert.ok(Date.now() - t0 < 4000, 'une page piégée ne bloque pas le serveur');
+});
+
+test('lecture d’une page : redirection suivie, image vérifiée, réseau local refusé', async () => {
+  const { readPage } = await import('../src/services/links.js');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  let hits = 0;
+  const shop = http.createServer((req, res) => {
+    hits++;
+    if (req.url === '/court') return res.writeHead(302, { location: '/page' }).end();
+    if (req.url === '/faux.png') return res.writeHead(200, { 'content-type': 'image/png' }).end('<svg onload="alert(1)"/>');
+    if (req.url === '/vrai.png') return res.end(png);
+    res.setHeader('content-type', 'text/html; charset=iso-8859-1');
+    return res.end(Buffer.from('<meta property="og:title" content="Théière"><script type="application/ld+json">{"@type":"Product","name":"Théière","image":["/faux.png","/vrai.png"]}</script>', 'latin1'));
+  });
+  await new Promise((r) => shop.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${shop.address().port}/court`;
+  const page = await readPage(url, { allowPrivate: true });
+  assert.deepEqual([page.title, page.image.type, page.image.data.equals(png)], ['Théière', 'image/png', true]);
+  // Même avec ALLOW_PRIVATE_URLS=true, réservé aux moteurs IA.
+  hits = 0;
+  await assert.rejects(readPage(url), /réseau local/);
+  assert.equal(hits, 0);
+  shop.close();
+});
+
+test('image d’une demande : visible des proches, et de la personne seulement si elle vient d’elle', async () => {
+  const { q } = await import('../src/db/index.js');
+  const { addWish, ownWishes, wishImage } = await import('../src/services/wishes.js');
+  for (const n of [1, 2]) q.run('INSERT INTO users (id, uuid, email, name, password_hash) VALUES (?, ?, ?, ?, ?)', n, `u${n}`, `u${n}@exemple.org`, `U${n}`, 'x');
+  q.run('INSERT INTO people (id, uuid, name, self_user_id) VALUES (1, ?, ?, 1)', 'p1', 'Tom');
+  const [tom, ami] = [{ id: 1, name: 'Tom', as: 'self', source: 'self' }, { id: 1, name: 'Tom', as: 'giver', source: 'others' }];
+  const user = (id) => ({ id, currency: 'EUR' });
+  const detail = (url, price) => ({ url, site: 'exemple.org', details: null, price, currency: 'EUR', image: { type: 'image/png', data: Buffer.from(url) } });
+  addWish(ami, user(2), { title: 'Théière', detail: detail('https://exemple.org/ami', 10) });
+  addWish(tom, user(1), { title: 'Théière', detail: null });
+  const [w] = ownWishes(tom);
+  assert.deepEqual(Object.keys(w), ['id', 'title'], 'le lien trouvé par un proche ne fuit pas');
+  assert.throws(() => wishImage(tom, w.id), { status: 404 });
+  assert.equal(Buffer.from(wishImage(ami, w.id).data).toString(), 'https://exemple.org/ami');
+  addWish(tom, user(1), { title: 'Théière', detail: detail('https://exemple.org/tom', 12.5) });
+  const [mine] = ownWishes(tom);
+  assert.deepEqual([mine.id, mine.url, mine.price], [w.id, 'https://exemple.org/tom', 12.5]);
+  assert.equal(Buffer.from(wishImage(tom, w.id).data).toString(), 'https://exemple.org/tom');
+  q.run('DELETE FROM ideas WHERE uuid = ?', w.id);
+  assert.equal(q.one('SELECT COUNT(*) AS n FROM wish_images').n, 0);
 });

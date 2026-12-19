@@ -154,6 +154,8 @@ CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
 
 -- Idées de cadeaux. Jamais visibles par la personne concernée, sauf l'intitulé de ses propres demandes.
 -- wished : cadeau précisément demandé, par elle ('self') ou entendu par un proche ('others').
+-- url, site, details, prix et image (wish_images) d'une demande : donnés par detail_by. La personne ne relit
+-- que les siens : ceux d'un proche montreraient qu'il a déjà noté ce cadeau.
 -- withdrawn : elle l'a retiré de sa liste alors qu'un proche s'en occupait.
 CREATE TABLE IF NOT EXISTS ideas (
   uuid       TEXT PRIMARY KEY,
@@ -173,11 +175,23 @@ CREATE TABLE IF NOT EXISTS ideas (
   holder_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
   wished     TEXT CHECK (wished IN ('self', 'others')),
   withdrawn  INTEGER NOT NULL DEFAULT 0,
+  url        TEXT,
+  site       TEXT,
+  details    TEXT,
+  detail_by  TEXT CHECK (detail_by IN ('self', 'others')),
   read       INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ideas_person ON ideas (person_id, status);
+
+-- Image d'un cadeau demandé, copiée ici : le navigateur ne contacte jamais le site marchand.
+CREATE TABLE IF NOT EXISTS wish_images (
+  idea    TEXT PRIMARY KEY REFERENCES ideas(uuid) ON DELETE CASCADE,
+  version TEXT NOT NULL,
+  type    TEXT NOT NULL,
+  data    BLOB NOT NULL
+);
 
 -- claim : « c'est ton profil » (usage unique). contribute : « aide-moi à le compléter ».
 CREATE TABLE IF NOT EXISTS invites (

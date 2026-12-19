@@ -532,3 +532,22 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
   .jot-me .jot-line select { border-right: 0 !important; }
 }
 [data-me] + .first { margin-top: 2.6rem; }
+
+/* Cadeau demandé : lien, prix, image */
+.wish-more > summary { width: fit-content; padding: 0.35rem 0; text-decoration: underline; text-underline-offset: 0.2em; }
+.wish-more > summary:hover { color: var(--action); }
+.wish-form { flex-wrap: wrap; margin-bottom: 1rem; }
+.wish-form > .field { flex: 1 1 14rem; }
+.wish-form > .wish-more { flex: 1 0 100%; }
+.wish-fields { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: 0.7rem; max-width: 40rem; margin-top: 0.5rem; }
+.wish-seen { display: flex; align-items: center; gap: 1rem; margin-top: 0.7rem; max-width: 40rem; overflow-wrap: anywhere; }
+.wish-seen:empty { display: none; }
+.wish-img { flex: none; width: 5rem; height: 5rem; object-fit: contain; background: #fff; border-radius: 6px; }
+.kept-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wish-details { color: var(--encre-2); font-size: var(--t-sm); max-width: 60ch; }
+.things .wish { padding: 0.6rem 0; }
+@media (max-width: 680px) {
+  .things .wish { flex-wrap: wrap; }
+  .things .wish .things-do { flex: 1 0 100%; }
+}
+@media (max-width: 440px) { .wish-fields { grid-template-columns: minmax(0, 1fr); } }

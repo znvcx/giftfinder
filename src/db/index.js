@@ -13,6 +13,10 @@ const ADDED = [
   ['ideas', 'wished', "TEXT CHECK (wished IN ('self', 'others'))"],
   ['ideas', 'withdrawn', 'INTEGER NOT NULL DEFAULT 0'],
   ['ideas', 'read', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ideas', 'url', 'TEXT'],
+  ['ideas', 'site', 'TEXT'],
+  ['ideas', 'details', 'TEXT'],
+  ['ideas', 'detail_by', "TEXT CHECK (detail_by IN ('self', 'others'))"],
   ['custom_topics', 'read', 'INTEGER NOT NULL DEFAULT 0'],
   ['answers', 'learned', "TEXT NOT NULL DEFAULT '[]'"],
   // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.

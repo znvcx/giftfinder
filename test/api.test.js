@@ -196,6 +196,25 @@ test('cadeaux demandés : en tête pour les proches, sans rien révéler à la p
   assert.ok((await tom.get(`${u}/belongings`)).belongings.some((b) => b.label === 'Jeu Zelda'));
 });
 
+test('demande précise : lien et prix gardés même si la page est illisible', async () => {
+  const { person } = await camille.post('/people', { name: 'Rose', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const url = `http://127.0.0.1:${llm.address().port}/objet`;
+  assert.equal((await camille.call('POST', '/links/read', { url })).status, 502, 'le réseau local ne se lit pas');
+  assert.equal((await camille.call('POST', '/links/read', { url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await camille.call('POST', `${u}/wishes`, { title: 'Théière', price: 'cher' })).status, 400);
+  assert.equal((await camille.call('POST', `${u}/wishes`, { title: '', url })).status, 400);
+  const one = async () => (await camille.get(`${u}/ideas`)).ideas[0];
+  await camille.post(`${u}/wishes`, { title: 'Théière' });
+  assert.deepEqual([(await one()).url, (await one()).priceMax], [null, null], 'une idée vague suffit');
+  // La redire avec un lien et un prix la précise, sans doublon.
+  const r = await camille.post(`${u}/wishes`, { title: 'théière', url, price: '24,90', currency: 'CHF' });
+  assert.equal(r.ideas.length, 1);
+  const i = await one();
+  assert.deepEqual([i.url, i.site, i.priceMin, i.priceMax, i.currency, i.image], [url, '127.0.0.1', 24.9, 24.9, 'CHF', null]);
+  assert.equal((await camille.call('GET', `${u}/wishes/${i.id}/image`)).status, 404);
+});
+
 test('à plusieurs : idées partagées, réservation exclusive, départ', async () => {
   const { person } = await camille.post('/people', { name: 'Papi', relation: 'grand-parent' });
   const u = `/people/${person.id}`;

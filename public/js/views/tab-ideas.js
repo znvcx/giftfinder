@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, money, toast, busy, agoDate } from '../ui.js';
 import { tellLearned } from '../notes.js';
+import { wishFields, bindWish, wishPicture, wishLink } from '../wish.js';
 import { paper, bow } from '../paper.js';
 
 const BUDGETS = [
@@ -55,6 +56,7 @@ export async function mount(root, ctx) {
   const saved = $('[data-saved]', root);
   const askedBox = $('[data-asked]', root);
   let writing = false;
+  let wishForm = null;
 
   const links = (i) => `<a class="link" href="https://www.google.com/search?q=${encodeURIComponent(i.search || i.title)}" target="_blank" rel="noopener noreferrer">Chercher en ligne${icon('external')}</a>`;
   const facts = (i) => [money(i.priceMin, i.priceMax, i.currency), KIND_NAME[i.kind]].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
@@ -82,7 +84,7 @@ export async function mount(root, ctx) {
             ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
             : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button>${i.wished ? '<button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>' : ''}${i.wished === 'self' ? '' : `<button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`}`;
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
-    return `<li class="kept kept-${i.status}" data-id="${i.id}"><div><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + links(i)}</p>${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${actions}</div></li>`;
+    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${actions}</div></li>`;
   };
 
   function paint() {
@@ -92,9 +94,10 @@ export async function mount(root, ctx) {
     const wishes = ideas.filter((i) => i.wished && (i.status === 'kept' || i.status === 'reserved')).sort((a, b) => (a.status === 'reserved') - (b.status === 'reserved') || (a.wished === 'others') - (b.wished === 'others'));
     askedBox.innerHTML = `${wishes.length ? `<h2 class="h2">Cadeaux demandés</h2><ul class="keeps">${wishes.map(keeper).join('')}</ul>` : ''}${
       writing
-        ? `<form class="inline-form" data-wish><label class="field"><span>Quel cadeau précis ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un jeu vidéo, avec son titre exact"></label><button class="btn">Ajouter</button></form>`
+        ? `<form class="inline-form wish-form" data-wish><label class="field"><span>Qu’est-ce que ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Une idée vague, ou un titre exact"></label><button class="btn">Ajouter</button>${wishFields()}</form>`
         : `<button type="button" class="link" data-write-wish>${icon('plus')}Noter un cadeau demandé</button>`
     }`;
+    wishForm = writing ? bindWish($('[data-wish]', askedBox), 'title') : null;
     const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
     saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
       <form class="inline-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un cours de poterie"></label><button class="btn">Garder cette idée</button></form>`;
@@ -155,7 +158,7 @@ export async function mount(root, ctx) {
     const wish = f.matches('[data-wish]');
     e.preventDefault();
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, { title: f.title.value });
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { title: f.title.value });
       ideas = r.ideas;
       ctx.update(r.person);
       writing = false;

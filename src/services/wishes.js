@@ -6,32 +6,87 @@ import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, norm } from '../lib/util.js';
 import { addBelonging } from './learn.js';
 import { inferLocally } from './clues.js';
+import { cleanUrl, parsePrice, readLink, siteOf } from './links.js';
 
 /** Ses propres demandes, telles qu'elle les a écrites. */
 export const ownWishes = (p) =>
-  q.all("SELECT uuid, title FROM ideas WHERE person_id = ? AND wished = 'self' AND withdrawn = 0 ORDER BY created_at DESC, rowid DESC", p.id).map((w) => ({ id: w.uuid, title: w.title }));
+  q
+    .all("SELECT i.*, w.version AS image FROM ideas i LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ? AND i.wished = 'self' AND i.withdrawn = 0 ORDER BY i.created_at DESC, i.rowid DESC", p.id)
+    .map((w) => ({ id: w.uuid, title: w.title, ...(w.detail_by === 'self' ? { url: w.url, site: w.site, details: w.details, price: w.price_max, currency: w.currency, image: w.image } : {}) }));
 
-/** Enregistre une demande. Renvoie les goûts qu'elle révèle à première lecture ; l'IA complète ensuite. */
-export function addWish(p, user, text) {
+/**
+ * Prépare une demande envoyée par le formulaire : une idée vague (title seul) ou un objet précis (url, price).
+ * La page du lien est lue si possible ; sinon, la demande s'enregistre avec ce qui a été écrit.
+ */
+export async function readWish(user, b) {
+  const url = cleanUrl(b.url);
+  const price = parsePrice(b.price ?? '');
+  if (price === null && String(b.price ?? '').trim()) throw new HttpError(400, 'Écris le prix en chiffres, par exemple 24,90.');
+  const page = url ? await readLink(user, url).catch(() => null) : null;
+  // Prix absent de l'envoi : le formulaire est parti avant la fin de la lecture.
+  const found = b.price === undefined && page?.price != null;
+  const currency = String((found ? page.currency : b.currency) || '');
+  return {
+    title: cleanText(b.title, 140) || page?.title || '',
+    detail: (url || price !== null) && {
+      url,
+      site: url && siteOf(url),
+      details: page?.details || null,
+      price: found ? page.price : price,
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : user.currency,
+      image: page?.image || null,
+    },
+  };
+}
+
+function saveDetail(p, id, d) {
+  if (!d) return;
+  q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, p.source, id);
+  q.run('DELETE FROM wish_images WHERE idea = ?', id);
+  if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', id, uuid().slice(0, 8), d.image.type, d.image.data);
+}
+
+/** Image d'une demande, pour qui a le droit de la voir. */
+export function wishImage(p, id) {
+  const own = p.as === 'self' ? " AND i.wished = 'self' AND i.withdrawn = 0 AND i.detail_by = 'self'" : '';
+  const image = q.one(`SELECT w.type, w.data FROM wish_images w JOIN ideas i ON i.uuid = w.idea WHERE i.uuid = ? AND i.person_id = ?${own}`, String(id), p.id);
+  if (!image) throw new HttpError(404, 'Image introuvable.');
+  return image;
+}
+
+/**
+ * Enregistre une demande. Renvoie les goûts qu'elle révèle à première lecture ; l'IA complète ensuite.
+ * Redire une de ses demandes avec un lien ou un prix la précise.
+ */
+export function addWish(p, user, { title: text, detail }) {
   const title = cleanText(text, 140).replace(/\s+/g, ' ');
   if (title.length < 2) throw new HttpError(400, 'Écris le cadeau souhaité.');
   const same = q.all("SELECT * FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND status IN ('kept', 'reserved') ORDER BY wished = 'others'", p.id).filter((w) => norm(w.title) === norm(title));
   const said = same.find((w) => w.wished === 'self');
+  // Un proche précise ce qu'un proche a entendu, jamais ce que la personne a écrit elle-même.
+  const known = same.find((w) => !w.withdrawn && w.wished === p.source);
+  if (detail && known && (p.as === 'self' || !said || said.withdrawn)) {
+    saveDetail(p, known.uuid, detail);
+    return [];
+  }
   if (p.as === 'giver' && same.some((w) => !w.withdrawn)) throw new HttpError(409, 'Ce cadeau est déjà dans les demandes.');
   if (p.as === 'self') {
     if (said && !said.withdrawn) throw new HttpError(409, 'Ce cadeau est déjà dans tes demandes.');
     // Un proche l'avait déjà noté, ou la demande revient : même ligne, sans rien dire de ce qui se prépare.
     if (same[0]) {
       q.run("UPDATE ideas SET wished = 'self', withdrawn = 0, read = 0, author_id = ? WHERE uuid = ?", user.id, same[0].uuid);
+      saveDetail(p, same[0].uuid, detail);
       return inferLocally(p, user.id, title);
     }
   }
   const mine = q.one('SELECT COUNT(*) AS n FROM ideas WHERE person_id = ? AND wished = ? AND withdrawn = 0', p.id, p.source).n;
   if (mine >= 200) throw new HttpError(400, 'Deux cents demandes au maximum.');
+  const id = uuid();
   q.run(
     "INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id, wished) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?, ?)",
-    uuid(), p.id, title, title, user.currency, user.id, p.source
+    id, p.id, title, title, user.currency, user.id, p.source
   );
+  saveDetail(p, id, detail);
   return inferLocally(p, user.id, title);
 }
 

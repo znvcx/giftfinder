@@ -18,7 +18,7 @@ export const dayMonth = (mmdd) => {
   return new Date(2024, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 };
 export const money = (a, b, currency) => {
-  const f = (n, o = {}) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency, maximumFractionDigits: 0, ...o }).format(n);
+  const f = (n, digits = Number.isInteger(n) ? 0 : 2) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
   if (b == null) return '';
   if (b === 0) return 'Gratuit';
   return a && a !== b ? `${a} à ${f(b)}` : f(b);

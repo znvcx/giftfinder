@@ -242,6 +242,10 @@ export function publicIdea(row, userId) {
     mine: row.holder_id === userId,
     wished: row.wished,
     withdrawn: !!row.withdrawn,
+    url: row.url,
+    site: row.site,
+    details: row.details,
+    image: row.image || null,
     date: row.updated_at,
   };
 }

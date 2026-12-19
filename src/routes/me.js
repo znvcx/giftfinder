@@ -89,8 +89,8 @@ router.get('/export', (req, res) => {
     objets: mine('SELECT p.name AS personne, b.label AS objet, b.created_at AS date FROM belongings b JOIN people p ON p.id = b.person_id WHERE b.author_id = ?'),
     notes: mine('SELECT p.name AS personne, n.kind AS type, n.text AS texte, n.happened_on AS date FROM notes n JOIN people p ON p.id = n.person_id WHERE n.author_id = ?'),
     // Sans statut : il dirait si un proche s'en occupe.
-    demandes: mine("SELECT i.title AS cadeau, i.created_at AS date FROM ideas i WHERE i.author_id = ? AND i.wished = 'self' AND i.withdrawn = 0"),
-    idees: mine('SELECT p.name AS personne, i.title AS idee, i.why AS raison, i.based_on AS gouts, i.status AS statut, i.created_at AS date FROM ideas i JOIN people p ON p.id = i.person_id WHERE i.author_id = ? AND i.wished IS NOT \'self\'').map((i) => ({ ...i, gouts: jsonParse(i.gouts, []) })),
+    demandes: mine("SELECT i.title AS cadeau, CASE WHEN i.detail_by = 'self' THEN i.url END AS lien, CASE WHEN i.detail_by = 'self' THEN i.price_max END AS prix, CASE WHEN i.detail_by = 'self' THEN i.currency END AS devise, i.created_at AS date FROM ideas i WHERE i.author_id = ? AND i.wished = 'self' AND i.withdrawn = 0"),
+    idees: mine('SELECT p.name AS personne, i.title AS idee, i.why AS raison, i.based_on AS gouts, i.status AS statut, i.url AS lien, i.created_at AS date FROM ideas i JOIN people p ON p.id = i.person_id WHERE i.author_id = ? AND i.wished IS NOT \'self\'').map((i) => ({ ...i, gouts: jsonParse(i.gouts, []) })),
   });
 });
 

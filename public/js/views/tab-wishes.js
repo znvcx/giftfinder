@@ -1,37 +1,41 @@
-// Onglet « Demandes », sur son propre profil : les cadeaux précis qu'on aimerait recevoir.
+// Onglet « Demandes », sur son propre profil : ce qu'on aimerait recevoir, idée vague ou objet précis.
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
 import { tellLearned } from '../notes.js';
+import { wishFields, bindWish, wishPicture, wishPrice, wishLink } from '../wish.js';
 
 export async function mount(root, ctx) {
   const { id } = ctx;
   let { wishes } = await api.get(`/people/${id}/wishes`);
   const alone = !ctx.circle.length;
   root.innerHTML = `
-    <form class="inline-form"><label class="field"><span>Quel cadeau précis aimerais-tu recevoir ?</span><input name="title" maxlength="140" required autocomplete="off" placeholder="Un jeu vidéo, avec son titre exact"></label><button class="btn btn-main">Ajouter</button></form>
+    <form class="inline-form wish-form"><label class="field"><span>Qu’aimerais-tu recevoir ?</span><input name="title" maxlength="140" required autocomplete="off" placeholder="Une idée vague, ou un titre exact"></label><button class="btn btn-main">Ajouter</button>${wishFields()}</form>
     <p class="jot-out" role="status" data-learned></p>
     ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes demandes ne sont vues de personne. <a href="#/p/${id}/cercle">Inviter un proche</a></p>` : ''}
     <div data-list></div>`;
   const list = $('[data-list]', root);
+  const precise = (w) => w.price != null || w.url;
   const paint = () => {
     list.innerHTML = wishes.length
       ? `<ul class="things">${wishes
           .map(
-            (w) => `<li data-id="${w.id}"><span>${esc(w.title)}</span><span class="things-do"><button type="button" class="btn btn-sm" data-have>Je l’ai</button><button type="button" class="icon-btn" data-drop aria-label="Retirer ${esc(w.title)}">${icon('x')}</button></span></li>`
+            (w) => `<li class="wish" data-id="${w.id}">${wishPicture(id, w)}<div class="kept-main"><span>${esc(w.title)}</span>${precise(w) ? `<p class="idea-facts">${wishPrice(w)}${wishLink(w)}</p>` : ''}${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}</div><span class="things-do"><button type="button" class="btn btn-sm" data-edit>${precise(w) ? 'Lien et prix' : 'Préciser'}</button><button type="button" class="btn btn-sm" data-have>Je l’ai</button><button type="button" class="icon-btn" data-drop aria-label="Retirer ${esc(w.title)}">${icon('x')}</button></span></li>`
           )
           .join('')}</ul><p class="after">Tes proches voient cette liste en tête de leurs idées. Pour garder la surprise, rien ne te dit si l’un d’eux s’en occupe.</p>`
-      : '<div class="empty-in"><p>Rien pour l’instant. Une idée précise a plus de chances de tomber juste : note le titre, la marque ou la taille.</p></div>';
+      : '<div class="empty-in"><p>Rien pour l’instant. Une idée vague suffit. Pour un objet précis, ajoute un lien et un prix : tes proches trouveront exactement le bon.</p></div>';
   };
   paint();
-  $('form', root).addEventListener('submit', (e) => {
+  const form = $('form', root);
+  const wish = bindWish(form, 'title');
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/wishes`, { title: f.title.value });
+      const r = await api.post(`/people/${id}/wishes`, wish.body());
       wishes = r.wishes;
       ctx.update(r.person);
       tellLearned($('[data-learned]', root), id, 'Ajouté.', r, ctx.update);
-      f.title.value = '';
+      wish.reset();
       f.title.focus();
       paint();
     });
@@ -39,6 +43,10 @@ export async function mount(root, ctx) {
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.hasAttribute('data-edit')) {
+      wish.fill(wishes.find((w) => w.id === b.closest('[data-id]').dataset.id));
+      return;
+    }
     const have = b.hasAttribute('data-have');
     busy(b, async () => {
       ({ wishes } = await api.del(`/people/${id}/wishes/${b.closest('[data-id]').dataset.id}`, { have }));

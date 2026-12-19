@@ -8,7 +8,8 @@ import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
-import { ownWishes, addWish, dropWish } from '../services/wishes.js';
+import { ownWishes, readWish, addWish, dropWish, wishImage } from '../services/wishes.js';
+import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, inferTopics, readClues } from '../services/clues.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
 
@@ -326,7 +327,7 @@ router.delete('/people/:id/notes/:note', (req, res) => {
 
 // ---------------------------------------------------------------- idées (jamais pour la personne concernée)
 
-const ideaSql = 'SELECT i.*, u.name AS holder_name FROM ideas i LEFT JOIN users u ON u.id = i.holder_id WHERE i.person_id = ?';
+const ideaSql = 'SELECT i.*, u.name AS holder_name, w.version AS image FROM ideas i LEFT JOIN users u ON u.id = i.holder_id LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ?';
 // Une demande retirée disparaît, sauf pour qui s'en occupait.
 const ideas = (req) =>
   q
@@ -350,9 +351,32 @@ router.get('/people/:id/wishes', (req, res) => {
   if (req.person.as !== 'self') throw new HttpError(404, 'Les demandes de cette personne sont dans ses idées.');
   res.json({ wishes: ownWishes(req.person) });
 });
-router.post('/people/:id/wishes', (req, res) => {
+
+/** Lit la page d'un cadeau pour remplir le formulaire : nom, prix, image. */
+router.post('/links/read', async (req, res) => {
+  const url = cleanUrl(req.body.url);
+  if (!url) throw new HttpError(400, 'Colle l’adresse de la page du cadeau.');
+  let page;
+  try {
+    page = await readLink(req.user, url);
+  } catch (err) {
+    if (err.status === 429) throw err;
+    throw new HttpError(502, 'Cette page n’a pas pu être lue. Le lien sera gardé : écris toi-même le nom et le prix.');
+  }
+  const { image, ...info } = page;
+  res.json({ ...info, image: image && `data:${image.type};base64,${image.data.toString('base64')}` });
+});
+
+router.get('/people/:id/wishes/:wish/image', (req, res) => {
+  const image = wishImage(req.person, req.params.wish);
+  // L'adresse change avec l'image (?v=) : le navigateur peut la garder.
+  res.set({ 'Content-Type': image.type, 'Cache-Control': 'private, max-age=604800' }).end(Buffer.from(image.data));
+});
+
+router.post('/people/:id/wishes', async (req, res) => {
   const p = req.person;
-  const learned = tx(() => addWish(p, req.user, req.body.title));
+  const wish = await readWish(req.user, req.body);
+  const learned = tx(() => addWish(p, req.user, wish));
   res.status(201).json({ ...(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req) }), learned, person: publicPerson(p) });
 });
 router.delete('/people/:id/wishes/:wish', (req, res) => {
