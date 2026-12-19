@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { esc, icon, $, parcel, plural, inDays, de, listWords, toast, dialog, busy } from '../ui.js';
 import { personForm, readPersonForm } from './person-form.js';
 import { mountInterests } from './interests.js';
-import { NOTE_LABELS, learnedLine, readAgain } from '../notes.js';
+import { NOTE_LABELS, learnedLine, readAgain, enrich, tellLearned } from '../notes.js';
 
 // Au carnet s'ajoute la demande précise, rangée en tête des idées.
 const { bought, ...OTHERS } = NOTE_LABELS;
@@ -74,13 +74,21 @@ function mountMine(box, self) {
     e.preventDefault();
     busy($('button', form), async () => {
       if (form.kind.value === 'wish') {
-        ({ wishes } = await api.post(`/people/${self.id}/wishes`, { title: form.text.value }));
-        out.innerHTML = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${self.id}/cercle">invite un proche</a> pour qu’il le voie.`;
+        const r = await api.post(`/people/${self.id}/wishes`, { title: form.text.value });
+        wishes = r.wishes;
+        const base = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${self.id}/cercle">invite un proche</a> pour qu’il le voie.`;
+        tellLearned(out, self.id, base, r);
         paint();
       } else {
         const d = await api.post(`/people/${self.id}/tastes/quick`, { label: form.text.value });
         const names = d.added.map((x) => d.tastes.find((t) => t.id === x)?.label).filter(Boolean);
-        out.innerHTML = `Ajouté à tes goûts : ${listWords(names.map((n) => `<b>${esc(n)}</b>`))}. <a href="#/p/${self.id}/gouts">Voir mes goûts</a>`;
+        const base = `Ajouté à tes goûts : ${listWords(names.map((n) => `<b>${esc(n)}</b>`))}. <a href="#/p/${self.id}/gouts">Voir mes goûts</a>.`;
+        // Déjà dans l'arbre : rien de plus à comprendre.
+        if (d.added.some((x) => x.startsWith('c:'))) tellLearned(out, self.id, base, {});
+        else {
+          out.dataset.turn = Number(out.dataset.turn || 0) + 1;
+          out.innerHTML = base;
+        }
       }
       form.text.value = '';
       form.text.focus();
@@ -154,22 +162,26 @@ export async function render(root) {
     e.preventDefault();
     const who = people.find((p) => p.id === form.who.value);
     const out = $('.jot-out', form);
+    const redraw = (p) => {
+      const spot = $(`[data-id="${who.id}"] .parcel`, root);
+      if (!spot) return;
+      spot.innerHTML = parcel(p);
+      spot.nextElementSibling.innerHTML = shelfLabel(p).map((b) => `<span>${esc(b)}</span>`).join('');
+    };
     busy($('button', form), async () => {
       if (form.kind.value === 'wish') {
-        await api.post(`/people/${who.id}/wishes`, { title: form.text.value });
+        const r = await api.post(`/people/${who.id}/wishes`, { title: form.text.value });
         form.text.value = '';
         form.text.focus();
-        out.innerHTML = `Ajouté aux cadeaux demandés. <a href="#/p/${who.id}/idees">Voir les idées pour ${esc(who.name)}</a>`;
+        redraw(r.person);
+        tellLearned(out, who.id, `Ajouté aux cadeaux demandés. <a href="#/p/${who.id}/idees">Voir les idées pour ${esc(who.name)}</a>.`, r, redraw);
         return;
       }
+      out.dataset.turn = Number(out.dataset.turn || 0) + 1;
       const r = await api.post(`/people/${who.id}/notes`, { kind: form.kind.value, text: form.text.value });
       form.text.value = '';
       form.text.focus();
       const say = (note, waiting) => (out.innerHTML = `Noté dans le carnet ${esc(de(who.name))}. ${waiting ? 'L’IA relit la note…' : learnedLine(note)}`);
-      const redraw = (p) => {
-        const spot = $(`[data-id="${who.id}"] .parcel`, root);
-        if (spot) spot.innerHTML = parcel(p);
-      };
       say(r.note, state.me.ai.available);
       redraw(r.person);
       if (state.me.ai.available) {
@@ -195,6 +207,7 @@ async function create(e, read) {
   return busy($('button.btn-main', form), async () => {
     const interests = read();
     const { person } = await api.post('/people', { ...readPersonForm(form), interests });
+    if (interests.length) enrich(person.id);
     toast(`Le profil ${de(person.name)} est créé.`);
     // Des goûts déjà écrits : droit au profil. Sinon, les cartes aident à commencer.
     location.hash = interests.length ? `#/p/${person.id}/gouts` : `#/p/${person.id}/trier`;

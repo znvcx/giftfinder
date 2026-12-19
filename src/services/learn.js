@@ -118,13 +118,16 @@ export function addInterest(p, userId, text, level = 1) {
   return twin ? `c:${twin.uuid}` : null;
 }
 
-/** Note que la personne possède un objet. Renvoie son identifiant, ou null s'il était déjà noté. */
-export function addBelonging(p, userId, label, origin = null) {
+/**
+ * Note que la personne possède un objet. Renvoie son identifiant, ou null s'il était déjà noté.
+ * read : le profil en a déjà tiré parti (une note et une carte s'en chargent elles-mêmes).
+ */
+export function addBelonging(p, userId, label, origin = null, { read = /^(note|i):/.test(origin || '') } = {}) {
   const l = cleanText(label, 120);
   if (l.length < 2) return null;
   if (q.all('SELECT label FROM belongings WHERE person_id = ? AND source = ?', p.id, p.source).some((b) => norm(b.label) === norm(l))) return null;
   const id = uuid();
-  q.run('INSERT INTO belongings (uuid, person_id, label, source, origin, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, p.id, l, p.source, origin, userId, now());
+  q.run('INSERT INTO belongings (uuid, person_id, label, source, origin, author_id, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, p.id, l, p.source, origin, userId, read, now());
   return id;
 }
 
@@ -148,7 +151,7 @@ export function learnLocally(p, userId, note) {
 
 // ---------------------------------------------------------------- avec l'IA
 
-const TREE_TEXT = (() => {
+export const TREE_TEXT = (() => {
   const walk = (nodes) => nodes.flatMap((n) => [`${'  '.repeat(n.depth)}${n.id}: ${n.label}`, ...walk(n.children)]);
   return walk(ROOTS).join('\n');
 })();

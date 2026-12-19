@@ -308,6 +308,65 @@ test('avec une IA : anonymat, doublons retirés, panne, quota', async () => {
   assert.ok(!JSON.stringify(await camille.get('/admin')).includes('api_key'));
 });
 
+test('indices : demandes, objets et intérêts enrichissent le profil, chacun de son côté', async () => {
+  await camille.patch('/admin/settings', { dailyQuota: 50 });
+  const { person } = await camille.post('/people', { name: 'Milo', relation: 'enfant', interests: [{ label: 'Speedcubing', level: 1 }] });
+  const u = `/people/${person.id}`;
+  const labels = async (who) => (await who.get(`${u}/tastes`)).tastes.map((t) => t.label).sort();
+  await camille.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
+
+  // Sans attendre l'IA : les mots courants sont reconnus.
+  const r = await camille.post(`${u}/wishes`, { title: 'Le jeu Zelda de Milo' });
+  assert.deepEqual(r.learned.map((l) => l.label), ['Nintendo']);
+  await camille.post(`${u}/belongings`, { label: 'Four de potier' });
+
+  reply = () => null;
+  assert.equal((await camille.call('POST', `${u}/learn`)).status, 502);
+  const before = asked.length;
+  reply = () => ({
+    items: [{ n: 1, kind: 'experience', parent: '' }, { n: 3, kind: 'objet', parent: 'puzzles' }, { n: 99, kind: 'objet', parent: 'x' }],
+    topics: [{ id: 'nintendo', level: 1 }, { id: 'echecs', level: 1 }, { id: 'poterie', level: 2 }, { id: 'inventé', level: 1 }],
+    details: [{ parent: 'nintendo', label: 'Zelda', level: 1 }, { parent: 'poterie', label: 'Raku', level: 1 }],
+  });
+  // Deux demandes simultanées : un seul appel, les indices ne sont lus qu'une fois.
+  const [a, b] = await Promise.all([camille.post(`${u}/learn`), camille.post(`${u}/learn`)]);
+  assert.equal(asked.length, before + 1);
+  const prompt = asked.at(-1);
+  for (const x of ['Zelda', 'Four de potier', 'Speedcubing']) assert.ok(prompt.includes(x), `${x} n’a pas été lu`);
+  assert.ok(!/milo/i.test(prompt), 'le prénom est parti chez l’IA');
+  assert.deepEqual([...a.learned, ...b.learned].map((l) => l.label), ['Échecs', 'Zelda'], 'ni le déjà connu, ni ce qui a été refusé');
+  const { tastes } = await camille.get(`${u}/tastes`);
+  assert.equal(tastes.find((t) => t.id === 'poterie').level, -1);
+  assert.equal(tastes.find((t) => t.label === 'Speedcubing').parent, 'puzzles', 'rangé dans sa branche');
+  assert.equal((await camille.get(`${u}/ideas`)).ideas[0].kind, 'experience');
+
+  // Milo relie son compte : il ne voit rien de ce qui a été déduit pour lui, et nourrit son propre côté.
+  const milo = basile;
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await milo.post(`/invites/${token(link)}/accept`, {});
+  const own = await labels(milo);
+  for (const x of ['Nintendo', 'Zelda', 'Échecs', 'Speedcubing']) assert.ok(!own.includes(x), `${x} a fuité`);
+  reply = () => ({ items: [], topics: [{ id: 'echecs', level: 1 }], details: [] });
+  await milo.post(`${u}/wishes`, { title: 'Jeu Zelda' });
+  const said = await milo.post(`${u}/learn`);
+  assert.ok(!asked.at(-1).includes('Four de potier'), 'il ne lit pas les ajouts des proches');
+  assert.deepEqual(said.learned.map((l) => l.label), ['Échecs']);
+  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((t) => t.id === 'echecs').source, 'self');
+});
+
+test('cartes d’objets : un « oui » enrichit les goûts, l’annuler les retire', async () => {
+  const { person } = await camille.post('/people', { name: 'Ada', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  for (const t of ['poterie', 'vinyles', 'trail', 'cinema']) await camille.call('PUT', `${u}/tastes`, { topic: t, level: 1 });
+  const { CATALOGUE } = await import('../src/data/catalogue.js');
+  const item = CATALOGUE.find((i) => i.topics.length > 1 && !i.adult && i.topics.every((t) => !['poterie', 'vinyles', 'trail', 'cinema'].includes(t)));
+  const before = (await camille.get(u)).person.likes;
+  assert.equal((await camille.post(`${u}/cards`, { key: `i:${item.id}`, answer: 'want' })).person.likes, before + new Set(item.topics).size);
+  assert.equal((await camille.post(`${u}/cards`, { key: `i:${item.id}`, answer: 'no' })).person.likes, before);
+  await camille.post(`${u}/cards`, { key: `i:${item.id}`, answer: 'have' });
+  assert.equal((await camille.del(`${u}/cards`, { key: `i:${item.id}` })).person.likes, before);
+});
+
 test('inscriptions fermées : une invitation suffit', async () => {
   const { person } = await camille.post('/people', { name: 'Tata', relation: 'famille' });
   const { path: link } = await camille.post(`/people/${person.id}/invites`, { kind: 'claim' });

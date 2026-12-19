@@ -16,6 +16,7 @@ Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la cl�
 - **Des goûts du plus large au plus fin** : 14 familles, plus de 300 goûts, et tes propres précisions en dessous (un auteur, une marque, un style).
 - **Un carnet** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
 - **Des cadeaux demandés** : depuis l'accueil, chacun note ce qu'il aimerait recevoir, ou tu le notes pour lui. Ces demandes s'affichent en tête des idées. La personne ne sait pas si quelqu'un s'en occupe.
+- **Un profil qui se remplit tout seul** : demandes, objets possédés, cartes et notes révèlent des goûts. L'IA reconnaît la catégorie, le genre, la marque ou la série ; sans IA, les mots courants sont reconnus. Une déduction ne contredit jamais un « non ».
 - **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
 - **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
 - **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau.

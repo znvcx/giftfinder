@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, money, toast, busy, agoDate } from '../ui.js';
+import { tellLearned } from '../notes.js';
 import { paper, bow } from '../paper.js';
 
 const BUDGETS = [
@@ -36,6 +37,7 @@ export async function mount(root, ctx) {
 
   root.innerHTML = `
     <section class="asked" data-asked></section>
+    <p class="jot-out" role="status" data-learned></p>
     <form class="ask-form" data-ask>
       <div class="ask-row">
         <label class="field"><span>Pour quelle occasion ?</span><input name="occasion" list="occasions" maxlength="60" value="${esc(last.occasion)}" autocomplete="off"><datalist id="occasions"><option value="Noël"><option value="Anniversaire"><option value="Remerciement"><option value="Crémaillère"><option value="Sans raison"></datalist></label>
@@ -158,7 +160,8 @@ export async function mount(root, ctx) {
       ctx.update(r.person);
       writing = false;
       paint();
-      toast(wish ? 'Ajouté aux cadeaux demandés.' : DONE.kept);
+      if (wish) tellLearned($('[data-learned]', root), id, 'Ajouté aux cadeaux demandés.', r, ctx.update);
+      else toast(DONE.kept);
     });
   });
 }

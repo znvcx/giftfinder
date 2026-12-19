@@ -24,6 +24,22 @@ export function learnedLine(note) {
   return out.join(' ');
 }
 
+/** Fait lire par l'IA les demandes, objets et intérêts récents. Sans réponse, ils seront lus la prochaine fois. */
+export const enrich = (personId) => (state.me.ai.available ? api.post(`/people/${personId}/learn`).catch(() => null) : Promise.resolve(null));
+
+/** Affiche un ajout et les goûts qu'il révèle. L'IA complète ensuite, sans bloquer la saisie. */
+export function tellLearned(out, personId, base, { learned = [] }, onPerson = () => {}) {
+  const turn = String(Number(out.dataset.turn || 0) + 1);
+  out.dataset.turn = turn;
+  const say = (l, end = '') => (out.innerHTML = [base, l.length ? learnedLine({ learned: l }) : '', end].filter(Boolean).join(' '));
+  say(learned, state.me.ai.available ? 'L’IA regarde ce que cela dit des goûts…' : '');
+  return enrich(personId).then((r) => {
+    if (!out.isConnected) return;
+    if (r) onPerson(r.person);
+    if (out.dataset.turn === turn) say([...learned, ...(r?.learned || [])]);
+  });
+}
+
 /** Fait relire la note par l'IA. En cas de panne, garde ce qui a déjà été compris. */
 export async function readAgain(personId, note) {
   if (!state.me.ai.available) return { note };

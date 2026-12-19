@@ -519,6 +519,8 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 /* ---------------------------------------------------------------- cadeaux demandés */
 .jot-me .jot-line { grid-template-columns: minmax(11rem, auto) 1fr auto; }
 .jot-out:empty { display: none; }
+[data-learned] { margin: 0.8rem 0 0; }
+.asked + [data-learned]:not(:empty) { margin: -1.4rem 0 2.4rem; }
 .mine { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; }
 .mine:empty { display: none; }
 .mine .chip { background: var(--sol-2); color: var(--encre); overflow-wrap: anywhere; }

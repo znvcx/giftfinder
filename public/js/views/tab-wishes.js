@@ -1,6 +1,7 @@
 // Onglet « Demandes », sur son propre profil : les cadeaux précis qu'on aimerait recevoir.
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
+import { tellLearned } from '../notes.js';
 
 export async function mount(root, ctx) {
   const { id } = ctx;
@@ -8,6 +9,7 @@ export async function mount(root, ctx) {
   const alone = !ctx.circle.length;
   root.innerHTML = `
     <form class="inline-form"><label class="field"><span>Quel cadeau précis aimerais-tu recevoir ?</span><input name="title" maxlength="140" required autocomplete="off" placeholder="Un jeu vidéo, avec son titre exact"></label><button class="btn btn-main">Ajouter</button></form>
+    <p class="jot-out" role="status" data-learned></p>
     ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes demandes ne sont vues de personne. <a href="#/p/${id}/cercle">Inviter un proche</a></p>` : ''}
     <div data-list></div>`;
   const list = $('[data-list]', root);
@@ -25,7 +27,10 @@ export async function mount(root, ctx) {
     e.preventDefault();
     const f = e.currentTarget;
     busy($('button', f), async () => {
-      ({ wishes } = await api.post(`/people/${id}/wishes`, { title: f.title.value }));
+      const r = await api.post(`/people/${id}/wishes`, { title: f.title.value });
+      wishes = r.wishes;
+      ctx.update(r.person);
+      tellLearned($('[data-learned]', root), id, 'Ajouté.', r, ctx.update);
       f.title.value = '';
       f.title.focus();
       paint();

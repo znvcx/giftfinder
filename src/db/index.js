@@ -9,9 +9,19 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeou
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
 
 // Colonnes ajoutées après la première version : une base existante les reçoit au démarrage.
-const ADDED = [['ideas', 'wished', "TEXT CHECK (wished IN ('self', 'others'))"], ['ideas', 'withdrawn', 'INTEGER NOT NULL DEFAULT 0']];
-for (const [table, column, type] of ADDED) {
-  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+const ADDED = [
+  ['ideas', 'wished', "TEXT CHECK (wished IN ('self', 'others'))"],
+  ['ideas', 'withdrawn', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ideas', 'read', 'INTEGER NOT NULL DEFAULT 0'],
+  ['custom_topics', 'read', 'INTEGER NOT NULL DEFAULT 0'],
+  ['answers', 'learned', "TEXT NOT NULL DEFAULT '[]'"],
+  // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.
+  ['belongings', 'read', 'INTEGER NOT NULL DEFAULT 0', "UPDATE belongings SET read = 1 WHERE origin LIKE 'note:%' OR origin LIKE 'i:%' OR origin IN (SELECT 'idea:' || uuid FROM ideas WHERE status = 'given')"],
+];
+for (const [table, column, type, fill] of ADDED) {
+  if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) continue;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  if (fill) db.exec(fill);
 }
 
 const cache = new Map();

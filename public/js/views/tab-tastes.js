@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { state, loadTree } from '../state.js';
 import { esc, icon, $, $$, busy, toast, toastError, plural } from '../ui.js';
 import { motif } from '../paper.js';
+import { enrich } from '../notes.js';
 
 const flat = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe');
 const LEVELS = [[-1, 'Non'], [1, 'Aime'], [2, 'Coup de cœur']];
@@ -135,6 +136,14 @@ export async function mount(root, ctx) {
       toast(`Ajouté : ${d.added.map((x) => tastes.get(x)?.label).filter(Boolean).join(', ')}.`);
       query = $('#find', root).value = '';
       keepFocus('#find');
+      // Inconnu de l'arbre : l'IA lui cherche sa place et ce qu'il révèle, pendant que la saisie continue.
+      if (d.added.some((x) => x.startsWith('c:')))
+        enrich(id).then(async (r) => {
+          if (!r || !root.isConnected) return;
+          take(await api.get(`/people/${id}/tastes`));
+          if (!query && !writing) paint();
+          if (r.learned.length) toast(`L’IA en a déduit : ${r.learned.map((l) => l.label).join(', ')}.`);
+        }).catch(() => {});
     });
 
   root.addEventListener('click', async (e) => {

@@ -9,6 +9,7 @@ import { createPerson, ensureSelf, leavePerson, createInvite } from '../services
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { ownWishes, addWish, dropWish } from '../services/wishes.js';
+import { inferLocally, inferTopics, readClues } from '../services/clues.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
 
 export const router = Router();
@@ -160,6 +161,12 @@ router.get('/people/:id/cards', (req, res) => {
   res.json({ cards: nextCards(req.person, { exclude }) });
 });
 
+/** Oublie les goûts déduits d'une réponse, sauf ceux qui ont été renforcés ou changés depuis. */
+function unlearnCard(p, key) {
+  const old = q.one('SELECT learned FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
+  for (const id of jsonParse(old?.learned, [])) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ? AND level = 1', p.id, id, p.source);
+}
+
 const TOPIC_ANSWERS = { love: 2, like: 1, no: -1 };
 
 function cardOf(body) {
@@ -188,7 +195,11 @@ router.post('/people/:id/cards', (req, res) => {
   else if (topic && TOPIC_ANSWERS[a]) setTaste(p, req.user.id, topic.id, TOPIC_ANSWERS[a]);
   else if (item && ['want', 'no', 'have'].includes(a)) {
     tx(() => {
+      unlearnCard(p, key);
       save(a);
+      // Vouloir ou posséder cet objet dit quelque chose des goûts auxquels il se rattache.
+      const learned = a === 'no' ? [] : inferTopics(p, req.user.id, item.topics).map((l) => l.id);
+      q.run('UPDATE answers SET learned = ? WHERE person_id = ? AND key = ? AND source = ?', JSON.stringify(learned), p.id, key, p.source);
       if (a === 'have') addBelonging(p, req.user.id, item.title, key);
     });
   } else throw new HttpError(400, 'Réponse invalide.');
@@ -201,6 +212,7 @@ router.delete('/people/:id/cards', (req, res) => {
   const { key, topic } = cardOf(req.body);
   tx(() => {
     if (topic) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic.id, p.source);
+    unlearnCard(p, key);
     q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
     q.run('DELETE FROM belongings WHERE person_id = ? AND origin = ? AND source = ?', p.id, key, p.source);
   });
@@ -217,13 +229,31 @@ const belongings = (p) =>
 router.get('/people/:id/belongings', (req, res) => res.json({ belongings: belongings(req.person) }));
 router.post('/people/:id/belongings', (req, res) => {
   if (cleanText(req.body.label, 120).length < 2) throw new HttpError(400, 'Écris le nom de l’objet.');
-  if (!addBelonging(req.person, req.user.id, req.body.label)) throw new HttpError(409, 'Cet objet est déjà dans la liste.');
-  res.status(201).json({ belongings: belongings(req.person) });
+  const learned = tx(() => {
+    if (!addBelonging(req.person, req.user.id, req.body.label)) throw new HttpError(409, 'Cet objet est déjà dans la liste.');
+    return inferLocally(req.person, req.user.id, req.body.label);
+  });
+  res.status(201).json({ belongings: belongings(req.person), learned, person: publicPerson(req.person) });
 });
 router.delete('/people/:id/belongings/:item', (req, res) => {
   const r = q.run('DELETE FROM belongings WHERE uuid = ? AND person_id = ? AND source = ?', req.params.item, req.person.id, req.person.source);
   if (!r.changes) throw new HttpError(404, 'Objet introuvable, ou noté par la personne elle-même.');
   res.json({ belongings: belongings(req.person) });
+});
+
+// ---------------------------------------------------------------- ce que les ajouts révèlent
+
+/** Lecture par l'IA des demandes, objets et intérêts en attente, demandée juste après un ajout. */
+router.post('/people/:id/learn', async (req, res) => {
+  rateLimit(`ai:${req.user.id}`, 60, 3600_000, 'Beaucoup de demandes à la fois : réessaie dans un moment.');
+  let learned;
+  try {
+    learned = await readClues(req.person, req.user);
+  } catch (err) {
+    console.error('[indices]', err.message);
+    throw new HttpError(502, 'L’ajout est enregistré. Le moteur IA le lira la prochaine fois.');
+  }
+  res.json({ learned, person: publicPerson(access(req.user.id, req.person.uuid)) });
 });
 
 // ---------------------------------------------------------------- carnet
@@ -322,8 +352,8 @@ router.get('/people/:id/wishes', (req, res) => {
 });
 router.post('/people/:id/wishes', (req, res) => {
   const p = req.person;
-  addWish(p, req.user, req.body.title);
-  res.status(201).json(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req), person: publicPerson(p) });
+  const learned = tx(() => addWish(p, req.user, req.body.title));
+  res.status(201).json({ ...(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req) }), learned, person: publicPerson(p) });
 });
 router.delete('/people/:id/wishes/:wish', (req, res) => {
   dropWish(req.person, req.user, req.params.wish, req.body?.have === true);
@@ -351,7 +381,8 @@ router.patch('/people/:id/ideas/:idea', giver, (req, res) => {
     q.run("UPDATE ideas SET status = ?, holder_id = ?, updated_at = datetime('now') WHERE uuid = ?", status, holds ? req.user.id : null, i.uuid);
     // Offert ou déjà possédé : l'objet rejoint ce que la personne a, pour ne plus être proposé.
     const origin = `idea:${i.uuid}`;
-    if (status === 'given' || status === 'owned') addBelonging(p, req.user.id, i.title, origin);
+    // Un objet qu'elle avait déjà en dit long sur ses goûts ; un cadeau choisi par un proche, non.
+    if (status === 'given' || status === 'owned') addBelonging(p, req.user.id, i.title, origin, { read: status === 'given' });
     else q.run('DELETE FROM belongings WHERE person_id = ? AND origin = ?', p.id, origin);
   });
   res.json({ ideas: ideas(req), person: publicPerson(p) });

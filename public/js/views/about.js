@@ -25,7 +25,8 @@ export async function render(root) {
 
     <h2 class="h2">Comment les idées sont trouvées</h2>
     <p>Les goûts vont du plus large au plus fin : « Jeux vidéo », puis « Stratégie », puis « Stratégie au tour par tour », puis le nom d’un jeu. Un moteur d’IA lit ce profil et les notes du carnet, et propose des idées dans ton budget. ${name} retire ensuite lui-même tout ce qui ressemble à un objet déjà possédé, à une idée écartée ou à un cadeau déjà offert.</p>
-    <p>Sans moteur d’IA, les idées viennent d’un catalogue intégré, classé selon les goûts connus.</p>
+    <p>Chaque ajout nourrit ce profil : une demande, un objet déjà possédé, une carte triée ou une note du carnet. Demander un jeu vidéo fait par exemple connaître son genre, sa console et sa série. Un goût mal deviné se retire d’un clic dans « Goûts », et une déduction ne remplace jamais un « non ».</p>
+    <p>Sans moteur d’IA, les goûts sont reconnus à leurs mots, et les idées viennent d’un catalogue intégré, classé selon les goûts connus.</p>
 
     <h2 class="h2">L’âge n’est jamais demandé</h2>
     <p>Il est estimé d’après les goûts, pour éviter un cadeau trop enfantin ou trop ardu. Un enfant qui joue aux échecs et programme un robot recevra des idées à son niveau. C’est une estimation : tu peux la corriger d’un clic sur chaque fiche. Pour un anniversaire, seuls le jour et le mois sont gardés.</p>

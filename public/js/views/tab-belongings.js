@@ -1,12 +1,14 @@
 // Onglet « Déjà là » : ce que la personne possède, pour ne pas l'offrir deux fois.
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
+import { tellLearned } from '../notes.js';
 
 export async function mount(root, ctx) {
   const { id, self } = ctx;
   let { belongings } = await api.get(`/people/${id}/belongings`);
   root.innerHTML = `
     <form class="inline-form"><label class="field"><span>${self ? 'Qu’est-ce que tu as déjà ?' : `Qu’est-ce que ${esc(ctx.p.name)} a déjà ?`}</span><input name="label" maxlength="120" required autocomplete="off" placeholder="Une platine vinyle"></label><button class="btn btn-main">Ajouter</button></form>
+    <p class="jot-out" role="status" data-learned></p>
     <div data-list></div>`;
   const list = $('[data-list]', root);
   const paint = () => {
@@ -24,7 +26,10 @@ export async function mount(root, ctx) {
     e.preventDefault();
     const f = e.currentTarget;
     busy($('button', f), async () => {
-      ({ belongings } = await api.post(`/people/${id}/belongings`, { label: f.label.value }));
+      const r = await api.post(`/people/${id}/belongings`, { label: f.label.value });
+      belongings = r.belongings;
+      ctx.update(r.person);
+      tellLearned($('[data-learned]', root), id, 'Ajouté.', r, ctx.update);
       f.label.value = '';
       f.label.focus();
       paint();

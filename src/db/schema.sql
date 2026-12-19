@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS interests (
 );
 
 -- Précisions ajoutées à la main (ou par l'IA) sous un goût de l'arbre.
+-- read (ici, dans belongings et dans ideas) : l'IA en a déjà tiré des goûts.
 CREATE TABLE IF NOT EXISTS custom_topics (
   uuid       TEXT PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -107,16 +108,19 @@ CREATE TABLE IF NOT EXISTS custom_topics (
   label      TEXT NOT NULL,
   source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read       INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS custom_person ON custom_topics (person_id);
 
 -- Réponses aux cartes de « Découvrir ». key : 't:goût' ou 'i:objet'. value : want, no, have, skip.
+-- learned : goûts déduits de la réponse, retirés avec elle.
 CREATE TABLE IF NOT EXISTS answers (
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   key        TEXT NOT NULL,
   source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
   value      TEXT NOT NULL CHECK (value IN ('want', 'no', 'have', 'skip')),
+  learned    TEXT NOT NULL DEFAULT '[]',
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (person_id, key, source)
@@ -129,6 +133,7 @@ CREATE TABLE IF NOT EXISTS belongings (
   label      TEXT NOT NULL,
   source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
   origin     TEXT,
+  read       INTEGER NOT NULL DEFAULT 0,
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -168,6 +173,7 @@ CREATE TABLE IF NOT EXISTS ideas (
   holder_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
   wished     TEXT CHECK (wished IN ('self', 'others')),
   withdrawn  INTEGER NOT NULL DEFAULT 0,
+  read       INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
