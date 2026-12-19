@@ -173,7 +173,7 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
       sync();
     });
     f.apiKey.addEventListener('input', soon);
-    f.baseUrl.addEventListener('input', soon);
+    // Pas pendant la frappe de l'adresse : la clé partirait vers un domaine à moitié écrit.
     f.apiKey.addEventListener('change', load);
     f.baseUrl.addEventListener('change', load);
     select.addEventListener('change', () => {
