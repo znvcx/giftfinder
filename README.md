@@ -44,6 +44,18 @@ Ouvre <http://127.0.0.1:3100> et connecte-toi avec `demo@exemple.org` et le mot 
 
 ## Installer
 
+### YunoHost
+
+Le paquet est dans [giftfinder_ynh](https://github.com/znvcx/giftfinder_ynh) :
+
+```bash
+sudo yunohost app install https://github.com/znvcx/giftfinder_ynh
+```
+
+Le code d'installation affiché à la fin permet de créer le compte administrateur.
+
+### À la main
+
 ```bash
 cp .env.example .env   # facultatif : les valeurs par défaut conviennent pour un usage local
 npm start

@@ -18,7 +18,7 @@ body:
     id: install
     attributes:
       label: Installation
-      options: [À la main, Autre]
+      options: [YunoHost, À la main, Autre]
   - type: textarea
     id: logs
     attributes:
