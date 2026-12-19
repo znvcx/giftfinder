@@ -16,26 +16,26 @@ export const palette = (i) => PALETTES[(((i | 0) % PALETTES.length) + PALETTES.l
 
 // Un dessin par famille, dans un carré de 40, en deux encres (a, b).
 const DRAW = {
-  'jeux-video': (a, b) => `<path d="M14 4h12v10h10v12H26v10H14V26H4V14h10z" fill="${a}"/><circle cx="20" cy="20" r="4.5" fill="${b}"/>`,
-  jeux: (a, b) => `<path d="M4 15h32v19H4z" fill="${a}"/><path d="M8 8h9v7H8zM23 8h9v7h-9z" fill="${b}"/>`,
-  lecture: (a, b) => `<path d="M20 11 4 6v23l16 6z" fill="${a}"/><path d="m20 11 16-5v23l-16 6z" fill="${b}"/>`,
-  musique: (a, b) => `<circle cx="20" cy="20" r="16" fill="${a}"/><circle cx="20" cy="20" r="6.5" fill="${b}"/><circle cx="20" cy="20" r="2" fill="${a}"/>`,
-  ecran: (a, b) => `<path d="M4 20a16 16 0 0 1 32 0z" fill="${b}"/><path d="M4 22h32a16 16 0 0 1-32 0z" fill="${a}"/><path d="m16 12 11 8-11 8z" fill="${a}"/>`,
-  sport: (a, b) => `<circle cx="20" cy="20" r="16" fill="${a}"/><path d="M9 8.500c7 6 7 17 0 23M31 8.500c-7 6-7 17 0 23" fill="none" stroke="${b}" stroke-width="3"/>`,
+  'video-games': (a, b) => `<path d="M14 4h12v10h10v12H26v10H14V26H4V14h10z" fill="${a}"/><circle cx="20" cy="20" r="4.5" fill="${b}"/>`,
+  'games-toys': (a, b) => `<path d="M4 15h32v19H4z" fill="${a}"/><path d="M8 8h9v7H8zM23 8h9v7h-9z" fill="${b}"/>`,
+  reading: (a, b) => `<path d="M20 11 4 6v23l16 6z" fill="${a}"/><path d="m20 11 16-5v23l-16 6z" fill="${b}"/>`,
+  music: (a, b) => `<circle cx="20" cy="20" r="16" fill="${a}"/><circle cx="20" cy="20" r="6.5" fill="${b}"/><circle cx="20" cy="20" r="2" fill="${a}"/>`,
+  screen: (a, b) => `<path d="M4 20a16 16 0 0 1 32 0z" fill="${b}"/><path d="M4 22h32a16 16 0 0 1-32 0z" fill="${a}"/><path d="m16 12 11 8-11 8z" fill="${a}"/>`,
+  sports: (a, b) => `<circle cx="20" cy="20" r="16" fill="${a}"/><path d="M9 8.500c7 6 7 17 0 23M31 8.500c-7 6-7 17 0 23" fill="none" stroke="${b}" stroke-width="3"/>`,
   nature: (a, b) => `<path d="M5 35C3 16 14 5 35 5c0 21-11 32-30 30z" fill="${a}"/><path d="M6 34 26 14" stroke="${b}" stroke-width="3" stroke-linecap="round"/>`,
-  creation: (a, b) => `<path d="M5 27c5-18 9-18 10-6s6 12 9 0 7-12 11-6" fill="none" stroke="${a}" stroke-width="6" stroke-linecap="round"/><circle cx="31" cy="31" r="4.500" fill="${b}"/>`,
-  cuisine: (a, b) => `<path d="M3 13h34a17 17 0 0 1-34 0z" fill="${a}"/><path d="M8.500 16.500h23a12 12 0 0 1-23 0z" fill="${b}"/><path d="M20 16v12M14 16l3 10M26 16l-3 10" stroke="${a}" stroke-width="2"/>`,
-  mode: (a, b) => `<path d="m20 20-16-11v22zM20 20l16-11v22z" fill="${a}"/><circle cx="20" cy="20" r="5" fill="${b}"/>`,
-  maison: (a, b) => `<path d="M5 36V20a15 15 0 0 1 30 0v16z" fill="${a}"/><path d="M14 36V22a6 6 0 0 1 12 0v14z" fill="${b}"/>`,
-  sciences: (a, b) => `<g fill="none" stroke="${a}" stroke-width="3"><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(-45 20 20)"/></g><circle cx="20" cy="20" r="4" fill="${b}"/>`,
-  sorties: (a, b) => `<path d="M2 34 15 12l8 13 4-6 11 15z" fill="${a}"/><circle cx="29" cy="10" r="5.500" fill="${b}"/>`,
-  univers: (a, b) => `<path d="m20 2 4.500 13.500L38 20l-13.500 4.500L20 38l-4.500-13.500L2 20l13.500-4.500z" fill="${a}"/><circle cx="20" cy="20" r="3.500" fill="${b}"/>`,
-  autres: (a, b) => `<path d="M20 35C6 26 3 18 5 12c3-7 12-7 15 0 3-7 12-7 15 0 2 6-1 14-15 23z" fill="${a}"/><circle cx="20" cy="18" r="4" fill="${b}"/>`,
+  crafts: (a, b) => `<path d="M5 27c5-18 9-18 10-6s6 12 9 0 7-12 11-6" fill="none" stroke="${a}" stroke-width="6" stroke-linecap="round"/><circle cx="31" cy="31" r="4.500" fill="${b}"/>`,
+  cooking: (a, b) => `<path d="M3 13h34a17 17 0 0 1-34 0z" fill="${a}"/><path d="M8.500 16.500h23a12 12 0 0 1-23 0z" fill="${b}"/><path d="M20 16v12M14 16l3 10M26 16l-3 10" stroke="${a}" stroke-width="2"/>`,
+  fashion: (a, b) => `<path d="m20 20-16-11v22zM20 20l16-11v22z" fill="${a}"/><circle cx="20" cy="20" r="5" fill="${b}"/>`,
+  home: (a, b) => `<path d="M5 36V20a15 15 0 0 1 30 0v16z" fill="${a}"/><path d="M14 36V22a6 6 0 0 1 12 0v14z" fill="${b}"/>`,
+  science: (a, b) => `<g fill="none" stroke="${a}" stroke-width="3"><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="17" ry="7" transform="rotate(-45 20 20)"/></g><circle cx="20" cy="20" r="4" fill="${b}"/>`,
+  outings: (a, b) => `<path d="M2 34 15 12l8 13 4-6 11 15z" fill="${a}"/><circle cx="29" cy="10" r="5.500" fill="${b}"/>`,
+  fandoms: (a, b) => `<path d="m20 2 4.500 13.500L38 20l-13.500 4.500L20 38l-4.500-13.500L2 20l13.500-4.500z" fill="${a}"/><circle cx="20" cy="20" r="3.500" fill="${b}"/>`,
+  other: (a, b) => `<path d="M20 35C6 26 3 18 5 12c3-7 12-7 15 0 3-7 12-7 15 0 2 6-1 14-15 23z" fill="${a}"/><circle cx="20" cy="18" r="4" fill="${b}"/>`,
 };
 export const MOTIFS = Object.keys(DRAW);
 
 /** Un motif seul, en pictogramme. */
-export const motif = (root, a = 'currentColor', b = 'var(--sol)') => `<svg class="motif" viewBox="0 0 40 40" aria-hidden="true">${(DRAW[root] || DRAW.univers)(a, b)}</svg>`;
+export const motif = (root, a = 'currentColor', b = 'var(--sol)') => `<svg class="motif" viewBox="0 0 40 40" aria-hidden="true">${(DRAW[root] || DRAW.fandoms)(a, b)}</svg>`;
 
 /** Petit tirage reproductible (FNV-1a) : mêmes goûts, même papier. */
 function hash(s) {
@@ -55,7 +55,7 @@ function layout(seed, motifs) {
   const cells = new Array(COLS * ROWS).fill(null);
   // Une famille ajoutée par l'administration n'a pas de dessin à elle : elle prend l'étoile.
   const own = Object.entries(motifs).filter(([r]) => !MOTIFS.includes(r));
-  if (own.length) motifs = { ...motifs, univers: own.reduce((n, [, v]) => n + v, motifs.univers || 0) };
+  if (own.length) motifs = { ...motifs, fandoms: own.reduce((n, [, v]) => n + v, motifs.fandoms || 0) };
   const copies = MOTIFS.filter((r) => motifs[r] > 0).flatMap((r) => Array.from({ length: Math.min(6, Math.ceil(Math.sqrt(motifs[r]) * 1.4)) }, (_, j) => ({ r, j })));
   copies.sort((x, y) => x.j - y.j);
   for (const { r, j } of copies) {

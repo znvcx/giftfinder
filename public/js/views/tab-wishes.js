@@ -11,7 +11,7 @@ export async function mount(root, ctx) {
   root.innerHTML = `
     <form class="inline-form wish-form"><label class="field"><span>Qu’aimerais-tu recevoir ?</span><input name="title" maxlength="140" required autocomplete="off" placeholder="Une idée vague, ou un titre exact"></label><button class="btn btn-main">Ajouter</button>${wishFields()}</form>
     <p class="jot-out" role="status" data-learned></p>
-    ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes demandes ne sont vues de personne. <a href="#/p/${id}/cercle">Inviter un proche</a></p>` : ''}
+    ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes demandes ne sont vues de personne. <a href="#/p/${id}/circle">Inviter un proche</a></p>` : ''}
     <div data-list></div>`;
   const list = $('[data-list]', root);
   const precise = (w) => w.price != null || w.url;

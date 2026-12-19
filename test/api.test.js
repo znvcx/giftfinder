@@ -118,8 +118,8 @@ test('un profil n’est visible que de ceux qui le partagent', async () => {
 test('la personne concernée ne voit jamais ce que ses proches préparent', async () => {
   const { person } = await camille.post('/people', { name: 'Léa', relation: 'conjoint' });
   const u = `/people/${person.id}`;
-  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
-  await camille.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Raku confidentiel' });
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: 2 });
+  await camille.post(`${u}/tastes/custom`, { parent: 'pottery', label: 'Raku confidentiel' });
   await camille.post(`${u}/notes`, { kind: 'talked', text: 'un voyage surprise au Japon' });
   await camille.post(`${u}/belongings`, { label: 'Tour de potier cachée' });
   await camille.post(`${u}/ideas/own`, { title: 'Bague fiançailles' });
@@ -127,7 +127,7 @@ test('la personne concernée ne voit jamais ce que ses proches préparent', asyn
 
   const lea = await account('Léa');
   const mine = (await lea.get('/home')).self.id;
-  await lea.put(`/people/${mine}/tastes`, { topic: 'trail', level: 1 });
+  await lea.put(`/people/${mine}/tastes`, { topic: 'trail-running', level: 1 });
 
   const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
   // Camille ne peut pas se servir de son propre lien.
@@ -137,17 +137,17 @@ test('la personne concernée ne voit jamais ce que ses proches préparent', asyn
   const seen = [await lea.get('/home'), await lea.get(u), await lea.get(`${u}/tastes`), await lea.get(`${u}/notes`), await lea.get(`${u}/belongings`), await lea.get(`${u}/cards`), await lea.get(`${u}/invites`), await lea.get('/me/export')];
   const text = JSON.stringify(seen);
   for (const secret of ['Raku', 'surprise', 'potier', 'Bague', 'ageShift', '"kept"', '"reserved"']) assert.ok(!text.includes(secret), `${secret} a fuité`);
-  assert.deepEqual(seen[2].tastes.map((t) => t.id), ['trail'], 'seulement ses propres goûts');
+  assert.deepEqual(seen[2].tastes.map((t) => t.id), ['trail-running'], 'seulement ses propres goûts');
   assert.equal((await lea.call('GET', `${u}/ideas`)).status, 403);
   assert.equal((await lea.call('POST', `${u}/ideas`, {})).status, 403);
 
   // Les deux profils sont réunis, et ce que Léa dit arrive chez Camille.
   const t = (await camille.get(`${u}/tastes`)).tastes;
-  assert.equal(t.find((x) => x.id === 'trail').source, 'self');
-  assert.ok(t.some((x) => x.id === 'poterie'));
+  assert.equal(t.find((x) => x.id === 'trail-running').source, 'self');
+  assert.ok(t.some((x) => x.id === 'pottery'));
   // La parole de Léa l'emporte.
-  await lea.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
-  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((x) => x.id === 'poterie').level, -1);
+  await lea.put(`${u}/tastes`, { topic: 'pottery', level: -1 });
+  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((x) => x.id === 'pottery').level, -1);
 
   // Un lien « proche » ne la laisse pas passer de l'autre côté.
   const { path: side } = await camille.post(`${u}/invites`, { kind: 'contribute' });
@@ -295,13 +295,13 @@ test('centres d’intérêt écrits à la main, dès la création ou plus tard',
   assert.equal(person.likes, 2);
   const u = `/people/${person.id}`;
   const t = (await camille.get(`${u}/tastes`)).tastes;
-  assert.equal(t.find((x) => x.id === 'parfums').level, 2, '« parfum » est rangé avec les parfums');
-  assert.equal(t.find((x) => x.label === 'Apiculture').root, 'autres');
+  assert.equal(t.find((x) => x.id === 'perfumes').level, 2, '« parfum » est rangé avec les parfums');
+  assert.equal(t.find((x) => x.label === 'Apiculture').root, 'other');
   const more = await camille.post(`${u}/tastes/quick`, { label: 'yoga, parfum Chanel, Apiculture' });
   assert.equal(more.added.length, 3);
   assert.equal(more.person.likes, 4, 'pas de doublon');
-  assert.equal(more.tastes.find((x) => x.label === 'Parfum Chanel').parent, 'parfums');
-  assert.equal(more.tastes.find((x) => x.id === 'parfums').level, 2, 'un coup de cœur le reste');
+  assert.equal(more.tastes.find((x) => x.label === 'Parfum Chanel').parent, 'perfumes');
+  assert.equal(more.tastes.find((x) => x.id === 'perfumes').level, 2, 'un coup de cœur le reste');
   assert.equal((await camille.call('POST', `${u}/tastes/quick`, { label: ' ' })).status, 400);
   assert.ok((await camille.post(`${u}/ideas`, {})).found > 0);
 });
@@ -313,30 +313,30 @@ test('goûts : renommer, changer de catégorie, supprimer', async () => {
   const edit = (topic, parent, label) => camille.patch(`${u}/tastes`, { topic, parent, label });
   const own = (await camille.get(`${u}/tastes`)).tastes[0].id;
 
-  assert.equal((await edit(own, 'jardinage', 'Les abeilles')).id, own);
-  assert.deepEqual(await list(), [['Les abeilles', 'jardinage', 2]], 'le niveau reste');
+  assert.equal((await edit(own, 'gardening', 'Les abeilles')).id, own);
+  assert.deepEqual(await list(), [['Les abeilles', 'gardening', 2]], 'le niveau reste');
 
   // Un goût de l'arbre devient une précision, et le redevient si son nom existe à cet endroit.
-  await camille.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
-  const home = (await import('../src/data/taxonomy.js')).TOPICS.get('poterie').parent;
-  assert.equal((await edit('poterie', home, 'Poterie')).id, 'poterie', 'rien à changer');
-  const raku = await edit('poterie', 'poterie', 'Raku');
-  assert.deepEqual((await list()).find(([l]) => l === 'Raku'), ['Raku', 'poterie', -1]);
-  assert.equal((await edit(raku.id, home, 'poterie')).id, 'poterie');
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: -1 });
+  const home = (await import('../src/data/taxonomy.js')).TOPICS.get('pottery').parent;
+  assert.equal((await edit('pottery', home, 'Poterie')).id, 'pottery', 'rien à changer');
+  const raku = await edit('pottery', 'pottery', 'Raku');
+  assert.deepEqual((await list()).find(([l]) => l === 'Raku'), ['Raku', 'pottery', -1]);
+  assert.equal((await edit(raku.id, home, 'Poterie')).id, 'pottery');
   assert.equal((await list()).length, 2, 'pas de doublon');
 
   const refused = async (body, who = camille) => (await who.call('PATCH', `${u}/tastes`, body)).status;
   assert.equal(await refused({ topic: own, parent: 'inventé', label: 'Abeilles' }), 400);
-  assert.equal(await refused({ topic: own, parent: 'jardinage', label: ' ' }), 400);
-  assert.equal(await refused({ topic: 'trail', parent: 'sport', label: 'Trail' }), 404, 'pas encore noté');
+  assert.equal(await refused({ topic: own, parent: 'gardening', label: ' ' }), 400);
+  assert.equal(await refused({ topic: 'trail-running', parent: 'sports', label: 'Trail' }), 404, 'pas encore noté');
 
   // Chacun ne modifie que ce qui vient de son côté.
   const elsa = basile;
   const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
   await elsa.post(`/invites/${token(link)}/accept`, {});
-  assert.equal(await refused({ topic: own, parent: 'jardinage', label: 'Vu' }, elsa), 404);
-  const said = (await elsa.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Grès' })).tastes[0].id;
-  assert.equal(await refused({ topic: said, parent: 'poterie', label: 'Autre' }), 404);
+  assert.equal(await refused({ topic: own, parent: 'gardening', label: 'Vu' }, elsa), 404);
+  const said = (await elsa.post(`${u}/tastes/custom`, { parent: 'pottery', label: 'Grès' })).tastes[0].id;
+  assert.equal(await refused({ topic: said, parent: 'pottery', label: 'Autre' }), 404);
 
   await camille.put(`${u}/tastes`, { topic: own, level: null });
   assert.ok(!(await list()).some(([l]) => l === 'Les abeilles'));
@@ -359,7 +359,7 @@ test('cartes : les six réponses valent partout, « ça dépend » fait précise
   const { CATALOGUE } = await import('../src/data/catalogue.js');
   const { TOPICS } = await import('../src/data/taxonomy.js');
   const item = `i:${CATALOGUE[0].id}`;
-  for (const key of ['t:lecture', item]) {
+  for (const key of ['t:reading', item]) {
     for (const answer of ['no', 'skip', 'depends', 'yes', 'love', 'have']) await camille.post(`${u}/cards`, { key, answer });
     assert.equal((await camille.call('POST', `${u}/cards`, { key, answer: 'constructor' })).status, 400);
     await camille.del(`${u}/cards`, { key });
@@ -367,14 +367,14 @@ test('cartes : les six réponses valent partout, « ça dépend » fait précise
   assert.equal((await camille.get(u)).person.likes, 0);
 
   // « Ça dépend » n'ajoute pas la branche aux goûts, mais ses détails arrivent en premier.
-  assert.equal((await camille.post(`${u}/cards`, { key: 't:musique', answer: 'depends' })).person.likes, 0);
+  assert.equal((await camille.post(`${u}/cards`, { key: 't:music', answer: 'depends' })).person.likes, 0);
   const { cards } = await camille.get(`${u}/cards`);
-  assert.ok(!cards.some((c) => c.key === 't:musique'));
-  assert.ok(cards.some((c) => c.type === 'topic' && TOPICS.get(c.key.slice(2)).parent === 'musique'));
+  assert.ok(!cards.some((c) => c.key === 't:music'));
+  assert.ok(cards.some((c) => c.type === 'topic' && TOPICS.get(c.key.slice(2)).parent === 'music'));
   const wants = async () => (await camille.get(`${u}/tastes`)).wants.map((w) => w.label);
   assert.deepEqual(await wants(), ['Musique (ça dépend)']);
   // Un niveau choisi ensuite dans « Goûts » remplace la réponse.
-  await camille.put(`${u}/tastes`, { topic: 'musique', level: 2 });
+  await camille.put(`${u}/tastes`, { topic: 'music', level: 2 });
   assert.deepEqual(await wants(), []);
   await camille.post(`${u}/cards`, { key: item, answer: 'love' });
   assert.deepEqual(await wants(), [CATALOGUE[0].title]);
@@ -383,7 +383,7 @@ test('cartes : les six réponses valent partout, « ça dépend » fait précise
 test('carnet : un achat devient un objet possédé, jamais reproposé', async () => {
   const { person } = await camille.post('/people', { name: 'Noé', relation: 'ami' });
   const u = `/people/${person.id}`;
-  for (const t of ['poterie', 'vinyles', 'trail']) await camille.put(`${u}/tastes`, { topic: t, level: 2 });
+  for (const t of ['pottery', 'vinyl-records', 'trail-running']) await camille.put(`${u}/tastes`, { topic: t, level: 2 });
   const first = (await camille.post(`${u}/ideas`, {})).ideas;
   const { note } = await camille.post(`${u}/notes`, { kind: 'bought', text: 'une platine vinyle' });
   assert.deepEqual((await camille.get(`${u}/belongings`)).belongings.map((b) => b.label), ['Platine vinyle']);
@@ -424,7 +424,7 @@ test('avec une IA : anonymat, doublons retirés, panne, quota', async () => {
   const u = `/people/${person.id}`;
   await sam.post(`${u}/belongings`, { label: 'Ukulélé' });
 
-  reply = () => ({ topics: [{ id: 'poterie', level: 2 }, { id: 'inventé', level: 1 }], details: [{ parent: 'poterie', label: 'Raku', level: 1 }], owned: [] });
+  reply = () => ({ topics: [{ id: 'pottery', level: 2 }, { id: 'inventé', level: 1 }], details: [{ parent: 'pottery', label: 'Raku', level: 1 }], owned: [] });
   const { note } = await sam.post(`${u}/notes`, { kind: 'talked', text: 'Zoé rêve de cuire du raku' });
   const read = await sam.post(`${u}/notes/${note.id}/learn`);
   assert.deepEqual(read.note.learned.map((l) => l.label).sort(), ['Poterie', 'Raku']);
@@ -454,7 +454,7 @@ test('indices : demandes, objets et intérêts enrichissent le profil, chacun de
   const { person } = await camille.post('/people', { name: 'Milo', relation: 'enfant', interests: [{ label: 'Speedcubing', level: 1 }] });
   const u = `/people/${person.id}`;
   const labels = async (who) => (await who.get(`${u}/tastes`)).tastes.map((t) => t.label).sort();
-  await camille.put(`${u}/tastes`, { topic: 'poterie', level: -1 });
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: -1 });
 
   // Sans attendre l'IA : les mots courants sont reconnus.
   const r = await camille.post(`${u}/wishes`, { title: 'Le jeu Zelda de Milo' });
@@ -466,8 +466,8 @@ test('indices : demandes, objets et intérêts enrichissent le profil, chacun de
   const before = asked.length;
   reply = () => ({
     items: [{ n: 1, kind: 'experience', parent: '' }, { n: 3, kind: 'objet', parent: 'puzzles' }, { n: 99, kind: 'objet', parent: 'x' }],
-    topics: [{ id: 'nintendo', level: 1 }, { id: 'echecs', level: 1 }, { id: 'poterie', level: 2 }, { id: 'inventé', level: 1 }],
-    details: [{ parent: 'nintendo', label: 'Zelda', level: 1 }, { parent: 'poterie', label: 'Raku', level: 1 }],
+    topics: [{ id: 'nintendo', level: 1 }, { id: 'chess', level: 1 }, { id: 'pottery', level: 2 }, { id: 'inventé', level: 1 }],
+    details: [{ parent: 'nintendo', label: 'Zelda', level: 1 }, { parent: 'pottery', label: 'Raku', level: 1 }],
   });
   // Deux demandes simultanées : un seul appel, les indices ne sont lus qu'une fois.
   const [a, b] = await Promise.all([camille.post(`${u}/learn`), camille.post(`${u}/learn`)]);
@@ -477,7 +477,7 @@ test('indices : demandes, objets et intérêts enrichissent le profil, chacun de
   assert.ok(!/milo/i.test(prompt), 'le prénom est parti chez l’IA');
   assert.deepEqual([...a.learned, ...b.learned].map((l) => l.label), ['Échecs', 'Zelda'], 'ni le déjà connu, ni ce qui a été refusé');
   const { tastes } = await camille.get(`${u}/tastes`);
-  assert.equal(tastes.find((t) => t.id === 'poterie').level, -1);
+  assert.equal(tastes.find((t) => t.id === 'pottery').level, -1);
   assert.equal(tastes.find((t) => t.label === 'Speedcubing').parent, 'puzzles', 'rangé dans sa branche');
   assert.equal((await camille.get(`${u}/ideas`)).ideas[0].kind, 'experience');
 
@@ -487,20 +487,20 @@ test('indices : demandes, objets et intérêts enrichissent le profil, chacun de
   await milo.post(`/invites/${token(link)}/accept`, {});
   const own = await labels(milo);
   for (const x of ['Nintendo', 'Zelda', 'Échecs', 'Speedcubing']) assert.ok(!own.includes(x), `${x} a fuité`);
-  reply = () => ({ items: [], topics: [{ id: 'echecs', level: 1 }], details: [] });
+  reply = () => ({ items: [], topics: [{ id: 'chess', level: 1 }], details: [] });
   await milo.post(`${u}/wishes`, { title: 'Jeu Zelda' });
   const said = await milo.post(`${u}/learn`);
   assert.ok(!asked.at(-1).includes('Four de potier'), 'il ne lit pas les ajouts des proches');
   assert.deepEqual(said.learned.map((l) => l.label), ['Échecs']);
-  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((t) => t.id === 'echecs').source, 'self');
+  assert.equal((await camille.get(`${u}/tastes`)).tastes.find((t) => t.id === 'chess').source, 'self');
 });
 
 test('cartes d’objets : un « oui » enrichit les goûts, l’annuler les retire', async () => {
   const { person } = await camille.post('/people', { name: 'Ada', relation: 'ami' });
   const u = `/people/${person.id}`;
-  for (const t of ['poterie', 'vinyles', 'trail', 'cinema']) await camille.call('PUT', `${u}/tastes`, { topic: t, level: 1 });
+  for (const t of ['pottery', 'vinyl-records', 'trail-running', 'cinema']) await camille.call('PUT', `${u}/tastes`, { topic: t, level: 1 });
   const { CATALOGUE } = await import('../src/data/catalogue.js');
-  const item = CATALOGUE.find((i) => i.topics.length > 1 && !i.adult && i.topics.every((t) => !['poterie', 'vinyles', 'trail', 'cinema'].includes(t)));
+  const item = CATALOGUE.find((i) => i.topics.length > 1 && !i.adult && i.topics.every((t) => !['pottery', 'vinyl-records', 'trail-running', 'cinema'].includes(t)));
   const before = (await camille.get(u)).person.likes;
   assert.equal((await camille.post(`${u}/cards`, { key: `i:${item.id}`, answer: 'want' })).person.likes, before + new Set(item.topics).size);
   assert.equal((await camille.post(`${u}/cards`, { key: `i:${item.id}`, answer: 'no' })).person.likes, before);
@@ -524,38 +524,38 @@ test('administration : l’arbre des goûts se modifie sans rien perdre des prof
   assert.equal((await camille.call('POST', '/admin/topics', { label: 'ruches et Abeilles', parent: family })).status, 409);
   assert.deepEqual((await camille.post(`${u}/tastes/quick`, { label: 'ruches' })).added, [bees]);
   assert.ok((await camille.get(`${u}/cards`)).cards.length);
-  const wine = (await camille.post('/admin/topics', { label: 'Vin orange', parent: 'vin' })).id;
+  const wine = (await camille.post('/admin/topics', { label: 'Vin orange', parent: 'wine' })).id;
   assert.equal((await at(wine)).adult, true, 'réservé aux adultes comme sa catégorie');
 
   // Renommer et déplacer gardent les goûts notés.
-  await camille.patch(`/admin/topics/${bees}`, { label: 'Apiculture', parent: 'jardinage' });
-  assert.deepEqual(await noted(), [['Apiculture', 'jardinage', 1]]);
-  assert.equal((await camille.call('PATCH', '/admin/topics/jardinage', { label: 'Jardinage', parent: bees })).status, 400, 'pas dans elle-même');
-  for (const [m, body] of [['DELETE'], ['PATCH', { label: 'Autres', parent: 'sport' }]]) assert.equal((await camille.call(m, '/admin/topics/autres', body)).status, 400);
+  await camille.patch(`/admin/topics/${bees}`, { label: 'Apiculture', parent: 'gardening' });
+  assert.deepEqual(await noted(), [['Apiculture', 'gardening', 1]]);
+  assert.equal((await camille.call('PATCH', '/admin/topics/gardening', { label: 'Jardinage', parent: bees })).status, 400, 'pas dans elle-même');
+  for (const [m, body] of [['DELETE'], ['PATCH', { label: 'Autres', parent: 'sports' }]]) assert.equal((await camille.call(m, '/admin/topics/other', body)).status, 400);
 
   // Supprimer une branche : les goûts notés remontent, précisions comprises, et le reste de l'application suit.
-  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
-  await camille.post(`${u}/tastes/custom`, { parent: 'poterie', label: 'Raku' });
-  const { parent: home, label } = await at('poterie');
-  const { removed } = await camille.del('/admin/topics/poterie');
-  assert.deepEqual(removed.map((r) => r.id), ['poterie']);
-  assert.equal(await at('poterie'), undefined);
-  assert.deepEqual(await noted(), [['Apiculture', 'jardinage', 1], [label, home, 2], ['Raku', home, 1]]);
-  await camille.del('/admin/topics/sport');
-  assert.equal(await at('trail'), undefined);
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: 2 });
+  await camille.post(`${u}/tastes/custom`, { parent: 'pottery', label: 'Raku' });
+  const { parent: home, label } = await at('pottery');
+  const { removed } = await camille.del('/admin/topics/pottery');
+  assert.deepEqual(removed.map((r) => r.id), ['pottery']);
+  assert.equal(await at('pottery'), undefined);
+  assert.deepEqual(await noted(), [['Apiculture', 'gardening', 1], [label, home, 2], ['Raku', home, 1]]);
+  await camille.del('/admin/topics/sports');
+  assert.equal(await at('trail-running'), undefined);
   assert.ok((await camille.get(`${u}/cards`)).cards.length);
   await camille.post(`${u}/notes`, { kind: 'likes', text: 'le foot et le judo' });
   assert.ok((await camille.post(`${u}/ideas`, {})).found > 0);
 
   // Rétablir un goût rétablit les catégories qui le contiennent.
-  await camille.post('/admin/topics/trail/restore');
-  assert.equal((await at('trail')).label, 'Trail');
-  await camille.post('/admin/topics/poterie/restore');
-  assert.equal((await at('poterie')).parent, home);
+  await camille.post('/admin/topics/trail-running/restore');
+  assert.equal((await at('trail-running')).label, 'Trail');
+  await camille.post('/admin/topics/pottery/restore');
+  assert.equal((await at('pottery')).parent, home);
   // Et ce qu'il contenait.
-  await camille.del('/admin/topics/musique');
-  const back = await camille.post('/admin/topics/musique/restore');
-  assert.ok((await at('vinyles')) && !back.removed.some((r) => r.id === 'vinyles'));
+  await camille.del('/admin/topics/music');
+  const back = await camille.post('/admin/topics/music/restore');
+  assert.ok((await at('vinyl-records')) && !back.removed.some((r) => r.id === 'vinyl-records'));
 });
 
 test('fêtes : un cadeau compte pour la sienne, offert ou non, et pas pour les autres', async () => {
@@ -610,14 +610,14 @@ test('« ça lui a plu ? » confirme des goûts, et se reprend', async () => {
   await set({ status: 'reserved' });
   await set({ status: 'given' });
   await set({ feedback: 'love' });
-  assert.deepEqual([await level('poterie'), await level('vinyles'), await has()], [2, 2, 1]);
+  assert.deepEqual([await level('pottery'), await level('vinyl-records'), await has()], [2, 2, 1]);
   await set({ feedback: 'swapped' });
-  assert.deepEqual([await level('poterie'), await level('vinyles'), await has()], [1, undefined, 0], 'le niveau d’avant revient, et l’objet n’est plus là');
+  assert.deepEqual([await level('pottery'), await level('vinyl-records'), await has()], [1, undefined, 0], 'le niveau d’avant revient, et l’objet n’est plus là');
   await set({ feedback: 'good' });
   assert.equal(await has(), 1);
   const r = await set({ feedback: null });
   assert.equal(r.ideas[0].feedback, null);
-  assert.equal(await level('vinyles'), undefined);
+  assert.equal(await level('vinyl-records'), undefined);
 });
 
 test('écarter avec une raison, demander « plutôt comme ça », se passer de livraison', async () => {
@@ -706,11 +706,11 @@ test('cadeau commun : chacun sa part, sans rien dire du prix payé ni du mot', a
 test('répondre sans compte : la parole de la personne, sans voir les surprises', async () => {
   const { person } = await camille.post('/people', { name: 'Odile', relation: 'grand-parent' });
   const u = `/people/${person.id}`;
-  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: 2 });
   await camille.post(`${u}/ideas/own`, { title: 'Surprise cachée' });
   await camille.post(`${u}/wishes`, { title: 'Entendue par Camille' });
   const { path: link } = await camille.post(`${u}/guest`);
-  assert.match(link, /^#\/repondre\//);
+  assert.match(link, /^#\/reply\//);
   const g = `/guest/${token(link)}`;
   const odile = browser();
   const first = await odile.get(g);
@@ -719,7 +719,7 @@ test('répondre sans compte : la parole de la personne, sans voir les surprises'
   await odile.post(`${g}/cards`, { key: cards[0].key, answer: 'love' });
   const { wishes } = await odile.post(`${g}/wishes`, { title: 'Un beau plaid', url: 'http://127.0.0.1/secret' });
   const seen = JSON.stringify([first, cards, wishes, await odile.get(g)]);
-  for (const secret of ['Surprise', 'Entendue', 'poterie', person.id]) assert.ok(!seen.includes(secret), `${secret} a fuité`);
+  for (const secret of ['Surprise', 'Entendue', 'pottery', person.id]) assert.ok(!seen.includes(secret), `${secret} a fuité`);
 
   const wish = (await camille.get(`${u}/ideas`)).ideas.find((i) => i.title === 'Un beau plaid');
   assert.deepEqual([wish.wished, wish.url], ['self', null]);

@@ -96,7 +96,7 @@ export function createResetToken(userId) {
   const expiresAt = now(48 * 3600_000);
   q.run('DELETE FROM reset_tokens WHERE user_id = ?', userId);
   q.run('INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expiresAt);
-  return { token, path: `#/nouveau-mot-de-passe/${token}`, expiresAt };
+  return { token, path: `#/reset-password/${token}`, expiresAt };
 }
 
 function resetRow(req, token) {

@@ -21,7 +21,7 @@ function refused(t, id) {
 export function inferTopics(p, userId, ids, level = 1) {
   const t = tastes(p);
   return ids
-    .filter((id) => id !== 'autres' && TOPICS.has(id) && !refused(t, id) && !(t.get(id)?.level >= level) && setTaste(p, userId, id, level, { soft: true }))
+    .filter((id) => id !== 'other' && TOPICS.has(id) && !refused(t, id) && !(t.get(id)?.level >= level) && setTaste(p, userId, id, level, { soft: true }))
     .map((id) => ({ type: 'topic', id, label: TOPICS.get(id).label, level }));
 }
 
@@ -58,7 +58,7 @@ const SAYS = { ideas: 'Demande ce cadeau', belongings: 'Possède déjà', custom
 const waiting = (p, userId) => [
   ...q.all('SELECT uuid, title AS text FROM ideas WHERE person_id = ? AND author_id = ? AND wished = ? AND withdrawn = 0 AND read = 0 ORDER BY created_at DESC, rowid DESC LIMIT 15', p.id, userId, p.source).map((x) => ({ ...x, table: 'ideas' })),
   ...q.all('SELECT uuid, label AS text FROM belongings WHERE person_id = ? AND author_id = ? AND source = ? AND read = 0 ORDER BY created_at DESC, rowid DESC LIMIT 15', p.id, userId, p.source).map((x) => ({ ...x, table: 'belongings' })),
-  ...q.all("SELECT uuid, label AS text FROM custom_topics WHERE person_id = ? AND author_id = ? AND source = ? AND parent = 'autres' AND read = 0 ORDER BY created_at DESC, rowid DESC LIMIT 15", p.id, userId, p.source).map((x) => ({ ...x, table: 'custom_topics' })),
+  ...q.all("SELECT uuid, label AS text FROM custom_topics WHERE person_id = ? AND author_id = ? AND source = ? AND parent = 'other' AND read = 0 ORDER BY created_at DESC, rowid DESC LIMIT 15", p.id, userId, p.source).map((x) => ({ ...x, table: 'custom_topics' })),
 ];
 
 async function read(p, user) {
@@ -83,7 +83,7 @@ async function read(p, user) {
       if (!c) continue;
       if (c.table === 'ideas' && x.kind === 'experience') q.run("UPDATE ideas SET kind = 'experience' WHERE uuid = ?", c.uuid);
       // Un centre d'intérêt inconnu de l'arbre quitte « Autres » pour la branche qui lui convient.
-      if (c.table === 'custom_topics' && TOPICS.has(String(x.parent))) q.run("UPDATE custom_topics SET parent = ? WHERE uuid = ? AND parent = 'autres'", x.parent, c.uuid);
+      if (c.table === 'custom_topics' && TOPICS.has(String(x.parent))) q.run("UPDATE custom_topics SET parent = ? WHERE uuid = ? AND parent = 'other'", x.parent, c.uuid);
     }
     const learned = [];
     for (const x of list(data.topics, 20)) learned.push(...inferTopics(p, user.id, [String(x?.id)], level(x)));

@@ -37,7 +37,7 @@ export async function render(root, token) {
     busy($('button', f), async () => {
       const { person } = await api.post(`/invites/${token}/accept`, { relation: f.relation?.value });
       toast(claim ? 'Ton profil est relié à ton compte.' : `Tu complètes maintenant le profil ${de(i.person)}.`);
-      location.hash = claim ? `#/p/${person}/trier` : `#/p/${person}`;
+      location.hash = claim ? `#/p/${person}/sort` : `#/p/${person}`;
     });
   });
 }

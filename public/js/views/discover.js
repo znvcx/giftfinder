@@ -16,8 +16,8 @@ export async function render(root, id) {
     base,
     self,
     title: self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${person.name} ?`,
-    alt: `<p class="sort-alt"><a href="#/p/${id}/gouts">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>`,
-    foot: `<a class="btn" href="#/p/${id}${self ? '/gouts' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a>`,
+    alt: `<p class="sort-alt"><a href="#/p/${id}/tastes">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>`,
+    foot: `<a class="btn" href="#/p/${id}${self ? '/tastes' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a>`,
   });
 }
 

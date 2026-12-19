@@ -158,8 +158,8 @@ export async function mount(root, ctx) {
         throw err;
       }
       ideas = r.ideas;
-      notice = r.found ? NOTICES[r.notice] || '' : ctx.p.likes ? 'Plus rien de neuf avec ces critères. Élargis le budget, ou précise d’autres goûts.' : `Il manque des goûts pour choisir. <a href="#/p/${id}/trier">Trie quelques cartes</a>, puis reviens ici.`;
-      if (['none', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a href="#/compte">Régler mon moteur IA</a>';
+      notice = r.found ? NOTICES[r.notice] || '' : ctx.p.likes ? 'Plus rien de neuf avec ces critères. Élargis le budget, ou précise d’autres goûts.' : `Il manque des goûts pour choisir. <a href="#/p/${id}/sort">Trie quelques cartes</a>, puis reviens ici.`;
+      if (['none', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a href="#/account">Régler mon moteur IA</a>';
       fresh = r.found > 0;
       paint();
       fresh = false;

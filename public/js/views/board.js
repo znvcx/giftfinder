@@ -18,11 +18,11 @@ export async function render(root) {
       <label class="fest-paid"><span class="sr">Payé pour ${label}, en ${esc(data.currency)}</span><input data-paid inputmode="decimal" maxlength="12" autocomplete="off" placeholder="${g.planned ? `environ ${Math.round(g.planned)}` : 'Prix'}" value="${g.paid ?? ''}" ${g.shared ? 'hidden' : ''}></label></li>`;
   };
   const line = (r, s) => `<li class="fest-row ${r.gifts.length ? '' : 'fest-todo'}">
-      <div class="fest-who"><a href="#/p/${r.person.id}/idees">${esc(r.person.name)}</a>${s.kind === 'anniversaire' ? `<small>${esc(dayMonth(r.on.slice(5)))}, ${esc(when(r.in))}</small>` : ''}</div>
+      <div class="fest-who"><a href="#/p/${r.person.id}/ideas">${esc(r.person.name)}</a>${s.kind === 'anniversaire' ? `<small>${esc(dayMonth(r.on.slice(5)))}, ${esc(when(r.in))}</small>` : ''}</div>
       ${
         r.gifts.length
           ? `<ul class="fest-gifts">${r.gifts.map((g) => gift(r.person, g)).join('')}</ul>`
-          : `<p class="fest-find"><span>À trouver</span><a href="#/p/${r.person.id}/idees">${r.kept ? `Choisir parmi ${plural(r.kept, 'idée gardée', 'idées gardées')}` : 'Chercher une idée'}</a></p>`
+          : `<p class="fest-find"><span>À trouver</span><a href="#/p/${r.person.id}/ideas">${r.kept ? `Choisir parmi ${plural(r.kept, 'idée gardée', 'idées gardées')}` : 'Chercher une idée'}</a></p>`
       }</li>`;
 
   const sums = (s) => {

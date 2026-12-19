@@ -117,14 +117,14 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
       if (r.person && !me) onPerson(r.person);
       if (k === 'wish' && me) {
         onWishes(r.wishes);
-        const base = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${id}/cercle">invite un proche</a> pour qu’il le voie.`;
+        const base = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${id}/circle">invite un proche</a> pour qu’il le voie.`;
         return tellLearned(out, id, base, r);
       }
-      if (k === 'wish') return tellLearned(out, id, `Ajouté aux cadeaux demandés. <a href="#/p/${id}/idees">Voir les idées pour ${esc(p.name)}</a>.`, r, onPerson);
-      if (k === 'idea') return tell(`Idée gardée. <a href="#/p/${id}/idees">Voir les idées pour ${esc(p.name)}</a>.`);
+      if (k === 'wish') return tellLearned(out, id, `Ajouté aux cadeaux demandés. <a href="#/p/${id}/ideas">Voir les idées pour ${esc(p.name)}</a>.`, r, onPerson);
+      if (k === 'idea') return tell(`Idée gardée. <a href="#/p/${id}/ideas">Voir les idées pour ${esc(p.name)}</a>.`);
       if (me && k === 'likes') {
         const names = r.added.map((x) => r.tastes.find((t) => t.id === x)?.label).filter(Boolean);
-        const base = `Ajouté à tes goûts : ${listWords(names.map((n) => `<b>${esc(n)}</b>`))}. <a href="#/p/${id}/gouts">Voir mes goûts</a>.`;
+        const base = `Ajouté à tes goûts : ${listWords(names.map((n) => `<b>${esc(n)}</b>`))}. <a href="#/p/${id}/tastes">Voir mes goûts</a>.`;
         // Déjà dans l'arbre : rien de plus à comprendre.
         return r.added.some((x) => x.startsWith('c:')) ? tellLearned(out, id, base, {}) : tell(base);
       }

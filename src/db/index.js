@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
+import { LEGACY_TOPIC_IDS } from '../data/taxonomy.js';
 
 export const db = new DatabaseSync(config.dbPath);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
@@ -44,6 +45,67 @@ for (const [table, column, type, fill] of ADDED) {
   if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) continue;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   if (fill) db.exec(fill);
+}
+
+// Migration des identifiants français de la taxonomie vers les slugs anglais.
+if (!db.prepare("SELECT value FROM settings WHERE key = 'topic_slugs_en'").get()) {
+  const mapId = (id) => LEGACY_TOPIC_IDS[id] || id;
+  const mapArr = (raw, fn) => {
+    try {
+      const arr = JSON.parse(raw || '[]');
+      return Array.isArray(arr) ? JSON.stringify(arr.map(fn)) : raw;
+    } catch {
+      return raw;
+    }
+  };
+  db.exec('BEGIN');
+  try {
+    for (const r of db.prepare('SELECT id, parent FROM topic_edits').all()) {
+      const nid = mapId(r.id);
+      const nparent = r.parent ? mapId(r.parent) : null;
+      if (nid !== r.id || nparent !== r.parent) {
+        if (nid !== r.id) db.prepare('DELETE FROM topic_edits WHERE id = ?').run(nid);
+        db.prepare('UPDATE topic_edits SET id = ?, parent = ? WHERE id = ?').run(nid, nparent, r.id);
+      }
+    }
+    for (const r of db.prepare('SELECT person_id, topic, source FROM interests').all()) {
+      const nt = mapId(r.topic);
+      if (nt === r.topic) continue;
+      if (db.prepare('SELECT 1 FROM interests WHERE person_id = ? AND topic = ? AND source = ?').get(r.person_id, nt, r.source)) {
+        db.prepare('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?').run(r.person_id, r.topic, r.source);
+      } else {
+        db.prepare('UPDATE interests SET topic = ? WHERE person_id = ? AND topic = ? AND source = ?').run(nt, r.person_id, r.topic, r.source);
+      }
+    }
+    for (const r of db.prepare('SELECT uuid, parent FROM custom_topics').all()) {
+      const np = mapId(r.parent);
+      if (np !== r.parent) db.prepare('UPDATE custom_topics SET parent = ? WHERE uuid = ?').run(np, r.uuid);
+    }
+    for (const r of db.prepare('SELECT person_id, key, source, learned FROM answers').all()) {
+      const nk = r.key.startsWith('t:') ? `t:${mapId(r.key.slice(2))}` : r.key;
+      const nl = mapArr(r.learned, mapId);
+      if (nk !== r.key || nl !== r.learned) {
+        if (nk !== r.key && db.prepare('SELECT 1 FROM answers WHERE person_id = ? AND key = ? AND source = ?').get(r.person_id, nk, r.source)) {
+          db.prepare('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?').run(r.person_id, r.key, r.source);
+        } else {
+          db.prepare('UPDATE answers SET key = ?, learned = ? WHERE person_id = ? AND key = ? AND source = ?').run(nk, nl, r.person_id, r.key, r.source);
+        }
+      }
+    }
+    for (const r of db.prepare('SELECT uuid, learned FROM notes').all()) {
+      const nl = mapArr(r.learned, (x) => (x && x.type === 'topic' ? { ...x, id: mapId(x.id) } : x));
+      if (nl !== r.learned) db.prepare('UPDATE notes SET learned = ? WHERE uuid = ?').run(nl, r.uuid);
+    }
+    for (const r of db.prepare('SELECT uuid, feedback_learned FROM ideas').all()) {
+      const nl = mapArr(r.feedback_learned, (x) => (x && x.id ? { ...x, id: mapId(x.id) } : x));
+      if (nl !== r.feedback_learned) db.prepare('UPDATE ideas SET feedback_learned = ? WHERE uuid = ?').run(nl, r.uuid);
+    }
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('topic_slugs_en', '1')").run();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 const cache = new Map();

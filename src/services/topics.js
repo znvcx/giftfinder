@@ -55,7 +55,7 @@ export function addTopic(label, parentId) {
 export function editTopic(id, label, parentId) {
   const n = existing(id);
   const at = place(label, parentId, n);
-  if (n.id === 'autres' && at.parent) throw new HttpError(400, 'Cette famille accueille ce qui n’a pas de place ailleurs : elle ne se déplace pas.');
+  if (n.id === 'other' && at.parent) throw new HttpError(400, 'Cette famille accueille ce qui n’a pas de place ailleurs : elle ne se déplace pas.');
   const origin = BUILTIN.get(n.id);
   // Un goût d'origine remis à sa place n'est plus un écart.
   const same = origin?.label === at.name;
@@ -75,8 +75,8 @@ export function editTopic(id, label, parentId) {
  */
 export function removeTopic(id) {
   const n = existing(id);
-  if (n.id === 'autres') throw new HttpError(400, 'Cette famille accueille ce qui n’a pas de place ailleurs : elle ne se supprime pas.');
-  const home = n.parent || 'autres';
+  if (n.id === 'other') throw new HttpError(400, 'Cette famille accueille ce qui n’a pas de place ailleurs : elle ne se supprime pas.');
+  const home = n.parent || 'other';
   change(() => {
     const gone = branch(n);
     for (const x of gone) q.run('UPDATE custom_topics SET parent = ? WHERE parent = ?', home, x.id);

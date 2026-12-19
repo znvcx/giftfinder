@@ -9,7 +9,7 @@ import { rememberPeople } from '../outbox.js';
 import { feedbackButtons } from '../gifts.js';
 
 const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
-const to = (p) => `<a href="#/p/${p.id}/idees">${esc(p.name)}</a>`;
+const to = (p) => `<a href="#/p/${p.id}/ideas">${esc(p.name)}</a>`;
 
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. text est du HTML. */
 function occasion(people, christmasIn) {
@@ -24,7 +24,7 @@ function occasion(people, christmasIn) {
   const todo = people.filter((p) => !p.events.find((e) => e.kind === 'noel').gifts);
   const title = `Noël ${inDays(christmasIn)}`;
   if (!todo.length) return { title, text: 'Chacun a son cadeau. Bravo.' };
-  const names = todo.length > 4 ? `${todo.slice(0, 3).map(to).join(', ')} et <a href="#/fetes">${todo.length - 3} autres</a>` : listWords(todo.map(to));
+  const names = todo.length > 4 ? `${todo.slice(0, 3).map(to).join(', ')} et <a href="#/occasions">${todo.length - 3} autres</a>` : listWords(todo.map(to));
   return { title, text: `Pas encore de cadeau prévu pour ${names}.${late}` };
 }
 
@@ -182,7 +182,7 @@ function mountShelf(box, people) {
 function paintMine(box, self, wishes) {
   const more = wishes.length - 6;
   box.innerHTML = wishes.length
-    ? `<div class="mine"><b>Tes demandes</b>${wishes.slice(0, 6).map((w) => `<span class="chip">${esc(w.title)}</span>`).join('')}<a href="#/p/${self.id}/envies">${more > 0 ? `Voir les ${more} autres` : 'Modifier'}</a></div>`
+    ? `<div class="mine"><b>Tes demandes</b>${wishes.slice(0, 6).map((w) => `<span class="chip">${esc(w.title)}</span>`).join('')}<a href="#/p/${self.id}/wishes">${more > 0 ? `Voir les ${more} autres` : 'Modifier'}</a></div>`
     : '';
 }
 
@@ -249,7 +249,7 @@ async function create(e, read) {
     if (interests.length) enrich(person.id);
     toast(`Le profil ${de(person.name)} est créé.`);
     // Des goûts déjà écrits : droit au profil. Sinon, les cartes aident à commencer.
-    location.hash = interests.length ? `#/p/${person.id}/gouts` : `#/p/${person.id}/trier`;
+    location.hash = interests.length ? `#/p/${person.id}/tastes` : `#/p/${person.id}/sort`;
     return true;
   });
 }

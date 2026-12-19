@@ -15,15 +15,15 @@ export const NOTE_KINDS = {
 
 // Mots courants qui désignent un goût sans reprendre son libellé.
 const SYNONYMS = {
-  foot: 'football', lego: 'construction-en-briques', playmobil: 'figurines-et-petits-mondes', switch: 'nintendo', mario: 'nintendo', zelda: 'nintendo', manga: 'mangas', bd: 'bandes-dessinees',
-  rando: 'randonnee', randonnee: 'randonnee', guitare: 'guitare-et-ukulele', ukulele: 'guitare-et-ukulele', piano: 'piano-et-clavier', batterie: 'batterie-et-percussions', chien: 'chiens', chat: 'chats',
-  cheval: 'chevaux-et-poneys', poney: 'chevaux-et-poneys', yoga: 'yoga-et-pilates', pilates: 'yoga-et-pilates', tricot: 'tricot-et-crochet', crochet: 'tricot-et-crochet', broderie: 'broderie-et-punch-needle',
-  ski: 'ski-et-snowboard', snowboard: 'ski-et-snowboard', skate: 'skate-et-trottinette', surf: 'surf-et-paddle', judo: 'arts-martiaux-et-boxe', karate: 'arts-martiaux-et-boxe', boxe: 'arts-martiaux-et-boxe',
-  plante: 'plantes-d-interieur', dessin: 'dessin-et-peinture', peinture: 'dessin-et-peinture', vinyle: 'vinyles', concert: 'concerts-et-festivals',
-  gateau: 'patisserie', gateaux: 'patisserie', chocolat: 'chocolat-et-confiseries', the: 'the-et-infusions', barbecue: 'barbecue-et-plancha', biere: 'bieres-artisanales', whisky: 'whisky-et-spiritueux', cocktail: 'cocktails',
-  polar: 'polars-et-thrillers', telescope: 'observation-du-ciel', etoile: 'observation-du-ciel', drone: 'drones', robot: 'robots-et-electronique', echecs: 'echecs',
-  puzzle: 'puzzles', dinosaure: 'dinosaures', poupee: 'poupees-et-maisons-de-poupees', sneaker: 'sneakers', parfum: 'parfums', musee: 'musees-et-expositions',
-  theatre: 'theatre-et-spectacles', camping: 'camping-et-van', bivouac: 'trek-et-bivouac', jardin: 'jardinage', ghibli: 'studio-ghibli', marvel: 'super-heros', kpop: 'k-pop',
+  foot: 'football-soccer', lego: 'brick-building', playmobil: 'figurines-playsets', switch: 'nintendo', mario: 'nintendo', zelda: 'nintendo', manga: 'manga', bd: 'comics',
+  rando: 'hiking', randonnee: 'hiking', guitare: 'guitar-ukulele', ukulele: 'guitar-ukulele', piano: 'piano-keyboard', batterie: 'drums-percussion', chien: 'dogs', chat: 'cats',
+  cheval: 'horses-ponies', poney: 'horses-ponies', yoga: 'yoga-pilates', pilates: 'yoga-pilates', tricot: 'knitting-crochet', crochet: 'knitting-crochet', broderie: 'embroidery-punch-needle',
+  ski: 'ski-snowboard', snowboard: 'ski-snowboard', skate: 'skate-scooter', surf: 'surf-paddle', judo: 'martial-arts-boxing', karate: 'martial-arts-boxing', boxe: 'martial-arts-boxing',
+  plante: 'houseplants', dessin: 'drawing-painting', peinture: 'drawing-painting', vinyle: 'vinyl-records', concert: 'concerts-festivals',
+  gateau: 'baking-pastry', gateaux: 'baking-pastry', chocolat: 'chocolate-sweets', the: 'tea-infusions', barbecue: 'bbq-grilling', biere: 'craft-beer', whisky: 'whisky-spirits', cocktail: 'cocktails',
+  polar: 'crime-thrillers', telescope: 'stargazing', etoile: 'stargazing', drone: 'drones', robot: 'robotics-electronics', echecs: 'chess',
+  puzzle: 'puzzles', dinosaure: 'dinosaurs', poupee: 'dolls-dollhouses', sneaker: 'sneakers', parfum: 'perfumes', musee: 'museums-exhibitions',
+  theatre: 'theater-shows', camping: 'camping-vanlife', bivouac: 'trekking-bivouac', jardin: 'gardening', ghibli: 'studio-ghibli', marvel: 'marvel-dc', kpop: 'k-pop',
 };
 for (const id of Object.values(SYNONYMS)) if (!BUILTIN.has(id)) throw new Error(`Synonyme vers un goût inconnu : ${id}`);
 const NEGATION = /n['’]aime (pas|plus)|deteste|ne veut (pas|plus)|marre de|horreur de/;
@@ -153,7 +153,7 @@ export function addInterest(p, userId, text, level = 1) {
     setTaste(p, userId, id, level, { soft: true });
     return id;
   }
-  const parent = spotTopics(label)[0] || 'autres';
+  const parent = spotTopics(label)[0] || 'other';
   const made = addCustom(p, userId, parent, label, level);
   if (made) return made;
   const twin = q.all('SELECT uuid, label FROM custom_topics WHERE person_id = ? AND parent = ? AND source = ?', p.id, parent, p.source).find((c) => norm(c.label) === norm(label));

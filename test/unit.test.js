@@ -41,9 +41,9 @@ test('le catalogue ne renvoie qu’à des goûts existants', () => {
 });
 
 test('l’âge suit les goûts et la correction', () => {
-  const child = estimateAge(liking('minecraft', 'pokemon', 'construction-en-briques'), ['enfant']);
+  const child = estimateAge(liking('minecraft', 'pokemon', 'brick-building'), ['enfant']);
   assert.ok(child.known && child.to <= 17, child.label);
-  const older = estimateAge(liking('minecraft', 'pokemon', 'construction-en-briques'), ['enfant'], 1);
+  const older = estimateAge(liking('minecraft', 'pokemon', 'brick-building'), ['enfant'], 1);
   assert.ok(older.from > child.from || older.to > child.to);
   assert.equal(estimateAge(new Map()).known, false);
   assert.equal(child.adultOk, false);
@@ -51,8 +51,8 @@ test('l’âge suit les goûts et la correction', () => {
 });
 
 test('les goûts se repèrent dans une phrase', () => {
-  assert.deepEqual(spotTopics('les bougies et parfums d’intérieur'), ['bougies-et-parfums-d-interieur']);
-  assert.ok(spotTopics('une vieille guitare').includes('guitare-et-ukulele'));
+  assert.deepEqual(spotTopics('les bougies et parfums d’intérieur'), ['candles-home-fragrance']);
+  assert.ok(spotTopics('une vieille guitare').includes('guitar-ukulele'));
   assert.deepEqual(spotTopics('the end'), []);
 });
 

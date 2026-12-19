@@ -1,0 +1,65 @@
+[
+  {
+    "version": null,
+    "date": "2026-12-19",
+    "changes": [
+      "Nouvelle page « À propos » repensée pour mieux présenter le fonctionnement et la confidentialité.",
+      "Page Change Logs pour suivre les nouveautés version par version.",
+      "URLs, routes et identifiants internes unifiés en anglais (avec redirection des anciens liens)."
+    ]
+  },
+  {
+    "version": "0.5.1",
+    "date": "2026-12-19",
+    "changes": [
+      "Chaque envie demandée se modifie en entier : nom, lien, prix et critères.",
+      "Les catégories et les goûts de l’arbre peuvent être modifiés ou ajoutés depuis l’administration.",
+      "Les goûts notés peuvent être renommés, changés de catégorie ou supprimés.",
+      "Six réponses sur toutes les cartes à trier, dont « ça dépend » pour préciser la branche.",
+      "Critères importants pour un cadeau réussi, et demandes d’idées vagues ou d’objets précis avec lien, prix et image.",
+      "La recherche en ligne des idées passe par Google ; meilleure lecture des liens Digitec et Galaxus."
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-19",
+    "changes": [
+      "Demandes, objets possédés, cartes et centres d’intérêt enrichissent automatiquement le profil de goûts."
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-12-19",
+    "changes": [
+      "La clé d’un moteur IA ne part plus vers une adresse en cours de frappe."
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-19",
+    "changes": [
+      "Cadeaux demandés et ajout rapide de ses envies dès l’accueil."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-19",
+    "changes": [
+      "Liste des modèles et tarifs des moteurs IA lus directement par API."
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-19",
+    "changes": [
+      "Goûts à la main, nouvelles couleurs et application installable (PWA)."
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-19",
+    "changes": [
+      "Première version : profils de goûts, carnet, cartes à trier et idées de cadeaux sans doublon."
+    ]
+  }
+]

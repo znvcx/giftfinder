@@ -35,23 +35,23 @@ await call('POST', '/auth/register', { name: 'Camille', email: 'demo@exemple.org
 const FAMILY = [
   {
     who: { name: 'Léa', relation: 'conjoint', birthday: soon(38) },
-    love: ['poterie', 'vinyles', 'trail'],
-    like: ['musique', 'creation', 'sport', 'cuisine', 'nature', 'lecture', 'sorties', 'jazz-et-blues', 'course-et-endurance', 'cafe-specialite', 'cuisine-japonaise', 'plantes-d-interieur', 'polars-et-thrillers', 'japon', 'style-scandinave', 'musees-et-expositions', 'aquarelle', 'randonnee'],
-    no: ['maquillage', 'jeux-video'],
+    love: ['pottery', 'vinyl-records', 'trail-running'],
+    like: ['music', 'crafts', 'sports', 'cooking', 'nature', 'reading', 'outings', 'jazz-blues', 'running-endurance', 'specialty-coffee', 'japanese-cuisine', 'houseplants', 'crime-thrillers', 'japan', 'scandinavian-style', 'museums-exhibitions', 'watercolor', 'hiking'],
+    no: ['makeup', 'video-games'],
     notes: [['bought', 'une platine vinyle d’occasion', 40], ['talked', 'reprendre la poterie à la rentrée', 21], ['likes', 'les estampes japonaises', 6], ['dislikes', 'les bougies et parfums d’intérieur', 3]],
-    custom: [['poterie', 'Raku'], ['polars-et-thrillers', 'Fred Vargas']],
+    custom: [['pottery', 'Raku'], ['crime-thrillers', 'Fred Vargas']],
   },
   {
     who: { name: 'Hugo', relation: 'enfant', birthday: soon(120) },
-    love: ['minecraft', 'construction-en-briques'],
-    like: ['jeux-video', 'jeux', 'sciences', 'univers', 'pokemon', 'robots-programmables', 'football', 'chimie-amusante', 'jeux-cooperatifs-sur-canape', 'premiers-romans'],
-    no: ['danse'],
+    love: ['minecraft', 'brick-building'],
+    like: ['video-games', 'games-toys', 'science', 'fandoms', 'pokemon', 'programmable-robots', 'football-soccer', 'fun-chemistry', 'couch-coop-games', 'first-chapter-books'],
+    no: ['dance'],
     notes: [['bought', 'un robot en briques à motoriser', 60], ['talked', 'construire un volcan qui marche', 4]],
     custom: [],
   },
-  { who: { name: 'Papi', relation: 'grand-parent' }, love: ['potager'], like: ['nature', 'petanque', 'histoire', 'vin', 'observer-les-oiseaux', 'belote-tarot-bridge'], no: [], notes: [['bought', 'un sécateur japonais', 90]], custom: [] },
-  { who: { name: 'Inès', relation: 'fratrie', birthday: soon(19) }, love: ['k-pop', 'lettrage-et-carnet-creatif'], like: ['musique', 'mode', 'sneakers', 'mangas', 'vernis-et-nail-art', 'photo', 'argentique', 'decorer-sa-chambre', 'streetwear'], no: ['sport'], notes: [['likes', 'la photo argentique', 12]], custom: [] },
-  { who: { name: 'Alexandre', relation: 'ami' }, love: [], like: ['cuisine', 'jeux-de-societe'], no: [], notes: [], custom: [] },
+  { who: { name: 'Papi', relation: 'grand-parent' }, love: ['vegetable-garden'], like: ['nature', 'petanque', 'history', 'wine', 'birdwatching', 'classic-card-games'], no: [], notes: [['bought', 'un sécateur japonais', 90]], custom: [] },
+  { who: { name: 'Inès', relation: 'fratrie', birthday: soon(19) }, love: ['k-pop', 'lettering-journaling'], like: ['music', 'fashion', 'sneakers', 'manga', 'nail-polish-art', 'photography', 'film-photography', 'room-decor', 'streetwear'], no: ['sports'], notes: [['likes', 'la photo argentique', 12]], custom: [] },
+  { who: { name: 'Alexandre', relation: 'ami' }, love: [], like: ['cooking', 'board-games'], no: [], notes: [], custom: [] },
 ];
 for (const f of FAMILY) {
   const { person } = await call('POST', '/people', f.who);

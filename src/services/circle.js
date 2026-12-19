@@ -68,7 +68,7 @@ export function createInvite(personId, authorId, kind) {
     q.run('DELETE FROM invites WHERE person_id = ? AND author_id = ? AND kind = ?', personId, authorId, kind);
     q.run('INSERT INTO invites (uuid, token_hash, person_id, kind, author_id, expires_at) VALUES (?, ?, ?, ?, ?, ?)', id, sha256(token), personId, kind, authorId, expiresAt);
   });
-  return { id, kind, path: `#/invitation/${token}`, expiresAt };
+  return { id, kind, path: `#/invite/${token}`, expiresAt };
 }
 
 export function findInvite(token) {
@@ -93,7 +93,7 @@ export function createGuestLink(personId, authorId) {
      ON CONFLICT (person_id, author_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at, used_at = NULL, created_at = datetime('now')`,
     sha256(token), personId, authorId, now(GUEST_TTL)
   );
-  return `#/repondre/${token}`;
+  return `#/reply/${token}`;
 }
 
 /** Retrouve un lien sans compte : la personne, vue comme par elle-même, et le compte qui a créé le lien. */

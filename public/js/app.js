@@ -11,6 +11,7 @@ import * as invite from './views/invite.js';
 import * as account from './views/account.js';
 import * as admin from './views/admin.js';
 import * as about from './views/about.js';
+import * as changelog from './views/changelog.js';
 import * as reset from './views/reset.js';
 import * as board from './views/board.js';
 import * as guest from './views/guest.js';
@@ -19,15 +20,16 @@ import { mountOffline } from './views/offline.js';
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
   [/^#?\/?$/, home, 'home'],
-  [new RegExp(`^#/p/${ID}/trier$`, 'i'), discover, ''],
-  [new RegExp(`^#/p/${ID}(?:/(idees|envies|gouts|carnet|objets|cercle))?$`, 'i'), person, ''],
-  [/^#\/invitation\/([\w-]{10,60})$/, invite, ''],
-  [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset, ''],
-  [/^#\/repondre\/([\w-]{10,60})$/, guest, ''],
-  [/^#\/fetes$/, board, 'fetes'],
-  [/^#\/compte$/, account, ''],
+  [new RegExp(`^#/p/${ID}/sort$`, 'i'), discover, ''],
+  [new RegExp(`^#/p/${ID}(?:/(ideas|wishes|tastes|notebook|belongings|circle))?$`, 'i'), person, ''],
+  [/^#\/invite\/([\w-]{10,60})$/, invite, ''],
+  [/^#\/reset-password\/([\w-]{10,60})$/, reset, ''],
+  [/^#\/reply\/([\w-]{10,60})$/, guest, ''],
+  [/^#\/occasions$/, board, 'occasions'],
+  [/^#\/account$/, account, ''],
   [/^#\/admin$/, admin, ''],
-  [/^#\/a-propos$/, about, ''],
+  [/^#\/about$/, about, ''],
+  [/^#\/changelog$/, changelog, ''],
 ];
 
 const app = document.getElementById('app');
@@ -46,24 +48,24 @@ function shell() {
         ${
           me
             ? `<a href="#/" data-nav="home">Mes proches</a>
-        <a href="#/fetes" data-nav="fetes">Fêtes</a>
-        <a href="#/moi" data-self>Mes envies</a>
+        <a href="#/occasions" data-nav="occasions">Fêtes</a>
+        <a href="#/me" data-self>Mes envies</a>
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
-            <a href="#/compte">${icon('gear')}Mon compte</a>
+            <a href="#/account">${icon('gear')}Mon compte</a>
             ${me.user.role === 'admin' ? `<a href="#/admin">${icon('shield')}Administration</a>` : ''}
-            <a href="#/a-propos">${icon('info')}À propos</a>
+            <a href="#/about">${icon('info')}À propos</a>
             ${isInstalled() ? '' : `<button type="button" data-install>${icon('phone')}Installer l’application</button>`}
             <button type="button" data-theme-switch>${icon('moon')}<span>${themeLabel()}</span></button>
             <button type="button" data-logout>${icon('logout')}Se déconnecter</button>
           </div>
         </details>`
-            : `<a href="#/a-propos">À propos</a><a href="#/">Se connecter</a>`
+            : `<a href="#/about">À propos</a><a href="#/">Se connecter</a>`
         }
       </nav>
     </header>
     <main id="view" tabindex="-1"></main>
-    <footer class="foot"><a href="#/a-propos">À propos</a><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source</a><span>Version ${esc(state.about.version)}</span></footer>`;
+    <footer class="foot"><a href="#/about">À propos</a><a href="#/changelog">Change Logs</a><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source</a><a href="#/changelog">Version ${esc(state.about.version)}</a></footer>`;
   const menu = $('.menu');
   menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
   $('[data-install]')?.addEventListener('click', () => {
@@ -102,12 +104,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const LEGACY_TABS = { idees: 'ideas', envies: 'wishes', gouts: 'tastes', carnet: 'notebook', objets: 'belongings', cercle: 'circle', trier: 'sort' };
+const LEGACY_HASH = [
+  [/^#\/a-propos$/, '#/about'],
+  [/^#\/compte$/, '#/account'],
+  [/^#\/fetes$/, '#/occasions'],
+  [/^#\/invitation\/([\w-]{10,60})$/, '#/invite/$1'],
+  [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, '#/reset-password/$1'],
+  [/^#\/repondre\/([\w-]{10,60})$/, '#/reply/$1'],
+  [new RegExp(`^#/p/${ID}/(idees|envies|gouts|carnet|objets|cercle|trier)$`, 'i'), (_, id, tab) => `#/p/${id}/${LEGACY_TABS[tab.toLowerCase()]}`],
+];
+
 async function navigate() {
   const hash = location.hash || '#/';
+  for (const [re, to] of LEGACY_HASH) {
+    if (re.test(hash)) return location.replace(hash.replace(re, to));
+  }
   if (!state.me && !isPublicPage(hash)) return show(auth, [], hash, '');
-  if (hash === '#/moi') {
+  if (hash === '#/me' || hash === '#/moi') {
     const { self } = await api.get('/home');
-    return location.replace(`#/p/${self.id}/envies`);
+    return location.replace(`#/p/${self.id}/wishes`);
   }
   const hit = routes.map(([re, view, nav]) => ({ m: re.exec(hash), view, nav })).find((r) => r.m);
   if (!hit) return location.replace('#/');

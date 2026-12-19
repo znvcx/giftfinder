@@ -9,7 +9,7 @@ import * as notebook from './tab-notebook.js';
 import * as belongings from './tab-belongings.js';
 import * as circle from './tab-circle.js';
 
-const TABS = { idees: ['Idées', ideas], envies: ['Demandes', wishes], gouts: ['Goûts', tastes], carnet: ['Carnet', notebook], objets: ['Déjà là', belongings], cercle: ['Partage', circle] };
+const TABS = { ideas: ['Idées', ideas], wishes: ['Demandes', wishes], tastes: ['Goûts', tastes], notebook: ['Carnet', notebook], belongings: ['Déjà là', belongings], circle: ['Partage', circle] };
 
 const ageLine = (p) => {
   const a = p.age;
@@ -24,8 +24,8 @@ let unrolled = null;
 export async function render(root, id, tab) {
   const data = await api.get(`/people/${id}`);
   const ctx = { id, p: data.person, circle: data.circle, canManage: data.canManage, self: data.person.as === 'self' };
-  const keys = ctx.self ? ['envies', 'gouts', 'objets', 'carnet', 'cercle'] : ['idees', 'gouts', 'carnet', 'objets', 'cercle'];
-  const label = (k) => (k === 'objets' ? (ctx.self ? 'J’ai déjà' : 'Déjà là') : TABS[k][0]);
+  const keys = ctx.self ? ['wishes', 'tastes', 'belongings', 'notebook', 'circle'] : ['ideas', 'tastes', 'notebook', 'belongings', 'circle'];
+  const label = (k) => (k === 'belongings' ? (ctx.self ? 'J’ai déjà' : 'Déjà là') : TABS[k][0]);
   const current = keys.includes(tab) ? tab : keys[0];
   const [, view] = TABS[current];
 
@@ -50,7 +50,7 @@ export async function render(root, id, tab) {
         ${!ctx.self && p.birthdayIn != null ? `<p>Anniversaire ${esc(inDays(p.birthdayIn))}.</p>` : ''}
         ${!ctx.self && p.claimed ? `<p>${esc(p.name)} a son compte et complète aussi ses goûts. Tes idées et tes notes lui sont cachées.</p>` : ''}
       </div>
-      <a class="btn" href="#/p/${id}/trier">${icon('cards')}Trier des cartes</a>`;
+      <a class="btn" href="#/p/${id}/sort">${icon('cards')}Trier des cartes</a>`;
   };
   ctx.update(ctx.p);
 
