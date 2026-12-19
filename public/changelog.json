@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.5.8",
     "date": "2026-12-20",
     "changes": [
       "Accueil : le champ de saisie est associé à toi par défaut ; un mot seul (ex. « airsoft ») est un centre d’intérêt rangé tout seul dans tes goûts. Cite un prénom pour parler d’un proche.",
