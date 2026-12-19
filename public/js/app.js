@@ -225,6 +225,8 @@ function openSearch() {
     searchTimer = setTimeout(async () => {
       try {
         const { results } = await api.get(`/search?q=${encodeURIComponent(val)}`);
+        // La saisie a changé pendant l'attente : cette réponse est périmée.
+        if (input.value.trim() !== val) return;
         out.innerHTML = results.length
           ? `<ul class="search-list">${results.map((r) => `<li><a href="${esc(r.href)}"><b>${esc(r.title)}</b><small>${esc(r.snippet)}</small></a></li>`).join('')}</ul>`
           : '<p class="hint-text">Aucun résultat.</p>';

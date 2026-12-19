@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, tx, uuid } from '../db/index.js';
-import { HttpError, cleanText, clamp, criteriaLines, jsonParse } from '../lib/util.js';
+import { HttpError, cleanText, clamp, criteriaLines, fold, jsonParse } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
@@ -597,39 +597,62 @@ router.get('/calendar.ics', (req, res) => {
 // ---------------------------------------------------------------- recherche globale (respecte la confidentialité)
 
 router.get('/search', (req, res) => {
-  const raw = cleanText(req.query.q, 80);
-  if (raw.length < 2) return res.json({ results: [] });
-  const like = `%${raw.replace(/[\\%_]/g, '\\$&')}%`;
+  const needle = fold(cleanText(req.query.q, 80));
+  if (needle.length < 2) return res.json({ results: [] });
+  const me = req.user.id;
+  const has = (col) => `instr(fold(${col}), ?) > 0`;
   const results = [];
+  // Son propre profil n'est pas dans members : il se cherche à part, et seulement dans ce qu'on a écrit soi-même.
+  const reach = (table) => `JOIN people p ON p.id = ${table}.person_id LEFT JOIN members m ON m.person_id = p.id AND m.user_id = ?
+     WHERE ((p.self_user_id = ? AND ${table}.source = 'self') OR (p.self_user_id IS NOT ? AND m.user_id IS NOT NULL))`;
   // Proches (noms & repères)
-  for (const p of q.all("SELECT p.uuid, p.name, p.specs_others FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND (p.name LIKE ? ESCAPE '\\' OR p.specs_others LIKE ? ESCAPE '\\') LIMIT 10", req.user.id, like, like)) {
-    results.push({ kind: 'person', personId: p.uuid, personName: p.name, title: p.name, snippet: p.specs_others && p.specs_others.toLowerCase().includes(raw.toLowerCase()) ? p.specs_others.slice(0, 120) : 'Fiche du proche', href: `#/p/${p.uuid}` });
+  for (const p of q.all(
+    `SELECT p.uuid, p.name, p.specs_self, p.self_user_id = ? AS mine, CASE WHEN p.self_user_id = ? THEN NULL ELSE p.specs_others END AS specs_others
+     FROM people p LEFT JOIN members m ON m.person_id = p.id AND m.user_id = ?
+     WHERE (p.self_user_id = ? OR m.user_id IS NOT NULL)
+       AND (${has('p.name')} OR ${has('p.specs_self')} OR (p.self_user_id IS NOT ? AND ${has('p.specs_others')}))
+     LIMIT 10`,
+    me, me, me, me, needle, needle, me, needle
+  )) {
+    const specs = [p.specs_others, p.specs_self].find((x) => fold(x).includes(needle));
+    results.push({ kind: 'person', personId: p.uuid, personName: p.name, title: p.name, snippet: specs ? specs.slice(0, 120) : (p.mine ? 'Ton profil' : 'Fiche du proche'), href: `#/p/${p.uuid}` });
   }
-  // Idées & demandes (jamais les idées des autres sur son propre profil)
+  // Ses propres demandes : ni les idées des proches, ni leurs critères, ni les détails qu'ils ont ajoutés.
   for (const i of q.all(
-    `SELECT i.uuid, i.title, i.status, i.wished, p.uuid AS person_id, p.name AS person_name
+    `SELECT i.title, p.uuid AS person_id, p.name AS person_name
+     FROM ideas i JOIN people p ON p.id = i.person_id
+     WHERE p.self_user_id = ? AND i.wished = 'self' AND i.withdrawn = 0
+       AND (${has('i.title')} OR ${has('i.criteria_self')} OR (i.detail_by = 'self' AND ${has('i.details')}))
+     ORDER BY i.created_at DESC LIMIT 15`,
+    me, needle, needle, needle
+  )) {
+    results.push({ kind: 'wish', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `Demande · ${i.person_name}`, href: `#/p/${i.person_id}/wishes` });
+  }
+  // Idées & demandes des proches : les mêmes que dans leur onglet Idées
+  for (const i of q.all(
+    `SELECT i.title, i.wished, p.uuid AS person_id, p.name AS person_name
      FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
-     WHERE i.status IN ('kept', 'reserved', 'given') AND (i.title LIKE ? ESCAPE '\\' OR i.details LIKE ? ESCAPE '\\' OR i.criteria_others LIKE ? ESCAPE '\\' OR i.criteria_self LIKE ? ESCAPE '\\')
+     WHERE p.self_user_id IS NOT ?
+       AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?))
+       AND (${has('i.title')} OR ${has('i.details')} OR ${has('i.criteria_others')} OR ${has('i.criteria_self')})
      ORDER BY i.updated_at DESC LIMIT 15`,
-    req.user.id, like, like, like, like
+    me, me, me, needle, needle, needle, needle
   )) {
     results.push({ kind: i.wished ? 'wish' : 'idea', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `${i.wished ? 'Demande' : 'Idée'} · ${i.person_name}`, href: `#/p/${i.person_id}/ideas` });
   }
   // Notes du carnet
   for (const n of q.all(
     `SELECT n.text, n.happened_on, p.uuid AS person_id, p.name AS person_name
-     FROM notes n JOIN members m ON m.person_id = n.person_id AND m.user_id = ? JOIN people p ON p.id = n.person_id
-     WHERE n.text LIKE ? ESCAPE '\\' ORDER BY n.happened_on DESC LIMIT 15`,
-    req.user.id, like
+     FROM notes n ${reach('n')} AND ${has('n.text')} ORDER BY n.happened_on DESC LIMIT 15`,
+    me, me, me, needle
   )) {
     results.push({ kind: 'note', personId: n.person_id, personName: n.person_name, title: n.text.slice(0, 100), snippet: `Carnet · ${n.person_name} · ${n.happened_on}`, href: `#/p/${n.person_id}/notebook` });
   }
   // Objets possédés
   for (const b of q.all(
     `SELECT b.label, p.uuid AS person_id, p.name AS person_name
-     FROM belongings b JOIN members m ON m.person_id = b.person_id AND m.user_id = ? JOIN people p ON p.id = b.person_id
-     WHERE b.label LIKE ? ESCAPE '\\' LIMIT 10`,
-    req.user.id, like
+     FROM belongings b ${reach('b')} AND ${has('b.label')} LIMIT 10`,
+    me, me, me, needle
   )) {
     results.push({ kind: 'belonging', personId: b.person_id, personName: b.person_name, title: b.label, snippet: `Déjà là · ${b.person_name}`, href: `#/p/${b.person_id}/belongings` });
   }

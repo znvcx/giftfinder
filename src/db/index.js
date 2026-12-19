@@ -4,9 +4,12 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
 import { LEGACY_TOPIC_IDS } from '../data/taxonomy.js';
+import { fold } from '../lib/util.js';
 
 export const db = new DatabaseSync(config.dbPath);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
+// LIKE et lower() de SQLite distinguent « é » de « e » et de « É » : la recherche passe par fold().
+db.function('fold', { deterministic: true }, fold);
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
 
 // Colonnes ajoutées après la première version : une base existante les reçoit au démarrage.

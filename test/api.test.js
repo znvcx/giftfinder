@@ -904,6 +904,32 @@ test('nouvelles fonctions : repères, année de naissance, notes modifiées/épi
   assert.equal(claimed.wishes[0].claimed, true);
 });
 
+test('recherche globale : accents, casse, son propre profil, et surprises gardées', async () => {
+  const camille = await account('Camille');
+  const { person } = await camille.post('/people', { name: 'Léa', relation: 'conjoint' });
+  const u = `/people/${person.id}`;
+  const find = async (b, text) => (await b.get(`/search?q=${encodeURIComponent(text)}`)).results;
+  await camille.post(`${u}/notes`, { kind: 'other', text: 'Reprendre la poterie à la rentrée' });
+  await camille.post(`${u}/ideas/own`, { title: 'Écharpe d’hiver secrète' });
+  await camille.post(`${u}/belongings`, { label: 'Théière secrète' });
+  await camille.patch(u, { specs: 'Pointure secrète : 38' });
+  for (const text of ['lea', 'LÉA']) assert.ok((await find(camille, text)).some((r) => r.kind === 'person'), text);
+  assert.equal((await find(camille, 'RENTREE'))[0].kind, 'note');
+  assert.equal((await find(camille, "echarpe d'hiver"))[0].kind, 'idea');
+  assert.equal((await find(camille, '%%')).length, 0);
+
+  // Léa relie son compte : elle retrouve ce qu'elle écrit, jamais ce que Camille a noté.
+  const lea = await account('Léa');
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await lea.post(`/invites/${token(link)}/accept`, {});
+  assert.deepEqual(await find(lea, 'secrete'), []);
+  assert.deepEqual(await find(lea, 'rentree'), []);
+  await lea.post(`${u}/wishes`, { title: 'Vélo électrique' });
+  await lea.post(`${u}/notes`, { kind: 'other', text: 'Mon vélo est cassé' });
+  assert.deepEqual((await find(lea, 'velo')).map((r) => r.href), [`#/p/${person.id}/wishes`, `#/p/${person.id}/notebook`]);
+  assert.deepEqual((await find(camille, 'velo')).map((r) => r.href), [`#/p/${person.id}/ideas`, `#/p/${person.id}/notebook`]);
+});
+
 test('vue d’ensemble : totaux globaux, budgets par fête et par enfant', async () => {
   const { person: child } = await camille.post('/people', { name: 'Mia', relation: 'enfant', birthday: '07-14' });
   const { person: friend } = await camille.post('/people', { name: 'Tom', relation: 'ami' });

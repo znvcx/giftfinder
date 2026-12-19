@@ -13,6 +13,9 @@ export const norm = (s) =>
     .replace(/[̀-ͯ]/g, '')
     .trim();
 
+/** Pour chercher un texte dans un autre : comme norm, avec les apostrophes et ligatures écrites au clavier. */
+export const fold = (s) => norm(s).replace(/’/g, "'").replace(/œ/g, 'oe').replace(/æ/g, 'ae');
+
 export const jsonParse = (s, fallback) => {
   try {
     return s == null ? fallback : JSON.parse(s);
