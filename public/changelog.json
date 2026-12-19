@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "Administration : ajout d’un thème ou centre d’intérêt classé automatiquement par l’IA, avec création de la catégorie si aucune ne convient."
+    ]
+  },
+  {
     "version": "0.5.7",
     "date": "2026-12-20",
     "changes": [
