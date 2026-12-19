@@ -21,6 +21,25 @@ export const RELATIONS = {
 // Ce que l'IA reçoit à la place du nom.
 export const RELATION_HINT = { conjoint: 'conjoint ou conjointe', enfant: 'fils ou fille', parent: 'père ou mère', fratrie: 'frère ou sœur', 'petit-enfant': 'petit-enfant', 'grand-parent': 'grand-parent', famille: 'membre de la famille', ami: 'ami ou amie', collegue: 'collègue', autre: 'proche' };
 
+/**
+ * Poids d'un goût selon la proximité avec la personne :
+ * soi-même au maximum, puis le cercle proche, et de moins en moins en s'éloignant.
+ */
+export const RELATION_WEIGHT = {
+  conjoint: 0.9,
+  enfant: 0.85,
+  parent: 0.85,
+  fratrie: 0.7,
+  'grand-parent': 0.55,
+  'petit-enfant': 0.55,
+  famille: 0.45,
+  ami: 0.4,
+  collegue: 0.3,
+  autre: 0.2,
+};
+
+export const tasteWeight = (source, relation) => (source === 'self' ? 1 : RELATION_WEIGHT[relation] ?? RELATION_WEIGHT.autre);
+
 /** Retrouve une personne et le rôle du compte auprès d'elle ; 404 si elle ne lui est pas accessible. */
 export function access(userId, personUuid) {
   const p = q.one('SELECT * FROM people WHERE uuid = ?', String(personUuid));
@@ -40,14 +59,23 @@ export function requireGiver(p) {
  * Quand la personne et un proche ne disent pas la même chose, la personne a raison.
  */
 export function tastes(p) {
-  const only = p.as === 'self' ? " AND source = 'self'" : '';
-  const customs = new Map(q.all(`SELECT * FROM custom_topics WHERE person_id = ?${only}`, p.id).map((c) => [`c:${c.uuid}`, c]));
-  const rows = q.all(`SELECT topic, source, level FROM interests WHERE person_id = ?${only} ORDER BY source = 'self'`, p.id);
+  const only = p.as === 'self' ? " AND i.source = 'self'" : '';
+  const customsOnly = p.as === 'self' ? " AND source = 'self'" : '';
+  const customs = new Map(q.all(`SELECT * FROM custom_topics WHERE person_id = ?${customsOnly}`, p.id).map((c) => [`c:${c.uuid}`, c]));
+  const rows = q.all(
+    `SELECT i.topic, i.source, i.level, m.relation
+     FROM interests i
+     LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
+     WHERE i.person_id = ?${only}
+     ORDER BY i.source = 'self'`,
+    p.id
+  );
   const out = new Map();
   for (const r of rows) {
     const c = customs.get(r.topic);
     const node = TOPICS.get(c ? c.parent : r.topic);
     if (!node) continue;
+    const relation = r.source === 'self' ? null : r.relation || 'autre';
     out.set(r.topic, {
       id: r.topic,
       label: c ? c.label : node.label,
@@ -58,6 +86,8 @@ export function tastes(p) {
       age: c ? null : node.age,
       level: r.level,
       source: r.source,
+      relation,
+      weight: tasteWeight(r.source, relation),
       custom: !!c,
     });
   }
@@ -67,7 +97,7 @@ export function tastes(p) {
 /** Poids des goûts par grande famille : c'est ce qui imprime le papier cadeau. */
 export function motifs(t) {
   const out = {};
-  for (const x of t.values()) if (x.level > 0) out[x.root] = (out[x.root] || 0) + x.level;
+  for (const x of t.values()) if (x.level > 0) out[x.root] = (out[x.root] || 0) + x.level * (x.weight ?? 1);
   return out;
 }
 
@@ -110,7 +140,7 @@ export function estimateAge(t, relations = [], shift = 0) {
   const parents = new Set(liked.map((x) => x.parent));
   const clues = liked.filter((x) => x.age && !parents.has(x.id));
   let w = prior(relations);
-  for (const c of clues) w = w.map((v, i) => v * fit(c.age, BANDS[i]) ** (c.level === 2 ? 1.25 : 1));
+  for (const c of clues) w = w.map((v, i) => v * fit(c.age, BANDS[i]) ** ((c.level === 2 ? 1.25 : 1) * (c.weight ?? 1)));
   if (shift) {
     // La correction déplace tout, sans jamais sortir des tranches connues.
     const best = w.indexOf(Math.max(...w));

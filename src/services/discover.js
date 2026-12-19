@@ -33,7 +33,8 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
     if (n.id === 'other' || t.has(n.id) || warm.has(n.id) || rejected(n) || (isAdultTopic(n) && !age.adultOk)) continue;
     if (n.age && !suits(...n.age)) continue;
     const up = level(n.parent);
-    const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : mixed.has(n.parent) ? 14 : up > 0 ? 6 + up * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
+    const upW = up * (t.get(n.parent)?.weight ?? 1);
+    const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : mixed.has(n.parent) ? 14 : up > 0 ? 6 + upW * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
     if (!weight) continue;
     add({ key: `t:${n.id}`, type: 'topic', label: n.label, path: pathOf(n.id).slice(0, -1), root: n.root, examples: n.children.slice(0, 4).map((c) => c.label) }, weight);
   }
@@ -43,7 +44,7 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
       if ((i.adult && !age.adultOk) || !suits(i.minAge, i.maxAge) || i.topics.some((id) => level(id) < 0)) continue;
       const hit = i.topics.find((id) => level(id) > 0);
       if (!hit || owned.some((o) => sameThing(o.label, i.title))) continue;
-      add({ key: `i:${i.id}`, type: 'item', label: i.title, path: [TOPICS.get(hit).label], root: TOPICS.get(hit).root, kind: i.kind, examples: [] }, 3 + level(hit));
+      add({ key: `i:${i.id}`, type: 'item', label: i.title, path: [TOPICS.get(hit).label], root: TOPICS.get(hit).root, kind: i.kind, examples: [] }, 3 + level(hit) * (t.get(hit)?.weight ?? 1));
     }
   }
   // Tirage pondéré sans remise : plus le poids est grand, plus la carte a de chances de sortir tôt.

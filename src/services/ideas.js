@@ -41,7 +41,7 @@ const SYSTEM = `Tu aides quelqu'un à choisir un cadeau pour un proche. Tu reço
 
 Ce qui fait une bonne idée ici :
 - Précise : on sait quoi chercher en magasin. « Un livre » ne suffit pas, « Un recueil de nouvelles de science-fiction » si.
-- Fondée sur un goût ou une note réellement présents dans le profil. Les goûts les plus fins et les notes récentes comptent davantage que les grandes familles.
+- Fondée sur un goût ou une note réellement présents dans le profil. Les goûts les plus fins, ceux dits par la personne ou ses proches directs, et les notes récentes comptent davantage que les grandes familles ou les avis plus éloignés.
 - Juste pour l'âge. L'âge est estimé d'après les goûts : fie-toi aussi aux notes et à la maturité qu'elles montrent. Rien de trop enfantin pour quelqu'un d'avancé, rien de trop ardu pour un jeune enfant. Si la personne peut être mineure : ni alcool, ni couteau, ni contenu pour adultes.
 - Nouvelle : jamais ce que la personne possède, ni une variante proche, ni une idée déjà proposée.
 - Variée : pas deux idées du même genre, et au moins une à laquelle on ne penserait pas tout de suite.
@@ -98,10 +98,13 @@ export function dossier(p) {
 
 const inBudget = (min, max, [lo, hi]) => (hi == null || min <= hi) && (lo == null || max >= lo);
 
+const AUTHOR_HINT = { conjoint: 'conjoint ou conjointe', enfant: 'parent', parent: 'enfant', fratrie: 'frère ou sœur', 'petit-enfant': 'grand-parent', 'grand-parent': 'petit-enfant', famille: 'famille', ami: 'ami ou amie', collegue: 'collègue', autre: 'proche' };
+
 export function buildPrompt(p, d, o, currency) {
-  const likes = [...d.t.values()].filter((x) => x.level > 0).sort((a, b) => b.level - a.level || b.depth - a.depth);
+  const likes = [...d.t.values()].filter((x) => x.level > 0).sort((a, b) => b.level * (b.weight ?? 1) - a.level * (a.weight ?? 1) || (b.weight ?? 1) - (a.weight ?? 1) || b.depth - a.depth);
   const say = (x) => promptText(anonymise(x, p.name), 200);
-  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (coup de cœur)' : ''}${x.source === 'self' ? ' (dit par la personne)' : ''}`;
+  const who = (x) => (x.source === 'self' ? ' (dit par la personne)' : x.relation && AUTHOR_HINT[x.relation] ? ` (noté par : ${AUTHOR_HINT[x.relation]})` : '');
+  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (coup de cœur)' : ''}${who(x)}`;
   const block = (title, rows) => (rows.length ? `\n${title} :\n${rows.join('\n')}` : '');
   const bullets = (rows) => rows.map((r) => `- ${say(r)}`);
   const judged = (rows = []) => rows.slice(0, 40).map((r) => `- ${say(r.title)} : ${r.note}`);
@@ -172,8 +175,15 @@ const QUICK = { maison: 'À faire soi-même d’ici là.', experience: 'À rése
 /** Sans IA : chaque cadeau du catalogue est noté selon les goûts qu'il touche. */
 export function fromCatalogue(d, o) {
   const level = (id) => d.t.get(id)?.level ?? 0;
-  const below = new Set(d.mixed);
-  for (const x of d.t.values()) if (x.level > 0) for (let n = TOPICS.get(x.parent); n; n = TOPICS.get(n.parent)) below.add(n.id);
+  const weight = (id) => d.t.get(id)?.weight ?? 1;
+  const below = new Map(d.mixed.map((id) => [id, 1]));
+  for (const x of d.t.values()) {
+    if (x.level <= 0) continue;
+    const w = x.weight ?? 1;
+    for (let n = TOPICS.get(x.parent); n; n = TOPICS.get(n.parent)) {
+      if ((below.get(n.id) ?? 0) < w) below.set(n.id, w);
+    }
+  }
   const scored = [];
   for (const i of CATALOGUE) {
     if (d.refused.includes(i.title) || (i.adult && !d.age.adultOk) || (o.kind && i.kind !== o.kind) || !inBudget(i.priceMin, i.priceMax, o.budget)) continue;
@@ -184,11 +194,11 @@ export function fromCatalogue(d, o) {
     for (const id of i.topics) {
       const n = TOPICS.get(id);
       if (level(id) > 0) {
-        score += 1.5 + level(id) + n.depth;
+        score += (1.5 + level(id) + n.depth) * weight(id);
         because.add(n.label);
-      } else if (below.has(id)) score += 1;
+      } else if (below.has(id)) score += below.get(id);
       else if (level(n.parent) > 0) {
-        score += 1.2;
+        score += 1.2 * weight(n.parent);
         because.add(TOPICS.get(n.parent).label);
       }
     }

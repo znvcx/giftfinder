@@ -3,7 +3,7 @@ import { q, tx, uuid, now } from '../db/index.js';
 import { BUILTIN, TOPICS, ROOTS, onTree, pathOf } from '../data/taxonomy.js';
 import { HttpError, plainWords, norm, cleanText, jsonParse, promptText } from '../lib/util.js';
 import { enginesFor, callChain } from './engines.js';
-import { tastes } from './people.js';
+import { tastes, tasteWeight } from './people.js';
 
 export const NOTE_KINDS = {
   bought: 'a acheté ou reçu',
@@ -63,8 +63,22 @@ export const bareThing = (s) => {
 
 /** Note un goût. soft : ne remplace pas ce qui est déjà connu au moins aussi fort (renvoie alors false). */
 export function setTaste(p, userId, topic, level, { soft = false } = {}) {
-  const old = q.one('SELECT level FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
-  if (soft && old && (old.level === level || (level > 0 && old.level >= level))) return false;
+  const old = q.one(
+    `SELECT i.level, i.author_id, m.relation
+     FROM interests i
+     LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
+     WHERE i.person_id = ? AND i.topic = ? AND i.source = ?`,
+    p.id,
+    topic,
+    p.source
+  );
+  if (old) {
+    const oldW = tasteWeight(p.source, old.relation);
+    const newW = tasteWeight(p.source, p.relation);
+    // Un proche plus éloigné ne remplace pas ce qu'un proche plus direct a noté.
+    if (p.source === 'others' && oldW > newW && (soft || old.author_id !== userId)) return false;
+    if (soft && oldW === newW && (old.level === level || (level > 0 && old.level >= level))) return false;
+  }
   q.run(
     `INSERT INTO interests (person_id, topic, source, level, author_id) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (person_id, topic, source) DO UPDATE SET level = excluded.level, author_id = excluded.author_id, updated_at = datetime('now')`,

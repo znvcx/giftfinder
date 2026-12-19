@@ -206,6 +206,7 @@ test('demande précise : lien et prix gardés même si la page est illisible', a
   assert.equal((await camille.call('POST', '/links/read', { url: 'javascript:alert(1)' })).status, 400);
   assert.equal((await camille.call('POST', `${u}/wishes`, { title: 'Théière', price: 'cher' })).status, 400);
   assert.equal((await camille.call('POST', `${u}/wishes`, { title: '', url })).status, 400);
+  assert.equal((await camille.call('POST', `${u}/wishes`, { title: url })).status, 400, 'une URL dans le titre n’est jamais ajoutée telle quelle');
   const one = async () => (await camille.get(`${u}/ideas`)).ideas[0];
   await camille.post(`${u}/wishes`, { title: 'Théière' });
   assert.deepEqual([(await one()).url, (await one()).priceMax], [null, null], 'une idée vague suffit');
@@ -784,4 +785,36 @@ test('les fichiers de l’interface et les polices sont servis', async () => {
   for (const f of ['/', '/css/app.css', '/js/app.js', '/fonts/display.woff2', '/fonts/text.woff2', '/fonts/display-ext.woff2', '/fonts/text-ext.woff2', '/favicon.svg', '/manifest.webmanifest', '/sw.js', '/js/theme.js', '/icons/icon-192.png', '/icons/maskable-512.png']) {
     assert.equal((await fetch(base + f)).status, 200, f);
   }
+});
+
+test('poids des goûts : soi-même devant parent, fratrie, puis cousin', async () => {
+  const parent = await account('Parent');
+  const fratrie = await account('Fratrie');
+  const cousin = await account('Cousin');
+  const { person } = await parent.post('/people', { name: 'Noam', relation: 'enfant' });
+  const invF = await parent.post(`/people/${person.id}/invites`, { kind: 'contribute' });
+  await fratrie.post(`/invites/${token(invF.path)}/accept`, { relation: 'fratrie' });
+  const invC = await parent.post(`/people/${person.id}/invites`, { kind: 'contribute' });
+  await cousin.post(`/invites/${token(invC.path)}/accept`, { relation: 'famille' });
+  const invSelf = await parent.post(`/people/${person.id}/invites`, { kind: 'claim' });
+  const noam = await account('Noam');
+  await noam.post(`/invites/${token(invSelf.path)}/accept`, {});
+
+  await parent.put(`/people/${person.id}/tastes`, { topic: 'hiking', level: 2 });
+  await fratrie.put(`/people/${person.id}/tastes`, { topic: 'tea-infusions', level: 1 });
+  await cousin.put(`/people/${person.id}/tastes`, { topic: 'board-games', level: 1 });
+  // Le cousin ne peut pas écraser ce qu'un parent a noté.
+  await cousin.put(`/people/${person.id}/tastes`, { topic: 'hiking', level: -1 });
+  // La personne elle-même l'emporte toujours.
+  await noam.put(`/people/${person.id}/tastes`, { topic: 'coffee', level: 1 });
+  await noam.put(`/people/${person.id}/tastes`, { topic: 'tea-infusions', level: 2 });
+
+  const { tastes } = await parent.get(`/people/${person.id}/tastes`);
+  const byId = new Map(tastes.map((t) => [t.id, t]));
+  assert.equal(byId.get('coffee').weight, 1);
+  assert.equal(byId.get('tea-infusions').weight, 1);
+  assert.equal(byId.get('tea-infusions').level, 2);
+  assert.equal(byId.get('hiking').weight, 0.85);
+  assert.equal(byId.get('hiking').level, 2);
+  assert.equal(byId.get('board-games').weight, 0.45);
 });

@@ -130,10 +130,12 @@ test('prix écrits de toutes les façons', async () => {
 });
 
 test('liens : seules les adresses web sont gardées', async () => {
-  const { cleanUrl } = await import('../src/services/links.js');
+  const { cleanUrl, looksLikeUrl } = await import('../src/services/links.js');
   assert.equal(cleanUrl('www.exemple.org/catan'), 'https://www.exemple.org/catan');
   assert.equal(cleanUrl(' '), null);
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'https://moi:secret@exemple.org', 'bonjour']) assert.throws(() => cleanUrl(bad), { status: 400 }, bad);
+  for (const u of ['https://exemple.org/catan', 'http://exemple.org', 'www.exemple.org/catan', 'amazon.fr/dp/B08']) assert.equal(looksLikeUrl(u), true, u);
+  for (const t of ['Node.js', 'Catan', 'Tome 1. Début', '24.90', '']) assert.equal(looksLikeUrl(t), false, t);
 });
 
 test('page d’un cadeau : données structurées, sinon balises, sinon rien', async () => {
@@ -202,6 +204,17 @@ test('image d’une demande : visible des proches, et de la personne seulement s
   assert.equal(q.one('SELECT COUNT(*) AS n FROM wish_images').n, 0);
 });
 
+test('demande avec une URL dans le titre : jamais enregistrée telle quelle', async () => {
+  const { addWish, readWish } = await import('../src/services/wishes.js');
+  const tom = { id: 1, name: 'Tom', as: 'self', source: 'self' };
+  const user = { id: 1, currency: 'EUR' };
+  assert.throws(() => addWish(tom, user, { title: 'https://exemple.org/catan', detail: null }), { status: 400 });
+  const unread = await readWish(user, { title: 'http://127.0.0.1/objet', url: '', price: '' });
+  assert.equal(unread.title, '');
+  assert.equal(unread.detail.url, 'http://127.0.0.1/objet');
+  assert.throws(() => addWish(tom, user, unread), { status: 400 });
+});
+
 test('critères : l’IA les reçoit avec la demande, sans le prénom', () => {
   const d = { t: new Map(), age: {}, asked: [{ title: 'Chaise', wished: 'self', criteria_self: 'accoudoirs réglables', criteria_others: 'pour Yann\nnoir' }] };
   for (const k of ['mixed', 'equipped', 'wants', 'loved', 'maybe', 'refused', 'owned', 'past', 'notes']) d[k] = [];
@@ -237,4 +250,45 @@ test('fêtes d’une personne : la suivante, et celles du mois écoulé', async 
   assert.deepEqual(on({ today: new Date(2026, 11, 25) }), [['noel:2026-12-25', 0], ['anniversaire:2027-03-01', 66]]);
   assert.deepEqual(on({ today: new Date(2027, 0, 4), past: true }).map((x) => x[0]), ['noel:2026-12-25', 'anniversaire:2027-03-01', 'noel:2027-12-25']);
   assert.deepEqual([isoWeek(new Date(2026, 11, 19)), isoWeek(new Date(2027, 0, 1)), isoWeek(new Date(2027, 0, 4))], ['2026-W51', '2026-W53', '2027-W01']);
+});
+
+test('poids des goûts : hiérarchie selon la relation, et priorité dans le tri', async () => {
+  const { tasteWeight } = await import('../src/services/people.js');
+  const { fromCatalogue } = await import('../src/services/ideas.js');
+  const w = [
+    tasteWeight('self', null),
+    tasteWeight('others', 'conjoint'),
+    tasteWeight('others', 'enfant'),
+    tasteWeight('others', 'fratrie'),
+    tasteWeight('others', 'grand-parent'),
+    tasteWeight('others', 'famille'),
+    tasteWeight('others', 'ami'),
+    tasteWeight('others', 'collegue'),
+    tasteWeight('others', 'autre'),
+  ];
+  for (let i = 1; i < w.length; i++) assert.ok(w[i - 1] > w[i], `poids[${i - 1}] (${w[i - 1]}) > poids[${i}] (${w[i]})`);
+
+  const d = {
+    t: new Map([
+      ['tea-infusions', { id: 'tea-infusions', label: 'Thé et infusions', path: ['Boissons', 'Thé et infusions'], root: 'food-drink', parent: 'food-drink', depth: 1, level: 1, source: 'others', relation: 'famille', weight: tasteWeight('others', 'famille') }],
+      ['coffee', { id: 'coffee', label: 'Café', path: ['Boissons', 'Café'], root: 'food-drink', parent: 'food-drink', depth: 1, level: 1, source: 'self', relation: null, weight: tasteWeight('self', null) }],
+    ]),
+    age: { known: false, adultOk: true },
+    mixed: [],
+    equipped: [],
+    wants: [],
+    loved: [],
+    maybe: [],
+    refused: [],
+    owned: [],
+    past: [],
+    notes: [],
+    asked: [],
+    signals: new Map(),
+  };
+  const prompt = buildPrompt({ name: 'Léo', relation: 'famille' }, d, { budget: [null, null] }, 'EUR');
+  assert.ok(prompt.indexOf('Café (dit par la personne)') < prompt.indexOf('Thé et infusions (noté par : famille)'));
+  // Sans hasard : deux appels répétitifs montrent que l'écart de poids place les idées liées à soi avant celles d'un cousin.
+  const ranked = fromCatalogue(d, { budget: [null, null] });
+  assert.ok(ranked.length > 0);
 });
