@@ -3,6 +3,12 @@
     "version": null,
     "date": "2026-12-19",
     "changes": [
+      "Page « Fêtes » : qui a son cadeau, à quelle étape, et le budget de Noël. Chaque cadeau est rattaché à une fête.",
+      "Idées : « plutôt moins cher, plus original, à faire ensemble », refus avec une raison, et option « Sans livraison » à l’approche d’une fête.",
+      "« Ça lui a plu ? » : l’accueil d’un cadeau offert affine les goûts et les idées suivantes.",
+      "Cadeau commun avec la part de chacun, et brouillon du mot qui accompagne le cadeau, à copier ou imprimer.",
+      "Répondre sans compte : un lien ouvre une question et dix cartes à trier.",
+      "Accueil : une seule barre de saisie qui comprend la phrase, même sans réseau, une question par semaine, et les proches à chercher ou trier.",
       "Nouvelle page « À propos » repensée pour mieux présenter le fonctionnement et la confidentialité.",
       "Page Change Logs pour suivre les nouveautés version par version.",
       "URLs, routes et identifiants internes unifiés en anglais (avec redirection des anciens liens)."

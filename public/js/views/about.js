@@ -96,11 +96,13 @@ export async function render(root) {
     <section class="about-section">
       <h2 class="h2">Qui voit quoi</h2>
       <dl class="sees">
-        <div><dt>Les proches qui complètent un profil</dt><dd>Tout : goûts, carnet, objets, idées, et qui s’occupe de quel cadeau.</dd></div>
+        <div><dt>Les proches qui complètent un profil</dt><dd>Presque tout : goûts, carnet, objets, idées, qui s’occupe de quel cadeau, et la part de chacun dans un cadeau commun. Le prix que tu as payé, ton budget et le mot que tu prépares restent à toi.</dd></div>
+        <div><dt>La personne qui répond sans compte</dt><dd>Son prénom, celui de la personne qui a envoyé le lien, et ses propres réponses. Rien d’autre. Le lien vaut un mois et se désactive dans « Partage ».</dd></div>
         <div><dt>La personne concernée</dt><dd>Uniquement ce qu’elle a écrit elle-même. Ni les notes des autres, ni les goûts qu’ils ont ajoutés, ni aucune idée. Pour un cadeau qu’elle a demandé, rien ne lui dit si quelqu’un s’en occupe, ni si un proche y a ajouté des critères.</dd></div>
-        <div><dt>Le moteur d’IA</dt><dd>Le lien de parenté, l’âge estimé, les goûts, les objets, les cadeaux demandés et leurs critères, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l’envoi ; les autres noms que tu écris dans une note partent tels quels.</dd></div>
+        <div><dt>Le moteur d’IA</dt><dd>Le lien de parenté, l’âge estimé, les goûts, les objets, les cadeaux demandés et leurs critères, les idées passées et leur accueil, les notes et ta demande. Le prénom de la personne est remplacé avant l’envoi ; les autres noms que tu écris dans une note partent tels quels.</dd></div>
         <div><dt>La recherche en ligne</dt><dd>Rien tant que tu ne cliques pas. « Chercher en ligne » ouvre Google avec le nom de l’idée. Aucun lien n’est affilié.</dd></div>
         <div><dt>Le site d’un cadeau demandé</dt><dd>Quand tu colles un lien, le serveur lit la page pour en tirer le nom, le prix et l’image, sans dire qui demande. L’image est copiée sur le serveur : ton navigateur ne contacte le site que si tu ouvres le lien.</dd></div>
+        <div><dt>Ton appareil</dt><dd>Pour noter sans réseau, il garde les prénoms de tes proches et les notes pas encore envoyées. Te déconnecter les efface.</dd></div>
         <div><dt>La personne qui gère cette instance</dt><dd>Elle administre la base de données, et pourrait donc la lire.</dd></div>
       </dl>
       ${ai ? `<p class="notice">${ai.available ? (ai.own ? 'En ce moment, tes demandes passent par ton propre moteur IA.' : 'En ce moment, tes demandes passent par le moteur IA de cette instance.') : 'En ce moment, rien n’est envoyé à une IA : les idées viennent du catalogue intégré.'}</p>` : ''}

@@ -8,6 +8,10 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 /** « de Léa », « d'Anna » (texte brut, à échapper). */
 export const de = (name) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(name) ? `d’${name}` : `de ${name}`);
+/** « a parlé de » + « un voyage » → ['a parlé', 'd’un voyage']. Les autres verbes ne changent pas. */
+export const verbAnd = (verb, text) => (verb.endsWith(' de') ? [verb.slice(0, -3), ofThing(text)] : [verb, text]);
+const ofThing = (text) =>
+  /^les /.test(text) ? `des ${text.slice(4)}` : /^le /.test(text) ? `du ${text.slice(3)}` : /^[aeiouyàâäéèêëîïôöùûüœ]/i.test(text) ? `d’${text}` : `de ${text}`;
 export const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 export const inDays = (n) => (n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : `dans ${n} jours`);
 export const listWords = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} et ${a.at(-1)}`);

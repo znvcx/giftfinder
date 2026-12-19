@@ -1,7 +1,7 @@
 // Onglet « Carnet » : ce qu'on remarque au fil du temps.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, busy, confirmBox, toast } from '../ui.js';
+import { verbAnd, esc, icon, $, busy, confirmBox, toast } from '../ui.js';
 import { NOTE_LABELS, readAgain } from '../notes.js';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
@@ -33,10 +33,11 @@ export async function mount(root, ctx) {
 
   const entry = (n) => {
     const d = new Date(`${n.on}T12:00:00`);
+    const [verb, text] = verbAnd(opening(n), n.text);
     const learned = n.learned.map((l) => `<span class="chip chip-${l.type === 'own' ? 'own' : l.level < 0 ? 'no' : 'yes'}">${l.type === 'own' ? 'Possède : ' : l.level < 0 ? 'N’aime pas : ' : 'Goût : '}${esc(l.label)}${n.mine ? `<button type="button" data-unlearn="${esc(l.id)}" aria-label="Retirer ${esc(l.label)} du profil">${icon('x')}</button>` : ''}</span>`).join('');
     return `<li class="entry" data-note="${n.id}">
       <time datetime="${n.on}"><b>${d.getDate()}</b>${d.toLocaleDateString('fr-FR', { month: 'short' })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}</time>
-      <div><p class="entry-text"><span>${esc(opening(n))}</span> ${esc(n.text)}</p>
+      <div><p class="entry-text"><span>${esc(verb)}</span> ${esc(text)}</p>
         ${reading === n.id ? '<p class="entry-wait">L’IA relit la note…</p>' : ''}
         ${learned ? `<p class="chips">${learned}</p>` : ''}
         ${n.mine ? '' : `<p class="entry-by">${n.bySelf ? `Écrit par ${esc(ctx.p.name)} en personne` : `Noté par ${esc(n.author)}`}</p>`}</div>

@@ -20,7 +20,13 @@ Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la cl�
 - **Un profil qui se remplit tout seul** : demandes, objets possédés, cartes et notes révèlent des goûts. L'IA reconnaît la catégorie, le genre, la marque ou la série ; sans IA, les mots courants sont reconnus. Une déduction ne contredit jamais un « non ».
 - **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
 - **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
-- **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau.
+- **Des idées qui s'ajustent** : sur une idée, demande « moins cher », « plus original » ou « à faire ensemble », ou écarte-la en disant pourquoi. À cinq jours ou moins d'une fête, « Sans livraison » se coche tout seul : magasin, bon à imprimer ou fait maison.
+- **Les fêtes d'un coup d'œil** : une page montre qui a son cadeau pour Noël et les anniversaires, à quelle étape (choisi, acheté, emballé, offert), et ce que tu as dépensé sur ton budget.
+- **« Ça lui a plu ? »** : après la fête, ta réponse confirme des goûts et guide les idées suivantes.
+- **Le mot qui va avec** : un brouillon de carte à reprendre, copier ou imprimer, avec un « Bon pour » si besoin.
+- **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau. Un gros cadeau peut s'offrir en commun, chacun indiquant sa part.
+- **Répondre sans compte** : un lien ouvre une question et dix cartes à trier, pour une grand-mère ou un ado qui ne veut pas s'inscrire. Il vaut un mois et se désactive.
+- **Une phrase suffit** : sur l'accueil, tape « Papa a parlé d'un couteau japonais », et GiftFinder comprend de qui et de quoi il s'agit. Sans réseau, la note attend sur l'appareil et part au retour de la connexion.
 - **Un papier cadeau par personne** : ses motifs viennent de ses goûts, et il se remplit avec le profil.
 
 Sur téléphone, GiftFinder s'installe comme une application (PWA). Sur Android, avec Chrome ou Edge : menu du compte, « Installer l'application ». Sur iPhone ou iPad, avec Safari : Partager, puis « Sur l'écran d'accueil ». L'adresse doit être en https. Thème sombre ou clair au choix.
@@ -32,6 +38,10 @@ Sur téléphone, GiftFinder s'installe comme une application (PWA). Sur Android,
 ## Les surprises restent des surprises
 
 Une personne qui relie son compte à son profil ne reçoit du serveur que ce qu'elle a écrit elle-même. Les goûts ajoutés par ses proches, leurs notes, les objets qu'ils ont signalés et toutes les idées lui restent invisibles. Le filtre est côté serveur, et un test le vérifie.
+
+Le lien pour répondre sans compte suit la même règle. Les réponses sont notées comme venant de la personne : ne l'envoie qu'à elle.
+
+Pour pouvoir noter sans réseau, l'appareil garde les prénoms de tes proches et les notes en attente. La déconnexion les efface.
 
 Une limite : la personne qui administre l'instance a accès à la base de données, donc techniquement à tout.
 
@@ -90,7 +100,7 @@ Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute
 
 Une fois la clé collée, la liste des modèles est lue chez le fournisseur et le prix s'affiche dès qu'un modèle est choisi. Les fournisseurs ne donnent pas leurs prix par API : ils viennent du catalogue public d'OpenRouter, relu une fois par jour sans clé ni donnée personnelle (`PRICES_URL=` pour s'en passer). Un modèle absent du catalogue ou un serveur libre s'affiche en « tarif inconnu » : le prix peut alors se saisir à la main.
 
-Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les cadeaux demandés et leurs critères, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
+Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les cadeaux demandés et leurs critères, les idées passées avec leur raison de refus ou leur accueil, les notes et ta demande. Pour écrire un mot, seulement le lien de parenté, le cadeau, la raison du choix et tes propres notes. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
 
 Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'API d'Anthropic : si un modèle refuse une demande, un autre y répond.
 

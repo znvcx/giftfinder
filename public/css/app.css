@@ -674,8 +674,9 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .print-card { display: none; }
 @media print {
   body:has(> .print-card) > :not(.print-card) { display: none !important; }
-  body:has(> .print-card) { background: #fff; color: #000; }
-  .print-card { display: block; max-width: 15cm; margin: 2cm auto; padding: 1.5cm; border: 1px solid #888; text-align: center; }
+  html:has(.print-card) { background: #fff; }
+  body:has(> .print-card) { min-height: 0; background: #fff; color: #000; }
+  .print-card { display: block; max-width: 15cm; margin: 0 auto; padding: 1.5cm; border: 1px solid #888; text-align: center; }
   .print-for { font-size: 12pt; }
   .print-what { font: 750 22pt / 1.2 var(--display); margin: 0.3cm 0 1cm; }
   .print-text { font-size: 14pt; line-height: 1.6; white-space: pre-line; }

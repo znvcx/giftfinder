@@ -1,6 +1,6 @@
 // La barre de saisie de l'accueil : une phrase, et l'application comprend de qui et de quoi il s'agit.
 import { state } from './state.js';
-import { esc, icon, $, busy, de, listWords } from './ui.js';
+import { esc, icon, $, busy, de, listWords, verbAnd } from './ui.js';
 import { learnedLine, readAgain, tellLearned } from './notes.js';
 import { wishFields, bindWish } from './wish.js';
 import { parsePhrase } from './parse.js';
@@ -104,7 +104,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
     const me = who.value === 'me';
     const p = me ? null : people.find((x) => x.id === who.value);
     const id = me ? self.id : p.id;
-    const label = `${me ? 'Moi' : p.name} ${(me ? MINE : THEIRS)[k]} ${what || link}`.replace(' :', '\u00a0:');
+    const label = `${me ? 'Moi' : p.name} ${verbAnd((me ? MINE : THEIRS)[k], what || link).join(' ')}`.replace(' :', '\u00a0:');
     return busy($('.btn-main', form), async () => {
       const body = k === 'wish' ? { ...wish.body(), title: what } : k === 'idea' ? { title: what } : me && k === 'likes' ? { label: what } : { kind: k, text: what, on: today() };
       const path = `/people/${id}/${k === 'wish' ? 'wishes' : k === 'idea' ? 'ideas/own' : me && k === 'likes' ? 'tastes/quick' : 'notes'}`;

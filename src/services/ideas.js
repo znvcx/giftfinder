@@ -4,7 +4,7 @@
 import { q, uuid, tx } from '../db/index.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { CATALOGUE, ITEM_BY_ID } from '../data/catalogue.js';
-import { HttpError, plainWords, cleanText, clamp, promptText, jsonParse, criteriaLines } from '../lib/util.js';
+import { HttpError, ofThing, plainWords, cleanText, clamp, promptText, jsonParse, criteriaLines } from '../lib/util.js';
 import { tastes, ageOf, eventsOf, RELATION_HINT } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
@@ -92,7 +92,7 @@ export function dossier(p) {
     owned: q.all('SELECT label FROM belongings WHERE person_id = ? ORDER BY created_at DESC LIMIT 400', p.id).map((r) => r.label),
     asked: q.all("SELECT title, wished, criteria_self, criteria_others FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
     past: seen.map((x) => x.title),
-    notes: q.all('SELECT kind, text, happened_on FROM notes WHERE person_id = ? ORDER BY happened_on DESC, created_at DESC LIMIT 40', p.id),
+    notes: q.all('SELECT kind, text, happened_on FROM notes WHERE person_id = ? ORDER BY happened_on DESC, created_at DESC, rowid DESC LIMIT 40', p.id),
   };
 }
 
@@ -318,7 +318,7 @@ export function plainCard(p, idea, notes) {
   const talked = notes.find((n) => n.kind === 'talked');
   const based = jsonParse(idea.based_on, []);
   const link = talked
-    ? `Tu m’avais parlé de ${talked.text.replace(/[.!\s]+$/, '')}. J’y ai repensé en choisissant ce cadeau.`
+    ? `Tu m’avais parlé ${ofThing(talked.text.replace(/[.!\s]+$/, ''))}. J’y ai repensé en choisissant ce cadeau.`
     : based.length
       ? `En choisissant ce cadeau, j’ai pensé à ce que tu aimes : ${based.map((b) => b.charAt(0).toLowerCase() + b.slice(1)).join(', ')}.`
       : 'J’ai choisi ce cadeau en pensant à toi.';
@@ -329,7 +329,7 @@ export function plainCard(p, idea, notes) {
 export async function draftCard(p, user, idea) {
   if (idea.holder_id !== user.id) throw new HttpError(409, 'Dis d’abord que tu t’occupes de ce cadeau.');
   // Seulement ses propres notes : celles d'un autre proche ne lui ont pas été confiées pour être citées.
-  const notes = q.all("SELECT kind, text FROM notes WHERE person_id = ? AND author_id = ? AND source = 'others' AND kind <> 'dislikes' ORDER BY happened_on DESC, created_at DESC LIMIT 12", p.id, user.id);
+  const notes = q.all("SELECT kind, text FROM notes WHERE person_id = ? AND author_id = ? AND source = 'others' AND kind <> 'dislikes' ORDER BY happened_on DESC, created_at DESC, rowid DESC LIMIT 12", p.id, user.id);
   const engines = enginesFor(user);
   if (engines.chain.length) {
     try {

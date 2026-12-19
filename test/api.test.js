@@ -668,10 +668,11 @@ test('l’IA reçoit les raisons, l’accueil et le délai ; le mot retrouve le 
   const card = await ada.post(`${u}/ideas/${idea.id}/card`);
   assert.deepEqual(card, { text: 'Nils, tu parlais des étoiles. Joyeux Noël !', ai: true });
   assert.ok(!asked.at(-1).includes('Nils'), 'le prénom ne part pas');
+  await ada.post(`${u}/notes`, { kind: 'talked', text: 'un télescope' });
   reply = () => null;
   const plain = await ada.post(`${u}/ideas/${idea.id}/card`);
   assert.equal(plain.ai, false);
-  assert.match(plain.text, /^Nils,\nJoyeux Noël !\nTu m’avais parlé de regarder les étoiles/);
+  assert.match(plain.text, /^Nils,\nJoyeux Noël !\nTu m’avais parlé d’un télescope\./);
   reply = () => ({});
 });
 

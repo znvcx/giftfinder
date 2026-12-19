@@ -21,6 +21,10 @@ export const jsonParse = (s, fallback) => {
   }
 };
 
+/** « de » devant un groupe de mots : « d’un voyage », « du marathon », « des oiseaux ». */
+export const ofThing = (text) =>
+  /^les /.test(text) ? `des ${text.slice(4)}` : /^le /.test(text) ? `du ${text.slice(3)}` : /^[aeiouyàâäéèêëîïôöùûüœ]/i.test(text) ? `d’${text}` : `de ${text}`;
+
 export const truncate = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s || '');
 
 export const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
