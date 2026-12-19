@@ -23,6 +23,12 @@ export function cleanUrl(v) {
 }
 export const siteOf = (url) => new URL(url).hostname.replace(/^www\./, '');
 
+/** Vrai si le texte ressemble à une adresse web (et non à un nom d'objet comme « Node.js »). */
+export const looksLikeUrl = (v) => {
+  const s = String(v ?? '').trim();
+  return /^https?:\/\/\S+$/i.test(s) || /^www\.[^\s/]+\.\S+$/i.test(s) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S+$/i.test(s);
+};
+
 /** « 24,90 € », « 1 299.00 », 24.9 → nombre. null si ce n'est pas un prix. */
 export function parsePrice(v) {
   let n = v;

@@ -1,11 +1,12 @@
 // Onglet « Idées » : demander, trier, garder, réserver, offrir.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, amount, money, toast, busy, agoDate, confirmBox } from '../ui.js';
+import { esc, icon, $, amount, money, toast, busy, agoDate, confirmBox, dialog } from '../ui.js';
 import { tellLearned } from '../notes.js';
 import { wishFields, bindWish, wishPicture, wishLink, criteriaField, criteriaList, editCriteria } from '../wish.js';
 import { paper, bow } from '../paper.js';
 import { STAGES, eventLabel, feedbackButtons, kindOf, openCard, options } from '../gifts.js';
+import { photoStrip, openPhoto, pickPhoto, uploadPhoto } from '../photos.js';
 
 const BUDGETS = [
   ['', 'Peu importe', null, null],
@@ -64,6 +65,7 @@ export async function mount(root, ctx) {
   const askedBox = $('[data-asked]', root);
   let writing = false;
   let wishForm = null;
+  let ownForm = null;
   let refusing = null; // idée en train d'être écartée : on demande pourquoi
 
   const links = (i) => `<a class="link" href="https://www.google.com/search?q=${encodeURIComponent(i.search || i.title)}" target="_blank" rel="noopener noreferrer">Chercher en ligne${icon('external')}</a>`;
@@ -95,11 +97,21 @@ export async function mount(root, ctx) {
       <label>Étape <select data-set="progress">${options(Object.entries(STAGES), i.progress)}</select></label>
       ${i.shared ? '' : `<label>Payé en ${esc(state.me.user.currency)} <input data-set="paid" inputmode="decimal" maxlength="12" autocomplete="off" value="${i.paid ?? ''}"></label>`}</div>`;
   };
-  /** Cadeau commun : ce qui est réuni, la part de chacun, et la sienne. */
+  /** Cadeau commun : ce qui est réuni, la part de chacun (avec statut remboursé), et la sienne. */
   const pot = (i) => {
     const sum = i.shares.reduce((n, s) => n + s.amount, 0);
     const mine = i.shares.find((s) => s.me);
-    return `<div class="pot"><p><b>Cadeau commun</b> ${sum ? `${esc(amount(sum, i.currency))} réunis${i.priceMax ? ` sur ${esc(amount(i.priceMax, i.currency))}` : ''}.` : 'Personne n’a encore indiqué sa part.'}${i.shares.length ? ` ${i.shares.map((s) => `${s.me ? 'Toi' : esc(s.name)} ${esc(amount(s.amount, i.currency))}`).join(', ')}.` : ''}</p>
+    const shareList = i.shares
+      .map((s) => {
+        const canToggle = i.mine || s.me;
+        const paidLabel = s.paid ? 'remboursé' : 'à rembourser';
+        const toggle = canToggle
+          ? `<button type="button" class="link share-paid-btn ${s.paid ? 'is-paid' : ''}" data-share-paid="${esc(s.userId)}" data-paid-val="${s.paid ? '0' : '1'}" title="Cliquer pour changer le statut">${s.paid ? '✓ remboursé' : 'à rembourser'}</button>`
+          : `<small>${paidLabel}</small>`;
+        return `<span class="share-chip">${s.me ? 'Toi' : esc(s.name)} ${esc(amount(s.amount, i.currency))} (${toggle})</span>`;
+      })
+      .join(' ');
+    return `<div class="pot"><p><b>Cadeau commun</b> ${sum ? `${esc(amount(sum, i.currency))} réunis${i.priceMax ? ` sur ${esc(amount(i.priceMax, i.currency))}` : ''}.` : 'Personne n’a encore indiqué sa part.'}</p>${shareList ? `<div class="share-list">${shareList}</div>` : ''}
       <form class="pot-form" data-share><label for="s-${i.id}">Ta part en ${esc(i.currency)}</label><input id="s-${i.id}" name="amount" inputmode="decimal" maxlength="12" autocomplete="off" value="${mine ? mine.amount : ''}"><button class="btn btn-sm">${mine ? 'Changer' : 'Participer'}</button>${i.mine ? '<button type="button" class="link" data-unshare>Ne plus partager</button>' : ''}</form></div>`;
   };
 
@@ -113,25 +125,31 @@ export async function mount(root, ctx) {
           : i.status === 'reserved'
             ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-card>Le mot</button>' + (!i.shared && ctx.circle.length > 1 ? '<button type="button" class="btn btn-sm" data-shared>Offrir à plusieurs</button>' : '') + '<button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
             : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button>${i.wished ? '<button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>' : ''}${i.wished === 'self' ? '' : `<button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`}`;
+    const editBtn = i.status === 'given' || i.wished === 'self' ? '' : '<button type="button" class="btn btn-sm" data-edit-idea>Modifier</button>';
     const criteria = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-criteria>Critères</button>';
+    const commentsBtn = i.status === 'given' ? '' : `<button type="button" class="btn btn-sm" data-comments>Notes${i.commentCount ? ` (${i.commentCount})` : ''}</button>`;
+    const photoBtn = i.status === 'given' ? '' : `<button type="button" class="icon-btn" data-idea-photo aria-label="Ajouter une photo" title="Ajouter une photo">${icon('plus')}</button>`;
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
-    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${criteria}${actions}</div></li>`;
+    const pubBadge = i.publicClaim && i.status === 'kept' ? `<b class="badge-taken">Pris via la liste publique${i.publicClaim.name ? ` (${esc(i.publicClaim.name)})` : ''}</b>` : '';
+    const prioBadge = i.priority ? `<b class="badge-prio">${icon('heart')}Coup de cœur</b> ` : '';
+    return `<li class="kept kept-${i.status} ${i.priority ? 'wish-prio-item' : ''}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${prioBadge}${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${pubBadge}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${photoStrip(id, i.photos, { removable: i.status !== 'given' })}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${photoBtn}${editBtn}${commentsBtn}${criteria}${actions}</div></li>`;
   };
 
   function paint() {
     const news = ideas.filter((i) => i.status === 'new');
     out.innerHTML = `${notice ? `<p class="notice">${notice}</p>` : ''}${news.length ? `<ul class="ideas ${fresh ? 'ideas-in' : ''}">${news.map(proposal).join('')}</ul><p class="after">Les prix sont des estimations. Rien ne te convient ? Change la précision ou le budget et relance : les idées déjà vues ne reviennent pas.</p>` : ''}`;
     const mine = (s) => ideas.filter((i) => i.status === s && (s === 'given' || !i.wished));
-    const wishes = ideas.filter((i) => i.wished && (i.status === 'kept' || i.status === 'reserved')).sort((a, b) => (a.status === 'reserved') - (b.status === 'reserved') || (a.wished === 'others') - (b.wished === 'others'));
+    const wishes = ideas.filter((i) => i.wished && (i.status === 'kept' || i.status === 'reserved')).sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a.status === 'reserved') - (b.status === 'reserved') || (a.wished === 'others') - (b.wished === 'others'));
     askedBox.innerHTML = `${wishes.length ? `<h2 class="h2">Cadeaux demandés</h2><ul class="keeps">${wishes.map(keeper).join('')}</ul>` : ''}${
       writing
-        ? `<form class="inline-form wish-form" data-wish><label class="field"><span>Qu’est-ce que ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Une idée vague, ou un titre exact"></label><button class="btn">Ajouter</button>${wishFields()}</form>`
+        ? `<form class="inline-form wish-form" data-wish><label class="field"><span>Qu’est-ce que ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Une idée vague, un titre exact ou un lien"></label><button class="btn">Ajouter</button>${wishFields()}</form>`
         : `<button type="button" class="link" data-write-wish>${icon('plus')}Noter un cadeau demandé</button>`
     }`;
     wishForm = writing ? bindWish($('[data-wish]', askedBox), 'title') : null;
     const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
     saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
-      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un cours de poterie"></label><button class="btn">Garder cette idée</button><details class="wish-more"><summary>Ajouter des critères</summary><div class="wish-fields">${criteriaField()}</div></details></form>`;
+      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Un cours de poterie, ou colle un lien"></label><button class="btn">Garder cette idée</button>${wishFields()}</form>`;
+    ownForm = bindWish($('[data-own]', saved), 'title');
   }
   paint();
 
@@ -192,6 +210,63 @@ export async function mount(root, ctx) {
       paint();
       return $('[data-wish] input', root).focus();
     }
+    const phOpen = e.target.closest('[data-photo-open]');
+    if (phOpen) return openPhoto(id, phOpen.dataset.photoOpen);
+    const phDel = e.target.closest('[data-photo-del]');
+    if (phDel) {
+      const ideaId = phDel.closest('[data-id]').dataset.id;
+      return busy(phDel, async () => {
+        await api.del(`/people/${id}/photos/${phDel.dataset.photoDel}`);
+        const gift = ideas.find((x) => x.id === ideaId);
+        if (gift) gift.photos = (gift.photos || []).filter((p) => p.id !== phDel.dataset.photoDel);
+        paint();
+        toast('Photo supprimée.');
+      });
+    }
+    const b = e.target.closest('button');
+    const gift = ideas.find((i) => i.id === b?.closest('[data-id]')?.dataset.id);
+    if (b?.hasAttribute('data-share-paid') && gift) {
+      return busy(b, async () => {
+        const r = await api.patch(`/people/${id}/ideas/${gift.id}/share/${b.dataset.sharePaid}`, { paid: b.dataset.paidVal === '1' });
+        ideas = r.ideas;
+        paint();
+        toast('Statut de remboursement mis à jour.');
+      });
+    }
+    if (b?.hasAttribute('data-idea-photo') && gift) {
+      return pickPhoto(async (file) => {
+        toast('Envoi de la photo…');
+        const photo = await uploadPhoto(id, 'idea', gift.id, file);
+        gift.photos = [...(gift.photos || []), photo];
+        paint();
+        toast('Photo ajoutée.');
+      });
+    }
+    if (b?.hasAttribute('data-edit-idea') && gift) {
+      const d = dialog(`<h2 class="h2">Modifier l’idée</h2><form><label class="field"><span>Nom du cadeau</span><input name="title" maxlength="2000" required autocomplete="off"></label>${wishFields()}<button class="btn btn-main">Enregistrer</button></form>`, 'Modifier l’idée');
+      const f = $('form', d);
+      const wf = bindWish(f, 'title');
+      wf.fill({ title: gift.title, url: gift.url || '', price: gift.priceMax ?? null, currency: gift.currency, criteria: gift.criteria || [] });
+      f.elements.title.focus();
+      f.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        busy($('button', f), async () => {
+          const r = await api.put(`/people/${id}/ideas/${gift.id}/edit`, wf.body());
+          ideas = r.ideas;
+          d.close();
+          paint();
+          toast('Idée modifiée.');
+        });
+      });
+      return;
+    }
+    if (b?.hasAttribute('data-comments') && gift) {
+      openComments(id, gift, (count) => {
+        gift.commentCount = count;
+        paint();
+      });
+      return;
+    }
     const c = e.target.closest('[data-criteria]');
     if (c) {
       return editCriteria(id, ideas.find((i) => i.id === c.closest('[data-id]').dataset.id), `Visibles des proches qui complètent ce profil, jamais de ${ctx.p.name}.`, (r) => {
@@ -199,8 +274,6 @@ export async function mount(root, ctx) {
         paint();
       });
     }
-    const b = e.target.closest('button');
-    const gift = ideas.find((i) => i.id === b?.closest('[data-id]')?.dataset.id);
     if (!gift) return undefined;
     const apply = (r, message) => {
       ideas = r.ideas;
@@ -285,13 +358,47 @@ export async function mount(root, ctx) {
     const wish = f.matches('[data-wish]');
     e.preventDefault();
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { title: f.title.value, criteria: f.criteria.value });
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : ownForm.body());
       ideas = r.ideas;
       ctx.update(r.person);
       writing = false;
       paint();
       if (wish) tellLearned($('[data-learned]', root), id, 'Ajouté aux cadeaux demandés.', r, ctx.update);
       else toast(DONE.kept);
+    });
+  });
+}
+
+async function openComments(personId, gift, onCount) {
+  let { comments } = await api.get(`/people/${personId}/ideas/${gift.id}/comments`);
+  const d = dialog(
+    `<div class="comments-dlg"><h2 class="h2">Discussion entre proches</h2><p class="hint-text"><b>${esc(gift.title)}</b> — ces notes ne sont jamais montrées à la personne concernée.</p><div data-thread></div><form class="comment-form"><label class="sr" for="cmt-text">Ajouter un message</label><textarea id="cmt-text" name="text" rows="2" maxlength="800" required placeholder="Qui passe l’acheter ? Une promo ? Une idée pour aller avec…"></textarea><button class="btn btn-main btn-sm">Envoyer</button></form></div>`,
+    'Discussion entre proches'
+  );
+  const thread = $('[data-thread]', d);
+  const paintThread = () => {
+    thread.innerHTML = comments.length
+      ? `<ul class="comment-list">${comments.map((c) => `<li data-cmt="${esc(c.id)}"><div><b>${esc(c.author)}</b><p>${esc(c.text)}</p></div>${c.mine ? `<button type="button" class="icon-btn" data-cmt-del aria-label="Supprimer">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
+      : '<p class="hint-text">Aucun message pour l’instant.</p>';
+    onCount(comments.length);
+  };
+  paintThread();
+  thread.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-cmt-del]');
+    if (!del) return;
+    const cid = del.closest('[data-cmt]').dataset.cmt;
+    busy(del, async () => {
+      ({ comments } = await api.del(`/people/${personId}/ideas/${gift.id}/comments/${cid}`));
+      paintThread();
+    });
+  });
+  $('form', d).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    busy($('button', f), async () => {
+      ({ comments } = await api.post(`/people/${personId}/ideas/${gift.id}/comments`, { text: f.text.value }));
+      f.text.value = '';
+      paintThread();
     });
   });
 }

@@ -7,6 +7,7 @@ import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from '.
 import { router as authRoutes, adminExists, CURRENCIES } from './routes/auth.js';
 import { router as peopleRoutes } from './routes/people.js';
 import { router as guestRoutes } from './routes/guest.js';
+import { router as wishlistRoutes } from './routes/wishlist.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { PUBLIC_TREE } from './data/taxonomy.js';
@@ -49,6 +50,8 @@ app.use((req, res, next) => {
 });
 
 const api = express.Router();
+// Les photos compressées passent avec une limite dédiée avant la limite globale de 64 Ko.
+api.post('/people/:id/photos', express.json({ limit: '1mb' }));
 api.use(express.json({ limit: '64kb' }));
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -79,6 +82,7 @@ api.get('/invites/:token', (req, res) => {
 });
 
 api.use('/guest', guestRoutes);
+api.use('/wishlist', wishlistRoutes);
 
 api.use(requireAuth);
 api.post('/invites/:token/accept', (req, res) => {

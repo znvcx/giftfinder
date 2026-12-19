@@ -6,28 +6,33 @@ import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, criteriaLines, norm } from '../lib/util.js';
 import { addBelonging } from './learn.js';
 import { inferLocally } from './clues.js';
-import { cleanUrl, parsePrice, readLink, siteOf } from './links.js';
+import { cleanUrl, looksLikeUrl, parsePrice, readLink, siteOf } from './links.js';
 
 /** Ses propres demandes, telles qu'elle les a écrites. */
 export const ownWishes = (p) =>
   q
-    .all("SELECT i.*, w.version AS image FROM ideas i LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ? AND i.wished = 'self' AND i.withdrawn = 0 ORDER BY i.created_at DESC, i.rowid DESC", p.id)
-    .map((w) => ({ id: w.uuid, title: w.title, criteria: criteriaLines(w.criteria_self), ...(w.detail_by === 'self' ? { url: w.url, site: w.site, details: w.details, price: w.price_max, currency: w.currency, image: w.image } : {}) }));
+    .all("SELECT i.*, w.version AS image FROM ideas i LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ? AND i.wished = 'self' AND i.withdrawn = 0 ORDER BY i.priority DESC, i.created_at DESC, i.rowid DESC", p.id)
+    .map((w) => ({ id: w.uuid, title: w.title, priority: !!w.priority, criteria: criteriaLines(w.criteria_self), ...(w.detail_by === 'self' ? { url: w.url, site: w.site, details: w.details, price: w.price_max, currency: w.currency, image: w.image } : {}) }));
 
 /**
  * Prépare une demande envoyée par le formulaire : une idée vague (title seul) ou un objet précis (url, price).
  * La page du lien est lue si possible ; sinon, la demande s'enregistre avec ce qui a été écrit.
  */
 export async function readWish(user, b) {
-  const url = cleanUrl(b.url);
-  const price = parsePrice(b.price ?? '');
-  if (price === null && String(b.price ?? '').trim()) throw new HttpError(400, 'Écris le prix en chiffres, par exemple 24,90.');
+  const rawTitle = String(b.title ?? '').trim();
+  const titleIsUrl = !String(b.url ?? '').trim() && looksLikeUrl(rawTitle);
+  const url = cleanUrl(titleIsUrl ? rawTitle : b.url);
+  const priceInput = titleIsUrl && !String(b.price ?? '').trim() ? undefined : b.price;
+  const price = parsePrice(priceInput ?? '');
+  if (price === null && String(priceInput ?? '').trim()) throw new HttpError(400, 'Écris le prix en chiffres, par exemple 24,90.');
   const page = url ? await readLink(user, url).catch(() => null) : null;
   // Prix absent de l'envoi : le formulaire est parti avant la fin de la lecture.
-  const found = b.price === undefined && page?.price != null;
+  const found = priceInput === undefined && page?.price != null;
   const currency = String((found ? page.currency : b.currency) || '');
+  const title = titleIsUrl ? '' : cleanText(b.title, 140);
   return {
-    title: cleanText(b.title, 140) || page?.title || '',
+    title: title || page?.title || '',
+    priority: b.priority === true || b.priority === 1 || b.priority === '1' ? 1 : 0,
     criteria: criteriaLines(b.criteria),
     detail: (url || price !== null) && {
       url,
@@ -72,9 +77,10 @@ export function wishImage(p, id) {
  * Enregistre une demande. Renvoie les goûts qu'elle révèle à première lecture ; l'IA complète ensuite.
  * Redire une de ses demandes avec un lien, un prix ou des critères la précise.
  */
-export function addWish(p, user, { title: text, detail, criteria = [] }) {
+export function addWish(p, user, { title: text, detail, criteria = [], priority = 0 }) {
   const title = cleanText(text, 140).replace(/\s+/g, ' ');
-  if (title.length < 2) throw new HttpError(400, 'Écris le cadeau souhaité.');
+  if (title.length < 2) throw new HttpError(400, detail?.url ? 'Cette page n’a pas pu être lue : écris le nom du cadeau.' : 'Écris le cadeau souhaité.');
+  if (looksLikeUrl(title)) throw new HttpError(400, 'Colle plutôt le lien dans « Lien vers l’objet » et écris le nom du cadeau.');
   const same = q.all("SELECT * FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND status IN ('kept', 'reserved') ORDER BY wished = 'others'", p.id).filter((w) => norm(w.title) === norm(title));
   const said = same.find((w) => w.wished === 'self');
   // Un proche précise ce qu'un proche a entendu, jamais ce que la personne a écrit elle-même.
@@ -103,8 +109,8 @@ export function addWish(p, user, { title: text, detail, criteria = [] }) {
   if (mine >= 200) throw new HttpError(400, 'Deux cents demandes au maximum.');
   const id = uuid();
   q.run(
-    "INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id, wished) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?, ?)",
-    id, p.id, title, title, user.currency, user.id, p.source
+    "INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id, wished, priority) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?, ?, ?)",
+    id, p.id, title, title, user.currency, user.id, p.source, priority ? 1 : 0
   );
   saveDetail(p, id, detail);
   saveCriteria(p, id, criteria);
@@ -124,12 +130,14 @@ export async function editWish(p, user, id, b) {
   const mine = before.detail_by === 'self';
   // Lien inchangé : la page n'est pas relue, l'image et la description restent.
   const keep = mine && !!before.url && cleanUrl(b.url) === before.url;
-  const { title: text, criteria, detail } = await readWish(user, keep ? { ...b, url: '', price: b.price ?? '' } : b);
+  const { title: text, criteria, detail, priority } = await readWish(user, keep ? { ...b, url: '', price: b.price ?? '' } : b);
   const title = text.replace(/\s+/g, ' ');
-  if (title.length < 2) throw new HttpError(400, 'Écris le cadeau souhaité.');
+  if (title.length < 2) throw new HttpError(400, detail?.url ? 'Cette page n’a pas pu être lue : écris le nom du cadeau.' : 'Écris le cadeau souhaité.');
+  if (looksLikeUrl(title)) throw new HttpError(400, 'Colle plutôt le lien dans « Lien vers l’objet » et écris le nom du cadeau.');
   return tx(() => {
     const w = ownWish(p, id); // peut avoir été retirée pendant la lecture de la page
     if (ownWishes(p).some((x) => x.id !== w.uuid && norm(x.title) === norm(title))) throw new HttpError(409, 'Ce cadeau est déjà dans tes demandes.');
+    if (b.priority !== undefined) q.run('UPDATE ideas SET priority = ? WHERE uuid = ?', priority ? 1 : 0, w.uuid);
     if (keep) q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ? WHERE uuid = ?', detail?.price ?? null, detail?.price ?? null, detail?.currency || w.currency, w.uuid);
     else if (detail) saveDetail(p, w.uuid, detail);
     // Champs vidés : seulement les siens. Le lien trouvé par un proche reste, sans qu'elle le sache.

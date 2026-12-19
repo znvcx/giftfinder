@@ -38,6 +38,13 @@ const ADDED = [
   ['ideas', 'card', 'TEXT'],
   ['ideas', 'quick', 'TEXT'],
   ['users', 'asked_week', 'TEXT'],
+  ['people', 'birth_year', 'INTEGER'],
+  ['people', 'specs_self', 'TEXT'],
+  ['people', 'specs_others', 'TEXT'],
+  ['members', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['notes', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ideas', 'priority', 'INTEGER NOT NULL DEFAULT 0'],
+  ['gift_shares', 'paid', 'INTEGER NOT NULL DEFAULT 0'],
   // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.
   ['belongings', 'read', 'INTEGER NOT NULL DEFAULT 0', "UPDATE belongings SET read = 1 WHERE origin LIKE 'note:%' OR origin LIKE 'i:%' OR origin IN (SELECT 'idea:' || uuid FROM ideas WHERE status = 'given')"],
 ];

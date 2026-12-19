@@ -35,7 +35,8 @@ const DRAW = {
 export const MOTIFS = Object.keys(DRAW);
 
 /** Un motif seul, en pictogramme. */
-export const motif = (root, a = 'currentColor', b = 'var(--sol)') => `<svg class="motif" viewBox="0 0 40 40" aria-hidden="true">${(DRAW[root] || DRAW.fandoms)(a, b)}</svg>`;
+export const motifShape = (root, a = 'currentColor', b = 'var(--sol)') => (DRAW[root] || DRAW.fandoms)(a, b);
+export const motif = (root, a = 'currentColor', b = 'var(--sol)') => `<svg class="motif" viewBox="0 0 40 40" aria-hidden="true">${motifShape(root, a, b)}</svg>`;
 
 /** Petit tirage reproductible (FNV-1a) : mêmes goûts, même papier. */
 function hash(s) {

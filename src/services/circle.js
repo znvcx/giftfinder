@@ -7,12 +7,12 @@ const PALETTES = 8;
 const INVITE_TTL = 14 * 24 * 3600_000;
 const GUEST_TTL = 30 * 24 * 3600_000;
 
-export function createPerson(userId, { name, relation, birthday }) {
+export function createPerson(userId, { name, relation, birthday, birthYear = null }) {
   const id = uuid();
   tx(() => {
     // Chaque nouvelle personne reçoit un papier différent des précédentes, tant qu'il en reste.
     const n = q.one('SELECT COUNT(*) AS n FROM members WHERE user_id = ?', userId).n;
-    const r = q.run('INSERT INTO people (uuid, name, palette, birthday) VALUES (?, ?, ?, ?)', id, name, n % PALETTES, birthday);
+    const r = q.run('INSERT INTO people (uuid, name, palette, birthday, birth_year) VALUES (?, ?, ?, ?, ?)', id, name, n % PALETTES, birthday, birthYear);
     q.run("INSERT INTO members (person_id, user_id, relation, role) VALUES (?, ?, ?, 'owner')", r.lastInsertRowid, userId, relation);
   });
   return id;
@@ -118,9 +118,61 @@ export function findGuest(token) {
 
 /** Réunit deux profils de la même personne : tout ce que contient `from` passe dans `into`. */
 function merge(from, into) {
-  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links']) q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
-  q.run('UPDATE people SET birthday = COALESCE(birthday, (SELECT birthday FROM people WHERE id = ?)) WHERE id = ?', from, into);
+  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links', 'photos', 'idea_comments', 'custom_events', 'public_wish_links']) {
+    q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
+  }
+  q.run(
+    `UPDATE people SET
+       birthday = COALESCE(birthday, (SELECT birthday FROM people WHERE id = ?)),
+       birth_year = COALESCE(birth_year, (SELECT birth_year FROM people WHERE id = ?)),
+       specs_self = COALESCE(NULLIF(specs_self, ''), (SELECT specs_self FROM people WHERE id = ?)),
+       specs_others = COALESCE(NULLIF(specs_others, ''), (SELECT specs_others FROM people WHERE id = ?))
+     WHERE id = ?`,
+    from, from, from, from, into
+  );
   q.run('DELETE FROM people WHERE id = ?', from);
+}
+
+/** Fusionne deux fiches en double côté donneurs (fromUuid -> intoUuid). */
+export function mergeProfiles(user, fromUuid, intoUuid) {
+  if (fromUuid === intoUuid) throw new HttpError(400, 'Choisis deux fiches différentes.');
+  const src = q.one('SELECT p.*, m.role FROM people p JOIN members m ON m.person_id = p.id WHERE p.uuid = ? AND m.user_id = ?', String(fromUuid), user.id);
+  const dst = q.one('SELECT p.*, m.role FROM people p JOIN members m ON m.person_id = p.id WHERE p.uuid = ? AND m.user_id = ?', String(intoUuid), user.id);
+  if (!src || !dst) throw new HttpError(404, 'Fiche introuvable.');
+  if (src.self_user_id && dst.self_user_id) throw new HttpError(409, 'Ces deux fiches sont chacune reliées à un compte.');
+  tx(() => {
+    const keepSelf = src.self_user_id || dst.self_user_id || null;
+    if (src.self_user_id) q.run('UPDATE people SET self_user_id = NULL WHERE id = ?', src.id);
+    merge(src.id, dst.id);
+    if (keepSelf) q.run('UPDATE people SET self_user_id = ? WHERE id = ?', keepSelf, dst.id);
+  });
+  return dst.uuid;
+}
+
+// ---------------------------------------------------------------- lien de liste publique (lecture seule + réservation anonyme)
+
+export function createPublicWishLink(personId, authorId) {
+  const token = randomToken(24);
+  q.run(
+    `INSERT INTO public_wish_links (token_hash, person_id, author_id, expires_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (person_id, author_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at, created_at = datetime('now')`,
+    sha256(token), personId, authorId, now(90 * 24 * 3600_000)
+  );
+  return `#/wishlist/${token}`;
+}
+
+export function findPublicWishLink(token) {
+  const t = cleanText(token, 100);
+  const row = t && q.one(
+    `SELECT l.token_hash, l.person_id, p.name AS person_name, u.name AS author_name
+     FROM public_wish_links l
+     JOIN people p ON p.id = l.person_id
+     JOIN users u ON u.id = l.author_id
+     WHERE l.token_hash = ? AND l.expires_at > ? AND u.disabled = 0`,
+    sha256(t), now()
+  );
+  if (!row) throw new HttpError(404, 'Ce lien de liste n’est plus valable.');
+  return row;
 }
 
 export function acceptInvite(token, user, relation) {

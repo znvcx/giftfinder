@@ -12,13 +12,24 @@ const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const to = (p) => `<a href="#/p/${p.id}/ideas">${esc(p.name)}</a>`;
 
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. text est du HTML. */
-function occasion(people, christmasIn) {
-  const next = people.flatMap((p) => p.events.filter((e) => e.kind === 'anniversaire').map((e) => ({ p, ...e }))).sort((a, b) => a.in - b.in)[0];
-  const birthday = next && next.in <= christmasIn;
-  const left = birthday ? next.in : christmasIn;
+function occasion(people, christmasIn, customEvents = []) {
+  const nextBday = people.flatMap((p) => p.events.filter((e) => e.kind === 'anniversaire').map((e) => ({ p, ...e }))).sort((a, b) => a.in - b.in)[0];
+  const nextCustom = customEvents.filter((e) => e.in >= 0).sort((a, b) => a.in - b.in)[0];
+  const candidates = [
+    { kind: 'noel', in: christmasIn },
+    ...(nextBday ? [{ kind: 'anniversaire', in: nextBday.in, item: nextBday }] : []),
+    ...(nextCustom ? [{ kind: 'custom', in: nextCustom.in, item: nextCustom }] : []),
+  ].sort((a, b) => a.in - b.in);
+  const best = candidates[0];
+  const left = best.in;
   if (left > 90) return { title: 'Rien ne presse', text: 'C’est le bon moment pour noter ce que tes proches aiment.' };
   const late = left <= LATE ? ' Les idées proposées se passent de livraison.' : '';
-  if (birthday) {
+  if (best.kind === 'custom') {
+    const ev = best.item;
+    return { title: `${ev.title} ${inDays(ev.in)}`, text: `${ev.person ? `Pour ${to(ev.person)}.` : 'Retrouve cette fête dans le tableau des fêtes.'}${late}` };
+  }
+  if (best.kind === 'anniversaire') {
+    const next = best.item;
     return { title: `Anniversaire ${de(next.p.name)} ${inDays(next.in)}`, text: next.gifts ? `Un cadeau est déjà prévu pour ${to(next.p)}.` : `Aucun cadeau n’est encore prévu pour ${to(next.p)}.${late}` };
   }
   const todo = people.filter((p) => !p.events.find((e) => e.kind === 'noel').gifts);
@@ -118,33 +129,47 @@ function mountQuestion(box, question) {
 
 const SORTS = { fete: 'Prochaine fête', nom: 'Prénom', ajout: 'Ordre d’ajout' };
 const SORT_KEY = 'gf-tri';
+const GROUPS = {
+  all: ['Tous', () => true],
+  famille: ['Famille', (p) => ['conjoint', 'enfant', 'parent', 'fratrie', 'petit-enfant', 'grand-parent', 'famille'].includes(p.relation)],
+  amis: ['Amis', (p) => p.relation === 'ami'],
+  collegues: ['Collègues', (p) => p.relation === 'collegue'],
+  autres: ['Autres', (p) => p.relation === 'autre'],
+};
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
-// Prochaine fête : la plus proche d'abord, et à date égale ceux qui n'ont pas encore leur cadeau.
+// Épinglés d'abord, puis la fête la plus proche, et à date égale ceux qui n'ont pas encore leur cadeau.
+const pinFirst = (fn) => (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || fn(a, b);
 const ORDER = {
-  fete: (a, b) => a.events[0].in - b.events[0].in || !!a.events[0].gifts - !!b.events[0].gifts || byName(a, b),
-  nom: byName,
-  ajout: () => 0,
+  fete: pinFirst((a, b) => a.events[0].in - b.events[0].in || !!a.events[0].gifts - !!b.events[0].gifts || byName(a, b)),
+  nom: pinFirst(byName),
+  ajout: pinFirst(() => 0),
 };
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function mountShelf(box, people) {
   let sort = localStorage.getItem(SORT_KEY);
   if (!Object.hasOwn(SORTS, sort)) sort = 'fete';
+  let group = 'all';
   const sized = new Map(people.map((p, i) => [p.id, size(p, i)]));
+  const activeGroups = Object.entries(GROUPS).filter(([k, [, fn]]) => k === 'all' || people.some(fn));
   box.innerHTML = `<div class="shelf-head"><h2 class="h2" id="shelf-h">Mes proches</h2>${
     people.length > 3
       ? `<div class="shelf-tools"><label class="sr" for="shelf-find">Chercher un proche</label><span class="find">${icon('search')}<input id="shelf-find" type="search" placeholder="Chercher" autocomplete="off"></span>
       <label class="sr" for="shelf-sort">Trier par</label><select id="shelf-sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
       : ''
-  }</div><ul class="pile"></ul><p class="shelf-none" role="status" hidden>Personne à ce nom.</p>`;
+  }</div>${
+    activeGroups.length > 2
+      ? `<div class="group-chips" role="group" aria-label="Filtrer par groupe">${activeGroups.map(([k, [l]]) => `<button type="button" class="chip-btn" data-group="${k}" aria-pressed="${k === group}">${l}</button>`).join('')}</div>`
+      : ''
+  }<ul class="pile"></ul><p class="shelf-none" role="status" hidden>Personne dans ce filtre.</p>`;
   const pile = $('.pile', box);
   const paint = () => {
     pile.innerHTML = `${[...people]
       .sort(ORDER[sort])
       .map(
-        (p) => `<li class="spot" style="${sized.get(p.id)}" data-id="${p.id}"><a class="parcel-link" href="#/p/${p.id}" aria-label="${esc(p.name)}. ${esc(shelfLabel(p).join('. '))}">
+        (p) => `<li class="spot ${p.pinned ? 'spot-pinned' : ''}" style="${sized.get(p.id)}" data-id="${p.id}"><a class="parcel-link" href="#/p/${p.id}" aria-label="${esc(p.name)}. ${esc(shelfLabel(p).join('. '))}">
           <span class="parcel">${parcel(p)}</span>
-          <span class="edge">${shelfLabel(p).map((b) => `<span>${esc(b)}</span>`).join('')}</span></a></li>`
+          <span class="edge">${p.pinned ? '<b class="pin-dot" title="Épinglé">★</b> ' : ''}${shelfLabel(p).map((b) => `<span>${esc(b)}</span>`).join('')}</span></a></li>`
       )
       .join('')}
       <li class="spot" style="--pw:180px;--ph:170px"><button type="button" class="parcel-link" data-add><span class="parcel parcel-new">${icon('plus')}</span><span class="edge"><span>Ajouter quelqu’un</span></span></button></li>`;
@@ -153,13 +178,22 @@ function mountShelf(box, people) {
   const find = $('#shelf-find', box);
   const filter = () => {
     const want = plain(find?.value.trim() || '');
+    const matchGroup = GROUPS[group]?.[1] || (() => true);
     const shown = $$('[data-id]', pile).filter((li) => {
-      li.hidden = !plain(people.find((p) => p.id === li.dataset.id).name).includes(want);
+      const p = people.find((x) => x.id === li.dataset.id);
+      li.hidden = !plain(p.name).includes(want) || !matchGroup(p);
       return !li.hidden;
     });
     $('.shelf-none', box).hidden = shown.length > 0;
   };
   find?.addEventListener('input', filter);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-group]');
+    if (!b) return;
+    group = b.dataset.group;
+    for (const x of $$('[data-group]', box)) x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+    filter();
+  });
   $('#shelf-sort', box)?.addEventListener('change', (e) => {
     sort = e.target.value;
     localStorage.setItem(SORT_KEY, sort);
@@ -187,7 +221,7 @@ function paintMine(box, self, wishes) {
 }
 
 export async function render(root) {
-  const { people, self, christmasIn, asks, question } = await api.get('/home');
+  const { people, self, christmasIn, customEvents = [], asks, question } = await api.get('/home');
   rememberPeople(people, self);
   const capture = '<div data-capture></div><div data-mine></div>';
   const mount = (onPerson) => {
@@ -215,7 +249,7 @@ export async function render(root) {
     return;
   }
 
-  const o = occasion(people, christmasIn);
+  const o = occasion(people, christmasIn, customEvents);
   root.innerHTML = `
     <section class="now">
       <h1 class="h1">${esc(o.title)}</h1>

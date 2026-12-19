@@ -7,6 +7,7 @@ import { personForm, readPersonForm } from './person-form.js';
 export async function mount(root, ctx) {
   const { id, self } = ctx;
   let { invites, guest } = await api.get(`/people/${id}/invites`);
+  const others = self ? [] : ((await api.get('/home').catch(() => ({ people: [] }))).people || []).filter((x) => x.id !== id);
   let { circle } = ctx;
   let link = null;
   let guestUrl = '';
@@ -43,10 +44,17 @@ export async function mount(root, ctx) {
       </section>
       <section class="card"><h2 class="h2">La fiche</h2>
         <form data-edit>${personForm(ctx.p, { relation: !self })}
+          ${self ? '' : `<label class="tick"><input type="checkbox" name="pinned" ${ctx.p.pinned ? 'checked' : ''}><span>Épingler sur l’accueil<small>Place ce paquet en tête de ton étagère.</small></span></label>`}
           <fieldset class="field"><legend>Papier</legend><div class="papers">${PALETTES.map((c, i) => `<label title="${c.name}"><input type="radio" name="palette" value="${i}" ${i === ctx.p.palette ? 'checked' : ''}><span style="--bg:${c.bg};--a:${c.a}"></span><span class="sr">${c.name}</span></label>`).join('')}</div></fieldset>
           <button class="btn btn-main">Enregistrer</button></form>
         ${self ? '' : `<p class="leave"><button type="button" class="link link-danger" data-leave>${circle.length > 1 || ctx.p.claimed ? 'Quitter ce profil' : `Supprimer le profil ${esc(de(ctx.p.name))}`}</button></p>`}
-      </section>`;
+      </section>
+      ${
+        !self && others.length
+          ? `<section class="card"><h2 class="h2">Fusionner un doublon</h2><p>Tu as créé deux fiches pour ${n} ? Regroupe les goûts, notes, objets et idées d’une autre fiche dans celle-ci.</p>
+          <form class="row" data-merge><label class="sr" for="merge-src">Fiche à absorber</label><select id="merge-src" name="sourceId"><option value="">Choisir une fiche…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Fusionner ici</button></form></section>`
+          : ''
+      }`;
   };
   paint();
 
@@ -106,11 +114,22 @@ export async function mount(root, ctx) {
         });
     }
   });
-  box.addEventListener('submit', (e) => {
+  box.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    if (f.matches('[data-merge]')) {
+      const srcId = f.sourceId.value;
+      const src = others.find((x) => x.id === srcId);
+      if (!src) return;
+      if (!(await confirmBox(`Fusionner « ${src.name} » dans « ${ctx.p.name} » ? Toutes ses données seront transférées ici et la fiche en double sera supprimée.`, 'Fusionner'))) return;
+      return busy($('button', f), async () => {
+        await api.post(`/people/${id}/merge`, { sourceId: srcId });
+        toast('Fiches fusionnées.');
+        location.reload();
+      });
+    }
     busy($('.btn-main', f), async () => {
-      const { person } = await api.patch(`/people/${id}`, { ...readPersonForm(f), palette: Number(f.palette.value) });
+      const { person } = await api.patch(`/people/${id}`, { ...readPersonForm(f), palette: Number(f.palette.value), ...(f.pinned ? { pinned: f.pinned.checked } : {}) });
       ctx.update(person);
       paint();
       toast('Enregistré.');

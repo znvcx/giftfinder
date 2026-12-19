@@ -7,9 +7,10 @@ import { esc, icon, $, money, dialog, busy, toast } from './ui.js';
 export const criteriaField = (lines = []) => `<label class="field field-criteria"><span>Critères importants, un par ligne</span><textarea name="criteria" rows="3" maxlength="2000" placeholder="Accoudoirs réglables&#10;Moins de 60 cm de large">${esc(lines.join('\n'))}</textarea></label>`;
 
 /** Champs à placer dans un formulaire. bindWish les anime. */
-export const wishFields = () => `<details class="wish-more">
+export const wishFields = ({ priority = false } = {}) => `<details class="wish-more">
     <summary>Ajouter des critères, un lien ou un prix</summary>
     <div class="wish-fields">
+      ${priority ? `<label class="tick wish-prio"><input type="checkbox" name="priority"><span>Coup de cœur (prioritaire)<small>Remonte en tête de la liste pour tes proches.</small></span></label>` : ''}
       ${criteriaField()}
       <label class="field"><span>Lien vers l’objet</span><input name="url" inputmode="url" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://"></label>
       <label class="field"><span data-price-label></span><input name="price" inputmode="decimal" maxlength="20" autocomplete="off" placeholder="24,90"></label>
@@ -18,6 +19,10 @@ export const wishFields = () => `<details class="wish-more">
   </details>`;
 
 const priceText = (n) => (n == null ? '' : (Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ',')));
+const looksLikeUrl = (v) => {
+  const s = String(v ?? '').trim();
+  return /^https?:\/\/\S+$/i.test(s) || /^www\.[^\s/]+\.\S+$/i.test(s) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S+$/i.test(s);
+};
 
 /** Anime les champs : coller un lien remplit le nom et le prix encore vides. nameField : le champ du nom. */
 export function bindWish(form, nameField) {
@@ -34,6 +39,15 @@ export function bindWish(form, nameField) {
   };
   // Avec un lien, le nom peut venir de la page.
   const need = () => (name.required = box.hidden || !url.value.trim());
+  const absorbUrl = () => {
+    const raw = name.value.trim();
+    if (box.hidden || url.value.trim() || !looksLikeUrl(raw)) return false;
+    url.value = raw;
+    name.value = '';
+    box.open = true;
+    need();
+    return true;
+  };
   setCurrency();
 
   async function look() {
@@ -71,9 +85,16 @@ export function bindWish(form, nameField) {
   url.addEventListener('change', look);
   url.addEventListener('input', need);
   url.addEventListener('paste', () => setTimeout(look));
+  name.addEventListener('change', () => {
+    if (absorbUrl()) look();
+  });
+  name.addEventListener('paste', () => setTimeout(() => {
+    if (absorbUrl()) look();
+  }));
 
   const reset = () => {
     for (const f of [name, url, price, criteria]) f.value = '';
+    if (form.elements.priority) form.elements.priority.checked = false;
     read = '';
     waiting = false;
     filled = {};
@@ -85,9 +106,10 @@ export function bindWish(form, nameField) {
   return {
     /** Corps de la requête. Prix omis tant que la page n'est pas lue : le serveur prendra celui de la page. */
     body: () => {
+      absorbUrl();
       const link = url.value.trim();
       const unread = link && (waiting || read !== link);
-      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency, criteria: criteria.value };
+      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency, criteria: criteria.value, ...(form.elements.priority ? { priority: form.elements.priority.checked } : {}) };
     },
     reset,
     show(on) {
@@ -101,6 +123,7 @@ export function bindWish(form, nameField) {
       name.value = w.title;
       url.value = read = w.url || '';
       price.value = priceText(w.price);
+      if (form.elements.priority) form.elements.priority.checked = !!w.priority;
       if (w.price != null) setCurrency(w.currency);
       need();
       box.open = true;
@@ -129,7 +152,7 @@ export function editCriteria(personId, w, who, done) {
 
 /** Petite fenêtre pour modifier toute une demande : nom, critères, lien et prix. */
 export function editWish(personId, w, done) {
-  const d = dialog(`<h2 class="h2">Modifier cette demande</h2><form><label class="field"><span>Cadeau</span><input name="title" maxlength="140" required autocomplete="off"></label>${wishFields()}<button class="btn btn-main">Enregistrer</button></form>`, 'Modifier cette demande');
+  const d = dialog(`<h2 class="h2">Modifier cette demande</h2><form><label class="field"><span>Cadeau</span><input name="title" maxlength="2000" required autocomplete="off"></label>${wishFields({ priority: true })}<button class="btn btn-main">Enregistrer</button></form>`, 'Modifier cette demande');
   const form = $('form', d);
   const wish = bindWish(form, 'title');
   wish.fill(w);

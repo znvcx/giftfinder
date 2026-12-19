@@ -193,7 +193,7 @@ test('image d’une demande : visible des proches, et de la personne seulement s
   addWish(ami, user(2), { title: 'Théière', detail: detail('https://exemple.org/ami', 10) });
   addWish(tom, user(1), { title: 'Théière', detail: null });
   const [w] = ownWishes(tom);
-  assert.deepEqual(Object.keys(w), ['id', 'title', 'criteria'], 'le lien trouvé par un proche ne fuit pas');
+  assert.deepEqual(Object.keys(w), ['id', 'title', 'priority', 'criteria'], 'le lien trouvé par un proche ne fuit pas');
   assert.throws(() => wishImage(tom, w.id), { status: 404 });
   assert.equal(Buffer.from(wishImage(ami, w.id).data).toString(), 'https://exemple.org/ami');
   addWish(tom, user(1), { title: 'Théière', detail: detail('https://exemple.org/tom', 12.5) });

@@ -13,13 +13,20 @@ export function personForm(p = null, { relation = true } = {}) {
       <div class="row row-tight">
         <select name="day" aria-label="Jour"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((x) => `<option value="${x}" ${x === d ? 'selected' : ''}>${Number(x)}</option>`).join('')}</select>
         <select name="month" aria-label="Mois"><option value="">Mois</option>${MONTHS.map((x, i) => [String(i + 1).padStart(2, '0'), x]).map(([k, x]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
+        <input name="birthYear" type="number" min="1900" max="${new Date().getFullYear()}" placeholder="Année (opt.)" aria-label="Année de naissance (facultatif)" value="${esc(p?.birthYear ?? '')}" style="max-width:7.5rem">
       </div>
-      <small>Pas d’année : l’âge est estimé d’après les goûts, jamais demandé.</small>
+      <small>L’année reste facultative (utile surtout pour un enfant afin d’éviter les idées trop jeunes ou trop ardues).</small>
     </fieldset>`;
 }
 
 export function readPersonForm(f) {
   const [d, m] = [f.day.value, f.month.value];
   if (!!d !== !!m) throw new Error('Choisis le jour et le mois de l’anniversaire, ou aucun des deux.');
-  return { name: f.name.value, ...(f.relation ? { relation: f.relation.value } : {}), birthday: d ? `${m}-${d}` : null };
+  const rawYear = f.birthYear?.value?.trim();
+  return {
+    name: f.name.value,
+    ...(f.relation ? { relation: f.relation.value } : {}),
+    birthday: d ? `${m}-${d}` : null,
+    birthYear: rawYear ? Number(rawYear) : null,
+  };
 }

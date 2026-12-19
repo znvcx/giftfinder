@@ -46,7 +46,7 @@ export function access(userId, personUuid) {
   if (p?.self_user_id === userId) return { ...p, as: 'self', source: 'self', relation: null, role: 'self' };
   const m = p && q.one('SELECT * FROM members WHERE person_id = ? AND user_id = ?', p.id, userId);
   if (!m) throw new HttpError(404, "Ce profil n'existe pas, ou tu n'y as pas accès.");
-  return { ...p, as: 'giver', source: 'others', relation: m.relation, role: m.role };
+  return { ...p, as: 'giver', source: 'others', relation: m.relation, role: m.role, pinned: !!m.pinned };
 }
 
 export function requireGiver(p) {
@@ -172,7 +172,28 @@ export function estimateAge(t, relations = [], shift = 0) {
 }
 
 export const relationsOf = (personId) => q.all('SELECT relation FROM members WHERE person_id = ?', personId).map((r) => r.relation);
-export const ageOf = (p, t = tastes(p)) => estimateAge(t, p.as === 'self' ? [] : relationsOf(p.id), p.as === 'self' ? 0 : p.age_shift);
+export function ageOf(p, t = tastes(p)) {
+  if (p.as === 'giver' && p.birth_year) {
+    const now = new Date();
+    let age = now.getFullYear() - p.birth_year;
+    if (p.birthday) {
+      const [m, d] = p.birthday.split('-').map(Number);
+      const hadBirthday = (now.getMonth() + 1 > m) || (now.getMonth() + 1 === m && now.getDate() >= d);
+      if (!hadBirthday) age -= 1;
+    }
+    age = Math.max(0, Math.min(125, age));
+    return {
+      known: true,
+      exact: true,
+      from: age,
+      to: age,
+      label: `${age} ans`,
+      clues: ['année de naissance renseignée'],
+      adultOk: age >= 18,
+    };
+  }
+  return estimateAge(t, p.as === 'self' ? [] : relationsOf(p.id), p.as === 'self' ? 0 : p.age_shift);
+}
 
 // ---------------------------------------------------------------- occasions
 
@@ -223,11 +244,28 @@ export function publicPerson(p) {
     motifs: motifs(t),
     likes: likes.length,
     top: likes.sort((a, b) => b.level - a.level || b.depth - a.depth).slice(0, 5).map((x) => x.label),
+    specs: p.as === 'self' ? (p.specs_self || '') : (p.specs_others || ''),
   };
+  if (p.as === 'self') {
+    out.birthYear = p.birth_year || null;
+  }
   if (p.as === 'giver') {
     const { adultOk, ...age } = ageOf(p, t);
     const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') GROUP BY s`, p.id).map((r) => [r.s, r.n]));
-    Object.assign(out, { relation: p.relation, relationLabel: RELATIONS[p.relation] || '', role: p.role, claimed: !!p.self_user_id, ageShift: p.age_shift, age, wishes: n.wish || 0, kept: n.kept || 0, reserved: n.reserved || 0 });
+    Object.assign(out, {
+      relation: p.relation,
+      relationLabel: RELATIONS[p.relation] || '',
+      role: p.role,
+      pinned: !!p.pinned,
+      claimed: !!p.self_user_id,
+      birthYear: p.birth_year || null,
+      specsSelf: p.specs_self || '',
+      ageShift: p.age_shift,
+      age,
+      wishes: n.wish || 0,
+      kept: n.kept || 0,
+      reserved: n.reserved || 0,
+    });
     // gifts : cadeaux prévus ou déjà offerts pour cette fête précise.
     const ready = Object.fromEntries(q.all("SELECT event, COUNT(*) AS n FROM ideas WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') GROUP BY event", p.id).map((r) => [r.event, r.n]));
     // recent : fêtes du mois écoulé, pour un cadeau offert en retard.

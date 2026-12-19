@@ -4,6 +4,7 @@ import { state, loadTree } from '../state.js';
 import { esc, icon, $, $$, busy, dialog, toast, toastError, plural, treeOptions } from '../ui.js';
 import { motif } from '../paper.js';
 import { enrich } from '../notes.js';
+import { renderTasteChart } from '../taste-chart.js';
 
 const flat = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe');
 const LEVELS = [[-1, 'Non'], [1, 'Aime'], [2, 'Coup de cœur']];
@@ -33,12 +34,14 @@ export async function mount(root, ctx) {
       <div class="cats-col">
         <label class="sr" for="find">Chercher ou ajouter un goût</label>
         <div class="find">${icon('search')}<input id="find" type="search" placeholder="Chercher ou ajouter" enterkeyhint="done" maxlength="60" autocomplete="off"></div>
+        <figure class="taste-profile" aria-label="Profil des goûts en deux dimensions"></figure>
         <nav class="cats" aria-label="Grandes familles"></nav>
       </div>
       <div class="branch"></div>
     </div>`;
   const cats = $('.cats', root);
   const branch = $('.branch', root);
+  const profile = $('.taste-profile', root);
 
   const level = (t) => tastes.get(t)?.level ?? null;
   const customs = (parent) => [...tastes.values()].filter((t) => t.custom && t.parent === parent);
@@ -104,7 +107,22 @@ export async function mount(root, ctx) {
     branch.innerHTML = `<div class="branch-head lv-${level(r.id) ?? 0}" data-topic="${r.id}"><h2 class="h2">${esc(r.label)}</h2>${meter(r.id, r.label)}</div>
       <ul class="topics">${r.children.map(row).join('')}${own.map(customRow).join('')}</ul>${preciser(r)}${roots}`;
   }
+  const paintProfile = () =>
+    renderTasteChart(profile, {
+      tree,
+      tastes,
+      activeCat: query ? null : cat,
+      self,
+      onSelect: (idCat) => {
+        cat = idCat;
+        opened.set(id, cat);
+        query = $('#find', root).value = '';
+        paint();
+        $(`[data-cat="${CSS.escape(cat)}"]`, cats)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      },
+    });
   const paint = () => {
+    paintProfile();
     paintCats();
     paintBranch();
   };
@@ -259,6 +277,7 @@ export async function mount(root, ctx) {
   $('#find', root).addEventListener('input', (e) => {
     query = e.target.value.trim();
     $$('.cat', cats).forEach((c) => c.toggleAttribute('aria-current', !query && c.dataset.cat === cat));
+    paintProfile();
     paintBranch();
   });
 }

@@ -368,6 +368,9 @@ export async function draftCard(p, user, idea) {
 }
 
 export function publicIdea(row, userId) {
+  const photos = q.all('SELECT uuid, type FROM photos WHERE owner_kind = ? AND owner_id = ? ORDER BY created_at', 'idea', row.uuid).map((r) => ({ id: r.uuid, type: r.type }));
+  const commentCount = q.one('SELECT COUNT(*) AS n FROM idea_comments WHERE idea = ?', row.uuid).n;
+  const pubClaim = q.one('SELECT claimer_name, claimed_at FROM public_wish_claims WHERE idea = ?', row.uuid);
   return {
     id: row.uuid,
     title: row.title,
@@ -384,6 +387,7 @@ export function publicIdea(row, userId) {
     holder: row.holder_name || null,
     mine: row.holder_id === userId,
     wished: row.wished,
+    priority: !!row.priority,
     withdrawn: !!row.withdrawn,
     url: row.url,
     site: row.site,
@@ -391,6 +395,9 @@ export function publicIdea(row, userId) {
     criteria: criteriaLines(row.criteria_others),
     criteriaSelf: criteriaLines(row.criteria_self),
     image: row.image || null,
+    photos,
+    commentCount,
+    publicClaim: pubClaim ? { name: pubClaim.claimer_name || null, at: pubClaim.claimed_at } : null,
     date: row.updated_at,
     quick: row.quick || null,
     event: row.event,
