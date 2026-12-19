@@ -18,6 +18,7 @@ const ADDED = [
   ['ideas', 'details', 'TEXT'],
   ['ideas', 'detail_by', "TEXT CHECK (detail_by IN ('self', 'others'))"],
   ['custom_topics', 'read', 'INTEGER NOT NULL DEFAULT 0'],
+  ['answers', 'nuance', "TEXT CHECK (nuance IN ('love', 'depends'))"],
   ['answers', 'learned', "TEXT NOT NULL DEFAULT '[]'"],
   // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.
   ['belongings', 'read', 'INTEGER NOT NULL DEFAULT 0', "UPDATE belongings SET read = 1 WHERE origin LIKE 'note:%' OR origin LIKE 'i:%' OR origin IN (SELECT 'idea:' || uuid FROM ideas WHERE status = 'given')"],

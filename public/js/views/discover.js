@@ -3,10 +3,8 @@ import { api } from '../api.js';
 import { esc, icon, $, nameTag, toastError, plural } from '../ui.js';
 import { paper, motif, palette } from '../paper.js';
 
-const ANSWERS = {
-  topic: [['no', 'Non', 'Non'], ['skip', 'Je ne sais pas', 'Bof'], ['like', 'Aime', 'J’aime'], ['love', 'Coup de cœur', 'Coup de cœur']],
-  item: [['no', 'Non', 'Non merci'], ['skip', 'Je ne sais pas', 'Bof'], ['have', 'L’a déjà', 'Je l’ai déjà'], ['want', 'Oui', 'Avec plaisir']],
-};
+// Les mêmes réponses, à la même place, sur toutes les cartes : on répond sans relire les boutons.
+const ANSWERS = [['no', 'Non'], ['skip', 'Bof'], ['depends', 'Ça dépend'], ['yes', 'Oui'], ['love', 'Avec plaisir'], ['have', 'L’a déjà', 'Je l’ai déjà']];
 
 export async function render(root, id) {
   const [{ person }, first] = await Promise.all([api.get(`/people/${id}`), api.get(`/people/${id}/cards`)]);
@@ -25,6 +23,7 @@ export async function render(root, id) {
         <p class="sort-alt"><a href="#/p/${id}/gouts">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>
         <div class="deck"></div>
         <div class="answers"></div>
+        ${self ? '' : '<button type="button" class="link" data-pass>Je ne sais pas</button>'}
         <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Revenir à la carte précédente</button><a class="btn" href="#/p/${id}${self ? '/gouts' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a></div>
       </section>
     </div>`;
@@ -51,11 +50,13 @@ export async function render(root, id) {
     if (!c) {
       deck.innerHTML = `<div class="face face-end"><h2 class="face-title">Plus de cartes</h2><p>${self ? 'Tu as fait le tour. ' : ''}Le détail se règle dans les goûts, et de nouvelles cartes arriveront avec eux.</p></div>`;
       answers.innerHTML = '';
+      $('[data-pass]', root)?.setAttribute('hidden', '');
       return;
     }
+    $('[data-pass]', root)?.removeAttribute('hidden');
     deck.innerHTML = `${queue[1] ? '<div class="face face-under" aria-hidden="true"></div>' : ''}${face(c)}`;
     if (from) $('article', deck).classList.add(from);
-    answers.innerHTML = ANSWERS[c.type].map(([v, other, mine], i) => `<button type="button" class="ans ans-${v}" data-a="${v}"><span>${self ? mine : other}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`).join('');
+    answers.innerHTML = ANSWERS.map(([v, other, mine = other], i) => `<button type="button" class="ans ans-${v}" data-a="${v}"><span>${self ? mine : other}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`).join('');
   }
 
   async function refill() {
@@ -84,9 +85,9 @@ export async function render(root, id) {
     if (!c || moving) return;
     moving = true;
     const el = $('article', deck);
-    const yes = ['like', 'love', 'want', 'have'].includes(a);
+    const yes = ['yes', 'love', 'have'].includes(a);
     if (!calm) {
-      el.classList.add(a === 'skip' ? 'go-down' : yes ? 'go-right' : 'go-left');
+      el.classList.add(a === 'skip' || a === 'depends' ? 'go-down' : yes ? 'go-right' : 'go-left');
       await new Promise((r) => setTimeout(r, 210));
     }
     queue.shift();
@@ -124,6 +125,7 @@ export async function render(root, id) {
     const i = [...answers.children].indexOf(b);
     answer(b.dataset.a).then(() => answers.children[i]?.focus({ preventScroll: true }));
   });
+  $('[data-pass]', root)?.addEventListener('click', () => answer('skip'));
   $('[data-undo]', root).addEventListener('click', undo);
 
   // Glisser la carte : à droite pour oui, à gauche pour non.
@@ -147,7 +149,7 @@ export async function render(root, id) {
     const { el, dx } = drag;
     drag = null;
     el.classList.remove('drag');
-    if (e.type === 'pointerup' && Math.abs(dx) > 100) return answer(dx < 0 ? 'no' : queue[0].type === 'item' ? 'want' : 'like');
+    if (e.type === 'pointerup' && Math.abs(dx) > 100) return answer(dx < 0 ? 'no' : 'yes');
     for (const v of ['--dx', '--yes', '--no']) el.style.removeProperty(v);
   };
   deck.addEventListener('pointerup', drop);
@@ -155,9 +157,9 @@ export async function render(root, id) {
 
   const keys = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
-    if (/^[1-4]$/.test(e.key)) answers.children[e.key - 1]?.click();
+    if (/^[1-6]$/.test(e.key)) answers.children[e.key - 1]?.click();
     else if (e.key === 'ArrowLeft') answer('no');
-    else if (e.key === 'ArrowRight') answer(queue[0]?.type === 'item' ? 'want' : 'like');
+    else if (e.key === 'ArrowRight') answer('yes');
     else if (e.key === 'Backspace') undo();
   };
   document.addEventListener('keydown', keys);

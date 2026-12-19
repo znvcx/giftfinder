@@ -114,12 +114,15 @@ CREATE TABLE IF NOT EXISTS custom_topics (
 CREATE INDEX IF NOT EXISTS custom_person ON custom_topics (person_id);
 
 -- Réponses aux cartes de « Découvrir ». key : 't:goût' ou 'i:objet'. value : want, no, have, skip.
+-- nuance, avec want : 'love' (avec plaisir) ou 'depends' (n'en aime qu'une partie). Pour un goût, « oui » et « non »
+-- vont dans interests ; seuls skip, have et depends restent ici.
 -- learned : goûts déduits de la réponse, retirés avec elle.
 CREATE TABLE IF NOT EXISTS answers (
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   key        TEXT NOT NULL,
   source     TEXT NOT NULL CHECK (source IN ('self', 'others')),
   value      TEXT NOT NULL CHECK (value IN ('want', 'no', 'have', 'skip')),
+  nuance     TEXT CHECK (nuance IN ('love', 'depends')),
   learned    TEXT NOT NULL DEFAULT '[]',
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),

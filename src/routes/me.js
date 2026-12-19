@@ -85,7 +85,7 @@ router.get('/export', (req, res) => {
     compte: { nom: req.user.name, email: req.user.email, devise: req.user.currency, creeLe: req.user.created_at },
     profils: mine('SELECT p.uuid AS id, p.name AS nom, p.birthday AS anniversaire, m.relation FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ?'),
     gouts: mine('SELECT p.name AS personne, i.topic AS gout, c.label AS precision, i.level AS niveau, i.updated_at AS date FROM interests i JOIN people p ON p.id = i.person_id LEFT JOIN custom_topics c ON i.topic = \'c:\' || c.uuid WHERE i.author_id = ?'),
-    cartes: mine('SELECT p.name AS personne, a.key AS carte, a.value AS reponse FROM answers a JOIN people p ON p.id = a.person_id WHERE a.author_id = ?'),
+    cartes: mine('SELECT p.name AS personne, a.key AS carte, COALESCE(a.nuance, a.value) AS reponse FROM answers a JOIN people p ON p.id = a.person_id WHERE a.author_id = ?'),
     objets: mine('SELECT p.name AS personne, b.label AS objet, b.created_at AS date FROM belongings b JOIN people p ON p.id = b.person_id WHERE b.author_id = ?'),
     notes: mine('SELECT p.name AS personne, n.kind AS type, n.text AS texte, n.happened_on AS date FROM notes n JOIN people p ON p.id = n.person_id WHERE n.author_id = ?'),
     // Sans statut : il dirait si un proche s'en occupe.

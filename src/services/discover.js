@@ -10,8 +10,10 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
   const age = ageOf(p, t);
   const self = p.as === 'self';
   const out = new Set(exclude);
-  // « Je ne sais pas » écarte une carte deux mois, et seulement pour qui l'a dit ; les autres réponses, pour de bon.
-  for (const a of q.all("SELECT key, value, source, updated_at > datetime('now', '-60 days') AS recent FROM answers WHERE person_id = ?", p.id)) {
+  // « Bof » et « Je ne sais pas » écartent une carte deux mois, et seulement pour qui l'a dit ; les autres réponses, pour de bon.
+  const mixed = new Set(); // branches où « ça dépend »
+  for (const a of q.all("SELECT key, value, nuance, source, updated_at > datetime('now', '-60 days') AS recent FROM answers WHERE person_id = ?", p.id)) {
+    if (a.nuance === 'depends' && a.key.startsWith('t:') && (!self || a.source === 'self')) mixed.add(a.key.slice(2));
     if (a.value === 'skip' ? a.source === p.source && a.recent : !self || a.source === 'self') out.add(a.key);
   }
   const level = (id) => t.get(id)?.level ?? 0;
@@ -31,7 +33,7 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
     if (n.id === 'autres' || t.has(n.id) || warm.has(n.id) || rejected(n) || (isAdultTopic(n) && !age.adultOk)) continue;
     if (n.age && !suits(...n.age)) continue;
     const up = level(n.parent);
-    const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : up > 0 ? 6 + up * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
+    const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : mixed.has(n.parent) ? 14 : up > 0 ? 6 + up * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
     if (!weight) continue;
     add({ key: `t:${n.id}`, type: 'topic', label: n.label, path: pathOf(n.id).slice(0, -1), root: n.root, examples: n.children.slice(0, 4).map((c) => c.label) }, weight);
   }

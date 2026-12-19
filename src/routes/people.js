@@ -103,8 +103,10 @@ router.delete('/people/:id/circle/:user', (req, res) => {
 
 function tastePayload(p) {
   const t = tastes(p);
-  const items = q.all("SELECT key, source FROM answers WHERE person_id = ? AND key LIKE 'i:%' AND value = 'want'", p.id).filter((a) => p.as === 'giver' || a.source === 'self');
-  const wants = new Map(items.filter((a) => ITEM_BY_ID.has(a.key.slice(2))).map((a) => [a.key, { key: a.key, label: ITEM_BY_ID.get(a.key.slice(2)).title, source: a.source }]));
+  const items = q.all("SELECT key, source, nuance FROM answers WHERE person_id = ? AND value = 'want' ORDER BY source = 'self'", p.id).filter((a) => p.as === 'giver' || a.source === 'self');
+  // Un goût « ça dépend » n'a pas de niveau : il se relit et se retire avec les « oui ».
+  const label = ({ key }) => (key.startsWith('i:') ? ITEM_BY_ID.get(key.slice(2))?.title : t.has(key.slice(2)) ? null : TOPICS.get(key.slice(2))?.label);
+  const wants = new Map(items.filter(label).map((a) => [a.key, { key: a.key, label: `${label(a)}${a.nuance === 'depends' ? ' (ça dépend)' : ''}`, source: a.source }]));
   return { tastes: [...t.values()].map(({ age, ...x }) => x), wants: [...wants.values()], person: publicPerson(p) };
 }
 
@@ -121,6 +123,8 @@ router.put('/people/:id/tastes', (req, res) => {
     q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
     if (custom?.source === p.source) q.run('DELETE FROM custom_topics WHERE uuid = ?', custom.uuid);
   } else setTaste(p, req.user.id, topic, level);
+  // La réponse donnée sur la carte ne vaut plus.
+  q.run(`DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?${level === null ? '' : " AND nuance = 'depends'"}`, p.id, `t:${topic}`, p.source);
   res.json(tastePayload(p));
 });
 
@@ -168,7 +172,10 @@ function unlearnCard(p, key) {
   for (const id of jsonParse(old?.learned, [])) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ? AND level = 1', p.id, id, p.source);
 }
 
-const TOPIC_ANSWERS = { love: 2, like: 1, no: -1 };
+// Les mêmes réponses sur toutes les cartes. like et want : anciens noms de « oui », encore envoyés par une page restée ouverte.
+const ALIAS = { like: 'yes', want: 'yes' };
+const TOPIC_LEVELS = { love: 2, yes: 1, have: 1, no: -1 };
+const ITEM_VALUES = { love: 'want', yes: 'want', depends: 'want', have: 'have', no: 'no' };
 
 function cardOf(body) {
   const key = String(body.key || '');
@@ -181,29 +188,39 @@ function cardOf(body) {
 router.post('/people/:id/cards', (req, res) => {
   const p = req.person;
   const { key, topic, item } = cardOf(req.body);
-  const a = String(req.body.answer || '');
+  const said = String(req.body.answer || '');
+  const a = Object.hasOwn(ALIAS, said) ? ALIAS[said] : said;
+  if (a !== 'skip' && !Object.hasOwn(ITEM_VALUES, a)) throw new HttpError(400, 'Réponse invalide.');
   const save = (value) =>
     q.run(
-      `INSERT INTO answers (person_id, key, source, value, author_id) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (person_id, key, source) DO UPDATE SET value = excluded.value, author_id = excluded.author_id, updated_at = datetime('now')`,
+      `INSERT INTO answers (person_id, key, source, value, nuance, author_id) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (person_id, key, source) DO UPDATE SET value = excluded.value, nuance = excluded.nuance, author_id = excluded.author_id, updated_at = datetime('now')`,
       p.id,
       key,
       p.source,
       value,
+      value === 'want' && a !== 'yes' ? a : null,
       req.user.id
     );
   if (a === 'skip') save('skip');
-  else if (topic && TOPIC_ANSWERS[a]) setTaste(p, req.user.id, topic.id, TOPIC_ANSWERS[a]);
-  else if (item && ['want', 'no', 'have'].includes(a)) {
+  else if (topic) {
+    tx(() => {
+      q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
+      // « Ça dépend » ne dit pas qu'on aime toute la branche : les cartes suivantes demanderont quoi.
+      if (a === 'depends') q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic.id, p.source);
+      else setTaste(p, req.user.id, topic.id, TOPIC_LEVELS[a]);
+      if (a === 'depends' || a === 'have') save(ITEM_VALUES[a]);
+    });
+  } else {
     tx(() => {
       unlearnCard(p, key);
-      save(a);
+      save(ITEM_VALUES[a]);
       // Vouloir ou posséder cet objet dit quelque chose des goûts auxquels il se rattache.
-      const learned = a === 'no' ? [] : inferTopics(p, req.user.id, item.topics).map((l) => l.id);
+      const learned = a === 'no' || a === 'depends' ? [] : inferTopics(p, req.user.id, item.topics).map((l) => l.id);
       q.run('UPDATE answers SET learned = ? WHERE person_id = ? AND key = ? AND source = ?', JSON.stringify(learned), p.id, key, p.source);
       if (a === 'have') addBelonging(p, req.user.id, item.title, key);
     });
-  } else throw new HttpError(400, 'Réponse invalide.');
+  }
   res.json({ person: publicPerson(p) });
 });
 

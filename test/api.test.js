@@ -258,6 +258,33 @@ test('cartes : répondre fait avancer, annuler rend la question', async () => {
   assert.equal((await camille.del(`${u}/cards`, { key: c.key })).person.likes, 0);
 });
 
+test('cartes : les six réponses valent partout, « ça dépend » fait préciser la branche', async () => {
+  const { person } = await camille.post('/people', { name: 'Mia', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const { CATALOGUE } = await import('../src/data/catalogue.js');
+  const { TOPICS } = await import('../src/data/taxonomy.js');
+  const item = `i:${CATALOGUE[0].id}`;
+  for (const key of ['t:lecture', item]) {
+    for (const answer of ['no', 'skip', 'depends', 'yes', 'love', 'have']) await camille.post(`${u}/cards`, { key, answer });
+    assert.equal((await camille.call('POST', `${u}/cards`, { key, answer: 'constructor' })).status, 400);
+    await camille.del(`${u}/cards`, { key });
+  }
+  assert.equal((await camille.get(u)).person.likes, 0);
+
+  // « Ça dépend » n'ajoute pas la branche aux goûts, mais ses détails arrivent en premier.
+  assert.equal((await camille.post(`${u}/cards`, { key: 't:musique', answer: 'depends' })).person.likes, 0);
+  const { cards } = await camille.get(`${u}/cards`);
+  assert.ok(!cards.some((c) => c.key === 't:musique'));
+  assert.ok(cards.some((c) => c.type === 'topic' && TOPICS.get(c.key.slice(2)).parent === 'musique'));
+  const wants = async () => (await camille.get(`${u}/tastes`)).wants.map((w) => w.label);
+  assert.deepEqual(await wants(), ['Musique (ça dépend)']);
+  // Un niveau choisi ensuite dans « Goûts » remplace la réponse.
+  await camille.put(`${u}/tastes`, { topic: 'musique', level: 2 });
+  assert.deepEqual(await wants(), []);
+  await camille.post(`${u}/cards`, { key: item, answer: 'love' });
+  assert.deepEqual(await wants(), [CATALOGUE[0].title]);
+});
+
 test('carnet : un achat devient un objet possédé, jamais reproposé', async () => {
   const { person } = await camille.post('/people', { name: 'Noé', relation: 'ami' });
   const u = `/people/${person.id}`;

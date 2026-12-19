@@ -55,12 +55,18 @@ Réponds uniquement en JSON, en français : {"ideas":[{"title":"","why":"","base
 export function dossier(p) {
   const t = tastes(p);
   // La réponse de la personne elle-même arrive en dernier et l'emporte.
-  const byItem = new Map(q.all("SELECT key, value FROM answers WHERE person_id = ? AND key LIKE 'i:%' AND value <> 'skip' ORDER BY source = 'self'", p.id).map((a) => [a.key.slice(2), a.value]));
-  const titles = (v) => [...byItem].filter(([id, x]) => x === v && ITEM_BY_ID.has(id)).map(([id]) => ITEM_BY_ID.get(id).title);
+  const answers = new Map(q.all("SELECT key, value, nuance FROM answers WHERE person_id = ? AND value <> 'skip' ORDER BY source = 'self'", p.id).map((a) => [a.key, a.nuance || a.value]));
+  const titles = (...v) => [...answers].filter(([k, x]) => v.includes(x) && k.startsWith('i:') && ITEM_BY_ID.has(k.slice(2))).map(([k]) => ITEM_BY_ID.get(k.slice(2)).title);
+  // Une réponse donnée depuis dans « Goûts » l'emporte sur celle de la carte.
+  const topics = (v, ok) => [...answers].filter(([k, x]) => x === v && k.startsWith('t:') && TOPICS.has(k.slice(2)) && ok(t.get(k.slice(2))?.level ?? 0)).map(([k]) => k.slice(2));
   return {
     t,
     age: ageOf(p, t),
-    wants: titles('want'),
+    wants: titles('want', 'love'),
+    loved: titles('love'),
+    maybe: titles('depends'),
+    mixed: topics('depends', (level) => !level),
+    equipped: topics('have', (level) => level > 0),
     refused: titles('no'),
     owned: q.all('SELECT label FROM belongings WHERE person_id = ? ORDER BY created_at DESC LIMIT 400', p.id).map((r) => r.label),
     asked: q.all("SELECT title, wished FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
@@ -90,7 +96,10 @@ export function buildPrompt(p, d, o, currency) {
     block('Goûts connus', likes.slice(0, 80).map(taste)),
     block("N'aime pas", [...d.t.values()].filter((x) => x.level < 0).slice(0, 40).map((x) => `- ${x.path.map(say).join(' > ')}`)),
     block("Cadeaux précis déjà demandés. Celui ou celle qui offre les a sous les yeux : ne les répète pas, mais sers-t'en pour cerner les envies", d.asked.map((w) => `- ${say(w.title)}${w.wished === 'self' ? ' (dit par la personne)' : ''}`)),
-    block('A dit oui à', bullets(d.wants.slice(0, 30))),
+    block('N\'aime qu\'une partie de ces domaines (« ça dépend »), à préciser d\'après le reste du profil', bullets(d.mixed.slice(0, 30).map((id) => TOPICS.get(id).label))),
+    block('A déjà de quoi faire dans ces domaines : évite l\'équipement de base', bullets(d.equipped.slice(0, 30).map((id) => TOPICS.get(id).label))),
+    block('A dit oui à', d.wants.slice(0, 30).map((x) => `- ${say(x)}${d.loved.includes(x) ? ' (avec plaisir)' : ''}`)),
+    block('A répondu « ça dépend » à', bullets(d.maybe.slice(0, 30))),
     block('A dit non à', bullets(d.refused.slice(0, 30))),
     block('Possède déjà', bullets(d.owned.slice(0, 120))),
     block('Idées déjà proposées, à ne pas répéter', bullets(d.past.filter((x) => !d.asked.some((w) => w.title === x)).slice(0, 80))),
@@ -130,7 +139,7 @@ async function fromAI(p, user, d, o, engines) {
 /** Sans IA : chaque cadeau du catalogue est noté selon les goûts qu'il touche. */
 export function fromCatalogue(d, o) {
   const level = (id) => d.t.get(id)?.level ?? 0;
-  const below = new Set();
+  const below = new Set(d.mixed);
   for (const x of d.t.values()) if (x.level > 0) for (let n = TOPICS.get(x.parent); n; n = TOPICS.get(n.parent)) below.add(n.id);
   const scored = [];
   for (const i of CATALOGUE) {
@@ -138,7 +147,7 @@ export function fromCatalogue(d, o) {
     if (d.age.known && (i.maxAge < d.age.from || i.minAge > d.age.to)) continue;
     if (i.topics.some((id) => level(id) < 0)) continue;
     const because = new Set();
-    let score = d.wants.includes(i.title) ? 6 : 0;
+    let score = d.loved.includes(i.title) ? 8 : d.wants.includes(i.title) ? 6 : d.maybe.includes(i.title) ? 2 : 0;
     for (const id of i.topics) {
       const n = TOPICS.get(id);
       if (level(id) > 0) {
