@@ -32,6 +32,12 @@ export const cleanText = (v, max = 500) =>
     .trim()
     .slice(0, max);
 
+/** Critères d'un cadeau, un par ligne : sans tiret de liste, ligne vide ni doublon. */
+export const criteriaLines = (v) => {
+  const lines = cleanText(v, 4000).split(/\r?\n/).map((l) => cleanText(l.replace(/^\s*[-–•*]\s+/, ''), 160)).filter(Boolean);
+  return lines.filter((l, i) => lines.findIndex((x) => norm(x) === norm(l)) === i).slice(0, 12);
+};
+
 /** Mot banni de l'application : s'il vient d'une IA, il est remplacé, conjugaison comprise (même terminaison). */
 export const plainWords = (s) => String(s ?? '').replace(/(?<!\p{L})([Aa])dor(?!abl|ation|ateur|atrice)(?=\p{L})/gu, '$1im');
 

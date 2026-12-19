@@ -17,6 +17,8 @@ const ADDED = [
   ['ideas', 'site', 'TEXT'],
   ['ideas', 'details', 'TEXT'],
   ['ideas', 'detail_by', "TEXT CHECK (detail_by IN ('self', 'others'))"],
+  ['ideas', 'criteria_self', 'TEXT'],
+  ['ideas', 'criteria_others', 'TEXT'],
   ['custom_topics', 'read', 'INTEGER NOT NULL DEFAULT 0'],
   ['answers', 'nuance', "TEXT CHECK (nuance IN ('love', 'depends'))"],
   ['answers', 'learned', "TEXT NOT NULL DEFAULT '[]'"],

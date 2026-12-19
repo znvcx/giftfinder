@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, tx, uuid } from '../db/index.js';
-import { HttpError, cleanText, clamp, jsonParse } from '../lib/util.js';
+import { HttpError, cleanText, clamp, criteriaLines, jsonParse } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
@@ -8,7 +8,7 @@ import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil
 import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
-import { ownWishes, readWish, addWish, dropWish, wishImage } from '../services/wishes.js';
+import { ownWishes, readWish, addWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, inferTopics, readClues } from '../services/clues.js';
 import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
@@ -407,11 +407,20 @@ router.delete('/people/:id/wishes/:wish', (req, res) => {
   res.json({ wishes: ownWishes(req.person) });
 });
 
+/** Critères d'un cadeau réussi, un par ligne : sur ses propres demandes, ou sur une idée gardée pour un proche. */
+router.put('/people/:id/criteria/:idea', (req, res) => {
+  const p = req.person;
+  setCriteria(p, req.params.idea, req.body.criteria);
+  res.json(p.as === 'self' ? { wishes: ownWishes(p) } : { ideas: ideas(req) });
+});
+
 /** Idée trouvée soi-même. */
 router.post('/people/:id/ideas/own', giver, (req, res) => {
   const title = cleanText(req.body.title, 140);
   if (title.length < 2) throw new HttpError(400, 'Écris ton idée.');
-  q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", uuid(), req.person.id, title, title, req.user.currency, req.user.id);
+  const id = uuid();
+  q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", id, req.person.id, title, title, req.user.currency, req.user.id);
+  saveCriteria(req.person, id, criteriaLines(req.body.criteria));
   res.status(201).json({ ideas: ideas(req), person: publicPerson(req.person) });
 });
 

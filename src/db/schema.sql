@@ -159,6 +159,8 @@ CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
 -- wished : cadeau précisément demandé, par elle ('self') ou entendu par un proche ('others').
 -- url, site, details, prix et image (wish_images) d'une demande : donnés par detail_by. La personne ne relit
 -- que les siens : ceux d'un proche montreraient qu'il a déjà noté ce cadeau.
+-- criteria_self, criteria_others : critères d'un cadeau réussi, un par ligne, selon qui les a écrits. La personne
+-- ne relit que les siens.
 -- withdrawn : elle l'a retiré de sa liste alors qu'un proche s'en occupait.
 CREATE TABLE IF NOT EXISTS ideas (
   uuid       TEXT PRIMARY KEY,
@@ -182,6 +184,8 @@ CREATE TABLE IF NOT EXISTS ideas (
   site       TEXT,
   details    TEXT,
   detail_by  TEXT CHECK (detail_by IN ('self', 'others')),
+  criteria_self   TEXT,
+  criteria_others TEXT,
   read       INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))

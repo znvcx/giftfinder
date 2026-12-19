@@ -16,6 +16,7 @@ Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la cl�
 - **Des goûts du plus large au plus fin** : 14 familles, plus de 300 goûts, et tes propres précisions en dessous (un auteur, une marque, un style). Un goût noté se renomme, change de catégorie ou se supprime.
 - **Un carnet** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
 - **Des cadeaux demandés** : depuis l'accueil, chacun note ce qu'il aimerait recevoir, ou tu le notes pour lui. Une idée vague suffit. Pour un objet précis, on ajoute un lien et un prix : le nom, le prix et l'image sont lus sur la page quand le site le permet. Ces demandes s'affichent en tête des idées. La personne ne sait pas si quelqu'un s'en occupe.
+- **Des critères pour un cadeau réussi** : sur une demande ou une idée gardée, note ce qui compte (« accoudoirs réglables », « moins de 60 cm de large »). Les proches les ont sous les yeux au moment d'acheter. Ceux que tu ajoutes pour quelqu'un ne lui sont jamais montrés.
 - **Un profil qui se remplit tout seul** : demandes, objets possédés, cartes et notes révèlent des goûts. L'IA reconnaît la catégorie, le genre, la marque ou la série ; sans IA, les mots courants sont reconnus. Une déduction ne contredit jamais un « non ».
 - **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
 - **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
@@ -85,7 +86,7 @@ Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute
 
 Une fois la clé collée, la liste des modèles est lue chez le fournisseur et le prix s'affiche dès qu'un modèle est choisi. Les fournisseurs ne donnent pas leurs prix par API : ils viennent du catalogue public d'OpenRouter, relu une fois par jour sans clé ni donnée personnelle (`PRICES_URL=` pour s'en passer). Un modèle absent du catalogue ou un serveur libre s'affiche en « tarif inconnu » : le prix peut alors se saisir à la main.
 
-Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les cadeaux demandés, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
+Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, les goûts, les objets, les cadeaux demandés et leurs critères, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l'envoi. Les autres noms écrits dans une note partent tels quels.
 
 Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'API d'Anthropic : si un modèle refuse une demande, un autre y répond.
 

@@ -28,7 +28,7 @@ const { estimateAge, daysUntil } = await import('../src/services/people.js');
 const { spotTopics, anonymise, bareThing } = await import('../src/services/learn.js');
 const { sameThing } = await import('../src/services/match.js');
 const { plainWords } = await import('../src/lib/util.js');
-const { keepFresh } = await import('../src/services/ideas.js');
+const { keepFresh, buildPrompt } = await import('../src/services/ideas.js');
 
 const liking = (...ids) => new Map(ids.map((id) => [id, { ...TOPICS.get(id), id, level: 1 }]));
 
@@ -81,14 +81,14 @@ test('daysUntil passe à l’année suivante', () => {
 
 test('une base de la première version reçoit les nouvelles colonnes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-old-'));
-  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read|url|site|details|detail_by) .*\n/gm, '');
+  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read|url|site|details|detail_by|criteria_self|criteria_others) .*\n/gm, '');
   const old = new DatabaseSync(path.join(dir, 'giftfinder.db'));
   old.exec(schema);
   assert.ok(!old.prepare('PRAGMA table_info(ideas)').all().some((c) => c.name === 'wished'));
   old.close();
   const code = "const { db } = await import('./src/db/index.js'); console.log(db.prepare('PRAGMA table_info(ideas)').all().map((c) => c.name).join()); db.close();";
   const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
-  assert.match(out, /wished,withdrawn,read,url,site,details,detail_by/);
+  assert.match(out, /wished,withdrawn,read,url,site,details,detail_by,criteria_self,criteria_others/);
 });
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -185,7 +185,7 @@ test('image d’une demande : visible des proches, et de la personne seulement s
   addWish(ami, user(2), { title: 'Théière', detail: detail('https://exemple.org/ami', 10) });
   addWish(tom, user(1), { title: 'Théière', detail: null });
   const [w] = ownWishes(tom);
-  assert.deepEqual(Object.keys(w), ['id', 'title'], 'le lien trouvé par un proche ne fuit pas');
+  assert.deepEqual(Object.keys(w), ['id', 'title', 'criteria'], 'le lien trouvé par un proche ne fuit pas');
   assert.throws(() => wishImage(tom, w.id), { status: 404 });
   assert.equal(Buffer.from(wishImage(ami, w.id).data).toString(), 'https://exemple.org/ami');
   addWish(tom, user(1), { title: 'Théière', detail: detail('https://exemple.org/tom', 12.5) });
@@ -194,4 +194,10 @@ test('image d’une demande : visible des proches, et de la personne seulement s
   assert.equal(Buffer.from(wishImage(tom, w.id).data).toString(), 'https://exemple.org/tom');
   q.run('DELETE FROM ideas WHERE uuid = ?', w.id);
   assert.equal(q.one('SELECT COUNT(*) AS n FROM wish_images').n, 0);
+});
+
+test('critères : l’IA les reçoit avec la demande, sans le prénom', () => {
+  const d = { t: new Map(), age: {}, asked: [{ title: 'Chaise', wished: 'self', criteria_self: 'accoudoirs réglables', criteria_others: 'pour Yann\nnoir' }] };
+  for (const k of ['mixed', 'equipped', 'wants', 'loved', 'maybe', 'refused', 'owned', 'past', 'notes']) d[k] = [];
+  assert.match(buildPrompt({ name: 'Yann', relation: 'conjoint' }, d, { budget: [null, null] }, 'EUR'), /Chaise \(dit par la personne\)\. Critères importants : accoudoirs réglables ; pour la personne ; noir/);
 });

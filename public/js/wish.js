@@ -1,12 +1,16 @@
-// Cadeau demandé : le lien et le prix facultatifs d'un formulaire, et leur affichage.
+// Cadeau demandé : les critères, le lien et le prix facultatifs d'un formulaire, et leur affichage.
 import { api } from './api.js';
 import { state } from './state.js';
-import { esc, icon, $, money } from './ui.js';
+import { esc, icon, $, money, dialog, busy, toast } from './ui.js';
+
+/** Ce qui fait un cadeau réussi, un critère par ligne. */
+export const criteriaField = (lines = []) => `<label class="field field-criteria"><span>Critères importants, un par ligne</span><textarea name="criteria" rows="3" maxlength="2000" placeholder="Accoudoirs réglables&#10;Moins de 60 cm de large">${esc(lines.join('\n'))}</textarea></label>`;
 
 /** Champs à placer dans un formulaire. bindWish les anime. */
 export const wishFields = () => `<details class="wish-more">
-    <summary>Un objet précis ? Ajoute un lien et un prix</summary>
+    <summary>Ajouter des critères, un lien ou un prix</summary>
     <div class="wish-fields">
+      ${criteriaField()}
       <label class="field"><span>Lien vers l’objet</span><input name="url" inputmode="url" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://"></label>
       <label class="field"><span data-price-label></span><input name="price" inputmode="decimal" maxlength="20" autocomplete="off" placeholder="24,90"></label>
     </div>
@@ -19,7 +23,7 @@ const priceText = (n) => (n == null ? '' : (Number.isInteger(n) ? String(n) : n.
 export function bindWish(form, nameField) {
   const box = $('.wish-more', form);
   const seen = $('[data-seen]', box);
-  const { [nameField]: name, url, price } = form.elements;
+  const { [nameField]: name, url, price, criteria } = form.elements;
   let currency;
   let read = ''; // dernier lien demandé
   let waiting = false;
@@ -69,7 +73,8 @@ export function bindWish(form, nameField) {
   url.addEventListener('paste', () => setTimeout(look));
 
   const reset = () => {
-    for (const f of [name, url, price]) f.value = '';
+    for (const f of [name, url, price, criteria]) f.value = '';
+    criteria.parentElement.hidden = false;
     read = '';
     waiting = false;
     filled = {};
@@ -83,7 +88,7 @@ export function bindWish(form, nameField) {
     body: () => {
       const link = url.value.trim();
       const unread = link && (waiting || read !== link);
-      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency };
+      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency, criteria: criteria.value };
     },
     reset,
     show(on) {
@@ -93,6 +98,8 @@ export function bindWish(form, nameField) {
     /** Reprend une demande déjà écrite, pour en changer le lien ou le prix. */
     fill(w) {
       reset();
+      // Ses critères ont leur propre bouton.
+      criteria.parentElement.hidden = true;
       name.value = w.title;
       url.value = read = w.url || '';
       price.value = priceText(w.price);
@@ -102,6 +109,25 @@ export function bindWish(form, nameField) {
       url.focus();
     },
   };
+}
+
+/** Critères affichés sous un cadeau. */
+export const criteriaList = (lines, title = 'Critères importants') => (lines.length ? `<div class="criteria"><b>${esc(title)}</b><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '');
+
+/** Petite fenêtre pour écrire ses critères. done reçoit la réponse du serveur. */
+export function editCriteria(personId, w, who, done) {
+  const d = dialog(`<h2 class="h2">Critères importants</h2><form><p>${esc(w.title)}</p>${criteriaField(w.criteria)}<p class="hint-text">${esc(who)}</p><button class="btn btn-main">Enregistrer</button></form>`, 'Critères importants');
+  const form = $('form', d);
+  form.criteria.focus();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('button', form), async () => {
+      const r = await api.put(`/people/${personId}/criteria/${w.id}`, { criteria: form.criteria.value });
+      d.close();
+      done(r);
+      toast('Critères enregistrés.');
+    });
+  });
 }
 
 export const wishPicture = (personId, w) => (w.image ? `<img class="wish-img" src="api/people/${personId}/wishes/${w.id}/image?v=${esc(w.image)}" alt="" loading="lazy">` : '');

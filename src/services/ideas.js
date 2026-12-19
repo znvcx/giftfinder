@@ -4,7 +4,7 @@
 import { q, uuid, tx } from '../db/index.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { CATALOGUE, ITEM_BY_ID } from '../data/catalogue.js';
-import { plainWords, cleanText, clamp, promptText, jsonParse } from '../lib/util.js';
+import { plainWords, cleanText, clamp, promptText, jsonParse, criteriaLines } from '../lib/util.js';
 import { tastes, ageOf, RELATION_HINT } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
@@ -69,7 +69,7 @@ export function dossier(p) {
     equipped: topics('have', (level) => level > 0),
     refused: titles('no'),
     owned: q.all('SELECT label FROM belongings WHERE person_id = ? ORDER BY created_at DESC LIMIT 400', p.id).map((r) => r.label),
-    asked: q.all("SELECT title, wished FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
+    asked: q.all("SELECT title, wished, criteria_self, criteria_others FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
     past: q.all('SELECT title FROM ideas WHERE person_id = ? ORDER BY created_at DESC LIMIT 200', p.id).map((r) => r.title),
     notes: q.all('SELECT kind, text, happened_on FROM notes WHERE person_id = ? ORDER BY happened_on DESC, created_at DESC LIMIT 40', p.id),
   };
@@ -95,7 +95,10 @@ export function buildPrompt(p, d, o, currency) {
     o.wish ? `Précision de celui ou celle qui offre : """${promptText(anonymise(o.wish, p.name), 300)}"""` : '',
     block('Goûts connus', likes.slice(0, 80).map(taste)),
     block("N'aime pas", [...d.t.values()].filter((x) => x.level < 0).slice(0, 40).map((x) => `- ${x.path.map(say).join(' > ')}`)),
-    block("Cadeaux précis déjà demandés. Celui ou celle qui offre les a sous les yeux : ne les répète pas, mais sers-t'en pour cerner les envies", d.asked.map((w) => `- ${say(w.title)}${w.wished === 'self' ? ' (dit par la personne)' : ''}`)),
+    block("Cadeaux précis déjà demandés. Celui ou celle qui offre les a sous les yeux : ne les répète pas, mais sers-t'en pour cerner les envies", d.asked.map((w) => {
+      const criteria = criteriaLines(`${w.criteria_self || ''}\n${w.criteria_others || ''}`);
+      return `- ${say(w.title)}${w.wished === 'self' ? ' (dit par la personne)' : ''}${criteria.length ? `. Critères importants : ${criteria.map(say).join(' ; ')}` : ''}`;
+    })),
     block('N\'aime qu\'une partie de ces domaines (« ça dépend »), à préciser d\'après le reste du profil', bullets(d.mixed.slice(0, 30).map((id) => TOPICS.get(id).label))),
     block('A déjà de quoi faire dans ces domaines : évite l\'équipement de base', bullets(d.equipped.slice(0, 30).map((id) => TOPICS.get(id).label))),
     block('A dit oui à', d.wants.slice(0, 30).map((x) => `- ${say(x)}${d.loved.includes(x) ? ' (avec plaisir)' : ''}`)),
@@ -254,6 +257,8 @@ export function publicIdea(row, userId) {
     url: row.url,
     site: row.site,
     details: row.details,
+    criteria: criteriaLines(row.criteria_others),
+    criteriaSelf: criteriaLines(row.criteria_self),
     image: row.image || null,
     date: row.updated_at,
   };

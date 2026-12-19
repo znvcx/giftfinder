@@ -215,6 +215,38 @@ test('demande précise : lien et prix gardés même si la page est illisible', a
   assert.equal((await camille.call('GET', `${u}/wishes/${i.id}/image`)).status, 404);
 });
 
+test('critères : chacun les siens, ceux des proches restent cachés', async () => {
+  const { person } = await camille.post('/people', { name: 'Yann', relation: 'conjoint' });
+  const u = `/people/${person.id}`;
+  const list = async () => (await camille.get(`${u}/ideas`)).ideas;
+  const of = async (title) => (await list()).find((i) => i.title === title);
+  await camille.post(`${u}/ideas/own`, { title: 'Lampe de bureau', criteria: '- lumière chaude\n\n• Lumière chaude\nvariateur' });
+  assert.deepEqual((await of('Lampe de bureau')).criteria, ['lumière chaude', 'variateur']);
+  await camille.post(`${u}/wishes`, { title: 'Chaise', criteria: 'secret : gris comme le bureau' });
+
+  const yann = basile;
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await yann.post(`/invites/${token(link)}/accept`, {});
+  const mine = async () => (await yann.get(`${u}/wishes`)).wishes.find((w) => w.title === 'Chaise');
+  await yann.post(`${u}/wishes`, { title: 'Chaise', criteria: 'accoudoirs réglables' });
+  // La redire avec un autre critère le joint aux premiers.
+  await yann.post(`${u}/wishes`, { title: 'chaise', criteria: 'dossier haut' });
+  assert.deepEqual((await mine()).criteria, ['accoudoirs réglables', 'dossier haut']);
+  const chaise = await of('Chaise');
+  assert.deepEqual([chaise.criteriaSelf, chaise.criteria], [['accoudoirs réglables', 'dossier haut'], ['secret : gris comme le bureau']]);
+
+  // Un proche complète la demande sans toucher à ce que la personne a écrit, ni le lui montrer.
+  await camille.put(`${u}/criteria/${chaise.id}`, { criteria: 'secret : 60 cm' });
+  assert.equal((await camille.call('POST', `${u}/wishes`, { title: 'Chaise' })).status, 409);
+  await camille.post(`${u}/wishes`, { title: 'Chaise', criteria: 'secret : noir' });
+  assert.deepEqual((await of('Chaise')).criteria, ['secret : 60 cm', 'secret : noir']);
+  const seen = JSON.stringify([await yann.get('/home'), await yann.get(`${u}/wishes`), await yann.get('/me/export')]);
+  assert.ok(seen.includes('dossier haut') && !seen.includes('secret'), 'les critères d’un proche ont fuité');
+  assert.equal((await yann.call('PUT', `${u}/criteria/${(await of('Lampe de bureau')).id}`, { criteria: 'x' })).status, 404);
+  await yann.put(`${u}/criteria/${chaise.id}`, { criteria: '' });
+  assert.deepEqual([(await mine()).criteria, (await of('Chaise')).criteria.length], [[], 2]);
+});
+
 test('à plusieurs : idées partagées, réservation exclusive, départ', async () => {
   const { person } = await camille.post('/people', { name: 'Papi', relation: 'grand-parent' });
   const u = `/people/${person.id}`;

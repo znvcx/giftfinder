@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, money, toast, busy, agoDate } from '../ui.js';
 import { tellLearned } from '../notes.js';
-import { wishFields, bindWish, wishPicture, wishLink } from '../wish.js';
+import { wishFields, bindWish, wishPicture, wishLink, criteriaField, criteriaList, editCriteria } from '../wish.js';
 import { paper, bow } from '../paper.js';
 
 const BUDGETS = [
@@ -83,8 +83,9 @@ export async function mount(root, ctx) {
           : i.status === 'reserved'
             ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
             : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button>${i.wished ? '<button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>' : ''}${i.wished === 'self' ? '' : `<button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`}`;
+    const criteria = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-criteria>Critères</button>';
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
-    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${actions}</div></li>`;
+    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${criteria}${actions}</div></li>`;
   };
 
   function paint() {
@@ -100,7 +101,7 @@ export async function mount(root, ctx) {
     wishForm = writing ? bindWish($('[data-wish]', askedBox), 'title') : null;
     const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
     saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
-      <form class="inline-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un cours de poterie"></label><button class="btn">Garder cette idée</button></form>`;
+      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Un cours de poterie"></label><button class="btn">Garder cette idée</button><details class="wish-more"><summary>Ajouter des critères</summary><div class="wish-fields">${criteriaField()}</div></details></form>`;
   }
   paint();
 
@@ -148,6 +149,13 @@ export async function mount(root, ctx) {
       paint();
       return $('[data-wish] input', root).focus();
     }
+    const c = e.target.closest('[data-criteria]');
+    if (c) {
+      return editCriteria(id, ideas.find((i) => i.id === c.closest('[data-id]').dataset.id), `Visibles des proches qui complètent ce profil, jamais de ${ctx.p.name}.`, (r) => {
+        ideas = r.ideas;
+        paint();
+      });
+    }
     const b = e.target.closest('[data-to]');
     if (b) move(b.closest('[data-id]').dataset.id, b.dataset.to, b);
     return undefined;
@@ -158,7 +166,7 @@ export async function mount(root, ctx) {
     const wish = f.matches('[data-wish]');
     e.preventDefault();
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { title: f.title.value });
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { title: f.title.value, criteria: f.criteria.value });
       ideas = r.ideas;
       ctx.update(r.person);
       writing = false;
