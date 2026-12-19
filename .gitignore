@@ -5,3 +5,4 @@ node_modules/
 .secret
 *.log
 .DS_Store
+.auto-improve/
