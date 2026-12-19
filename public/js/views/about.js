@@ -36,7 +36,7 @@ export async function render(root) {
       <div><dt>Les proches qui complètent un profil</dt><dd>Tout : goûts, carnet, objets, idées, et qui s’occupe de quel cadeau.</dd></div>
       <div><dt>La personne concernée</dt><dd>Uniquement ce qu’elle a écrit elle-même. Ni les notes des autres, ni les goûts qu’ils ont ajoutés, ni aucune idée. Pour un cadeau qu’elle a demandé, rien ne lui dit si quelqu’un s’en occupe.</dd></div>
       <div><dt>Le moteur d’IA</dt><dd>Le lien de parenté, l’âge estimé, les goûts, les objets, les cadeaux demandés, les idées passées, les notes et ta demande. Le prénom de la personne est remplacé avant l’envoi ; les autres noms que tu écris dans une note partent tels quels.</dd></div>
-      <div><dt>La recherche en ligne</dt><dd>Rien tant que tu ne cliques pas. « Chercher en ligne » ouvre DuckDuckGo avec le nom de l’idée. Aucun lien n’est affilié.</dd></div>
+      <div><dt>La recherche en ligne</dt><dd>Rien tant que tu ne cliques pas. « Chercher en ligne » ouvre Google avec le nom de l’idée. Aucun lien n’est affilié.</dd></div>
       <div><dt>La personne qui gère cette instance</dt><dd>Elle administre la base de données, et pourrait donc la lire.</dd></div>
     </dl>
     ${ai ? `<p class="notice">${ai.available ? (ai.own ? 'En ce moment, tes demandes passent par ton propre moteur IA.' : 'En ce moment, tes demandes passent par le moteur IA de cette instance.') : 'En ce moment, rien n’est envoyé à une IA : les idées viennent du catalogue intégré.'}</p>` : ''}
