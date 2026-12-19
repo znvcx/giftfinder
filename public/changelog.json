@@ -1,5 +1,23 @@
 [
   {
+    "version": null,
+    "date": "2026-12-19",
+    "changes": [
+      "Renforcement de la sécurité des photos importées, corrections de bugs et chargement plus rapide des données et des suggestions."
+    ]
+  },
+  {
+    "version": "0.5.3",
+    "date": "2026-12-19",
+    "changes": [
+      "Vue d’ensemble : totaux globaux et budgets par fête et par enfant.",
+      "Hiérarchisation du poids des goûts selon la relation (soi-même, parent, fratrie, cousin…).",
+      "Refonte du pied de page avec le contexte de la page et un lien unique vers les Change Logs.",
+      "Graphique de goûts, photos, liste de souhaits publique, notes épinglées/modifiées, idées enrichies, commentaires et suivi des remboursements.",
+      "Correction des options du sélecteur de capture."
+    ]
+  },
+  {
     "version": "0.5.2",
     "date": "2026-12-19",
     "changes": [
