@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.5.4",
     "date": "2026-12-19",
     "changes": [
       "Renforcement de la sécurité des photos importées, corrections de bugs et chargement plus rapide des données et des suggestions."
