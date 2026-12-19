@@ -3,7 +3,7 @@
 //
 // L'interface passe d'abord par le réseau (une mise à jour du serveur se voit tout de suite) ;
 // la copie en cache ne sert que si le réseau manque. Les polices, elles, ne changent jamais.
-const CACHE = 'gf-shell-v6';
+const CACHE = 'gf-shell-v7';
 const SHELL = [
   './',
   'css/app.css',
@@ -31,6 +31,7 @@ const SHELL = [
   'js/views/board.js',
   'js/views/changelog.js',
   'js/views/discover.js',
+  'js/views/groups.js',
   'js/views/guest.js',
   'js/views/home.js',
   'js/views/interests.js',

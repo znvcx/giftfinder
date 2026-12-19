@@ -7,6 +7,7 @@ import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { answerCard, undoCard } from '../services/cards.js';
 import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink, mergeProfiles, createPublicWishLink } from '../services/circle.js';
+import { listGroups, pendingGroupInvites, addPersonToGroup } from '../services/groups.js';
 import { addPhoto, photosByOwner, getPhoto, deletePhoto } from '../services/photos.js';
 import { listCustomEvents, createCustomEvent, updateCustomEvent, deleteCustomEvent, buildIcs } from '../services/events.js';
 import { nextCards } from '../services/discover.js';
@@ -61,16 +62,29 @@ router.get('/home', (req, res) => {
   const people = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
   const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
   const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
-  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25'), customEvents: listCustomEvents(req.user), asks: followUps(req.user), question: weeklyQuestion(req.user) });
+  res.json({
+    people,
+    self: { ...publicPerson(me), followed, wishes: ownWishes(me) },
+    groups: listGroups(req.user),
+    groupInvites: pendingGroupInvites(req.user),
+    christmasIn: daysUntil('12-25'),
+    customEvents: listCustomEvents(req.user),
+    asks: followUps(req.user),
+    question: weeklyQuestion(req.user),
+  });
 });
 
 router.post('/people', (req, res) => {
   if (q.one('SELECT COUNT(*) AS n FROM members WHERE user_id = ?', req.user.id).n >= 200) throw new HttpError(400, 'Deux cents profils au maximum.');
-  const id = createPerson(req.user.id, { name: validName(req.body.name), relation: validRelation(req.body.relation), birthday: validBirthday(req.body.birthday), birthYear: validBirthYear(req.body.birthYear) });
-  const p = access(req.user.id, id);
-  // Centres d'intérêt écrits dès la création : pas besoin de passer par les cartes.
   const interests = (Array.isArray(req.body.interests) ? req.body.interests : []).slice(0, 40);
-  tx(() => interests.forEach((i) => addInterest(p, req.user.id, i?.label, i?.level === 2 ? 2 : 1)));
+  const groupIds = (Array.isArray(req.body.groupIds) ? [...new Set(req.body.groupIds.map(String))] : []).slice(0, 30);
+  const p = tx(() => {
+    const id = createPerson(req.user.id, { name: validName(req.body.name), relation: validRelation(req.body.relation), birthday: validBirthday(req.body.birthday), birthYear: validBirthYear(req.body.birthYear) });
+    const created = access(req.user.id, id);
+    interests.forEach((i) => addInterest(created, req.user.id, i?.label, i?.level === 2 ? 2 : 1));
+    groupIds.forEach((gid) => addPersonToGroup(req.user, gid, id));
+    return created;
+  });
   res.status(201).json({ person: publicPerson(p) });
 });
 
@@ -79,9 +93,16 @@ router.post('/people', (req, res) => {
 function detail(req) {
   const p = access(req.user.id, req.person.uuid);
   const circle = q.all('SELECT u.uuid, u.name, m.role, m.user_id FROM members m JOIN users u ON u.id = m.user_id WHERE m.person_id = ? ORDER BY m.created_at', p.id);
+  const groups = listGroups(req.user).map((g) => ({
+    id: g.id,
+    name: g.name,
+    isOwner: g.isOwner,
+    included: g.people.some((x) => x.id === p.uuid),
+  }));
   return {
     person: publicPerson(p),
     circle: circle.map((m) => ({ id: m.uuid, name: m.name, owner: m.role === 'owner', me: m.user_id === req.user.id })),
+    groups,
     canManage: p.as === 'self' || p.role === 'owner',
   };
 }
@@ -624,10 +645,10 @@ router.delete('/question', (req, res) => {
 // ---------------------------------------------------------------- invitations
 
 router.get('/people/:id/invites', (req, res) => {
-  const rows = q.all("SELECT uuid, kind, expires_at FROM invites WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
+  const rows = q.all("SELECT uuid, kind, share_self, expires_at FROM invites WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
   const guest = q.one("SELECT expires_at, used_at FROM guest_links WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
   const pubWish = q.one("SELECT expires_at FROM public_wish_links WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
-  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, expiresAt: i.expires_at })), guest: guest ? { expiresAt: guest.expires_at, usedAt: guest.used_at } : null, wishlistLink: pubWish ? { expiresAt: pubWish.expires_at } : null });
+  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, shareSelf: !!i.share_self, expiresAt: i.expires_at })), guest: guest ? { expiresAt: guest.expires_at, usedAt: guest.used_at } : null, wishlistLink: pubWish ? { expiresAt: pubWish.expires_at } : null });
 });
 
 /** Lien de liste de souhaits publique (lecture seule + réservation anonyme). */
@@ -644,7 +665,7 @@ router.post('/people/:id/invites', (req, res) => {
   const kind = req.body.kind === 'claim' ? 'claim' : 'contribute';
   if (kind === 'claim' && (p.as === 'self' || p.self_user_id)) throw new HttpError(400, 'Cette personne a déjà relié son compte.');
   rateLimit(`invite:${req.user.id}`, 40, 3600_000);
-  res.status(201).json(createInvite(p.id, req.user.id, kind));
+  res.status(201).json(createInvite(p.id, req.user.id, kind, { shareSelf: req.body.shareSelf === true }));
 });
 router.delete('/people/:id/invites/:invite', (req, res) => {
   q.run('DELETE FROM invites WHERE uuid = ? AND person_id = ? AND author_id = ?', req.params.invite, req.person.id, req.user.id);

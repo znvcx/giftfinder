@@ -17,7 +17,7 @@ export async function render(root, token) {
       }</p>
       <ul class="plain">${
         claim
-          ? '<li>Ce que tu écris est visible par les proches qui complètent ton profil.</li><li>Leurs idées de cadeaux et leurs notes te restent cachées, pour garder la surprise.</li><li>Si tu as déjà un profil ici, les deux seront réunis.</li>'
+          ? `<li>Ce que tu écris est visible par les proches qui complètent ton profil.</li><li>Leurs idées de cadeaux et leurs notes te restent cachées, pour garder la surprise.</li>${i.shareSelf ? `<li>Tu retrouveras aussi le profil ${esc(de(i.from))} sur ton étagère.</li>` : ''}<li>Si tu as déjà un profil ici, les deux seront réunis.</li>`
           : `<li>Vous partagez les notes, les idées et qui s’occupe de quoi.</li><li>${esc(i.person)} ne voit rien de tout ça, même avec un compte.</li>`
       }</ul>
     </div>
@@ -35,9 +35,14 @@ export async function render(root, token) {
     e.preventDefault();
     const f = e.currentTarget;
     busy($('button', f), async () => {
-      const { person } = await api.post(`/invites/${token}/accept`, { relation: f.relation?.value });
-      toast(claim ? 'Ton profil est relié à ton compte.' : `Tu complètes maintenant le profil ${de(i.person)}.`);
-      location.hash = claim ? `#/p/${person}/sort` : `#/p/${person}`;
+      const { person, groupInvites } = await api.post(`/invites/${token}/accept`, { relation: f.relation?.value });
+      if (claim && groupInvites > 0) {
+        toast('Ton profil est relié. Une invitation de groupe t’attend sur l’accueil.');
+        location.hash = '#/';
+      } else {
+        toast(claim ? 'Ton profil est relié à ton compte.' : `Tu complètes maintenant le profil ${de(i.person)}.`);
+        location.hash = claim ? `#/p/${person}/sort` : `#/p/${person}`;
+      }
     });
   });
 }

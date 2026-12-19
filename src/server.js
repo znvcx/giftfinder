@@ -10,10 +10,12 @@ import { router as guestRoutes } from './routes/guest.js';
 import { router as wishlistRoutes } from './routes/wishlist.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
+import { router as groupsRoutes } from './routes/groups.js';
 import { PUBLIC_TREE } from './data/taxonomy.js';
 import { getSetting } from './services/settings.js';
 import { RELATIONS } from './services/people.js';
 import { findInvite, acceptInvite } from './services/circle.js';
+import { pendingGroupInvites } from './services/groups.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -78,7 +80,7 @@ api.use('/auth', authRoutes);
 api.get('/invites/:token', (req, res) => {
   rateLimit(`invite-read:${req.ip}`, 60);
   const i = findInvite(req.params.token);
-  res.json({ kind: i.kind, person: i.person_name, from: i.author_name });
+  res.json({ kind: i.kind, person: i.person_name, from: i.author_name, shareSelf: !!i.share_self });
 });
 
 api.use('/guest', guestRoutes);
@@ -87,10 +89,12 @@ api.use('/wishlist', wishlistRoutes);
 api.use(requireAuth);
 api.post('/invites/:token/accept', (req, res) => {
   const relation = Object.hasOwn(RELATIONS, req.body.relation) ? req.body.relation : 'autre';
-  res.json({ person: acceptInvite(req.params.token, req.user, relation) });
+  const person = acceptInvite(req.params.token, req.user, relation);
+  res.json({ person, groupInvites: pendingGroupInvites(req.user).length });
 });
 api.use('/me', meRoutes);
 api.use('/admin', requireAdmin, adminRoutes);
+api.use('/groups', groupsRoutes);
 api.use('/', peopleRoutes);
 api.use((_req, _res, next) => next(Object.assign(new Error('Route inconnue.'), { status: 404 })));
 

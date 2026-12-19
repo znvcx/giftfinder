@@ -939,3 +939,120 @@ test('vue d’ensemble : totaux globaux, budgets par fête et par enfant', async
   assert.equal((await camille.call('PUT', '/overview/budget', { personId: '00000000-0000-0000-0000-000000000000', amount: '50' })).status, 404);
   assert.equal((await camille.call('PUT', '/overview/budget', { personId: child.id, amount: 'abc' })).status, 400);
 });
+
+test('groupes partagés : bannière d’accueil, fusion de doublon, étanchéité des collègues, admin seul autorisé et réciprocité', async () => {
+  const papa = await account('Papa');
+  const maman = await account('Maman');
+  const leo = await account('Leo');
+  const emma = await account('Emma');
+  const collegue = await account('Marc');
+
+  const { person: pMaman } = await papa.post('/people', { name: 'Maman', relation: 'conjoint' });
+  const { person: pLeo } = await papa.post('/people', { name: 'Léo', relation: 'enfant' });
+  const { person: pEmma } = await papa.post('/people', { name: 'Emma', relation: 'enfant' });
+  const { person: pArthur } = await papa.post('/people', { name: 'Arthur', relation: 'enfant' }); // sans compte
+  const { person: pMarc } = await papa.post('/people', { name: 'Marc', relation: 'collegue' });
+
+  // Maman et Léo ont déjà relié leur fiche avant la création du groupe (et Marc aussi, sans réciprocité).
+  const invMaman = await papa.post(`/people/${pMaman.id}/invites`, { kind: 'claim', shareSelf: false });
+  await maman.post(`/invites/${token(invMaman.path)}/accept`, {});
+  const invLeo = await papa.post(`/people/${pLeo.id}/invites`, { kind: 'claim', shareSelf: false });
+  await leo.post(`/invites/${token(invLeo.path)}/accept`, {});
+  const invMarc = await papa.post(`/people/${pMarc.id}/invites`, { kind: 'claim', shareSelf: false });
+  await collegue.post(`/invites/${token(invMarc.path)}/accept`, {});
+
+  // Avant le groupe, Maman et Léo ne voient pas les autres fiches ; Maman avait commencé une fiche « Leo » en double.
+  assert.equal((await maman.get('/home')).people.length, 0);
+  const { person: dupLeo } = await maman.post('/people', { name: 'Leo', relation: 'enfant' });
+  await maman.post(`/people/${dupLeo.id}/notes`, { kind: 'other', text: 'Aime les dinosaures' });
+
+  // Papa crée le groupe « Famille » avec lui-même, Maman, Léo, Emma et Arthur (sans Marc).
+  const { group } = await papa.post('/groups', {
+    name: 'Famille',
+    includeSelf: true,
+    personIds: [pMaman.id, pLeo.id, pEmma.id, pArthur.id],
+  });
+  const papaSelfId = (await papa.get('/home')).self.id;
+
+  // Tant que la bannière n'est pas acceptée, les fiches ne sont pas encore déversées ; Marc, lui, ne voit aucune bannière ni fiche.
+  const marcHome = await collegue.get('/home');
+  assert.equal(marcHome.groupInvites.length, 0);
+  assert.equal(marcHome.people.length, 0);
+  assert.equal((await collegue.call('GET', `/people/${pLeo.id}`)).status, 404);
+  assert.equal((await collegue.call('POST', `/groups/${group.id}/join`, {})).status, 404);
+
+  // Maman voit la bannière sur son accueil avec détection automatique de son doublon « Leo ».
+  const mamanHomeBefore = await maman.get('/home');
+  assert.equal(mamanHomeBefore.groupInvites.length, 1);
+  const mInv = mamanHomeBefore.groupInvites[0];
+  assert.equal(mInv.name, 'Famille');
+  assert.equal(mInv.duplicates.length, 1);
+  assert.deepEqual([mInv.duplicates[0].fromId, mInv.duplicates[0].intoId], [dupLeo.id, pLeo.id]);
+
+  // Maman accepte la bannière en fusionnant son doublon.
+  await maman.post(`/groups/${group.id}/join`, { merges: [{ fromId: dupLeo.id, intoId: pLeo.id }] });
+  const mamanHome = await maman.get('/home');
+  assert.equal(mamanHome.groupInvites.length, 0);
+  const mamanById = new Map(mamanHome.people.map((p) => [p.id, p]));
+  assert.equal(mamanHome.people.length, 4); // Papa, Léo, Emma, Arthur (jamais elle-même, ni le doublon)
+  assert.equal(mamanById.get(papaSelfId).relation, 'conjoint');
+  assert.equal(mamanById.get(pLeo.id).relation, 'enfant');
+  assert.equal(mamanById.get(pEmma.id).relation, 'enfant');
+  assert.equal(mamanById.get(pArthur.id).relation, 'enfant');
+  assert.equal(mamanById.has(pMaman.id), false);
+  // Les surprises pour Maman restent secrètes, et sa note sur Léo a bien rejoint la fiche commune.
+  await papa.post(`/people/${pMaman.id}/ideas/own`, { title: 'Écharpe en cachemire' });
+  assert.equal((await maman.call('GET', `/people/${pMaman.id}/ideas`)).status, 403);
+  const leoNotes = await papa.get(`/people/${pLeo.id}/notes`);
+  assert.ok(leoNotes.notes.some((n) => n.text === 'Aime les dinosaures'));
+
+  // Léo accepte la bannière : relations déduites (Papa & Maman = parent, Emma & Arthur = fratrie).
+  await leo.post(`/groups/${group.id}/join`, {});
+  const leoHome = await leo.get('/home');
+  const leoById = new Map(leoHome.people.map((p) => [p.id, p]));
+  assert.equal(leoHome.people.length, 4);
+  assert.equal(leoById.get(papaSelfId).relation, 'parent');
+  assert.equal(leoById.get(pMaman.id).relation, 'parent');
+  assert.equal(leoById.get(pEmma.id).relation, 'fratrie');
+  assert.equal(leoById.get(pArthur.id).relation, 'fratrie');
+
+  // Seul l'administrateur du groupe peut ajouter/retirer des personnes ou modifier le groupe.
+  const { person: pAmiLeo } = await leo.post('/people', { name: 'Sami', relation: 'ami' });
+  assert.equal((await leo.call('POST', `/groups/${group.id}/people`, { personId: pAmiLeo.id })).status, 403);
+  assert.equal((await leo.call('DELETE', `/groups/${group.id}/people/${pEmma.id}`)).status, 403);
+  assert.equal((await leo.call('PATCH', `/groups/${group.id}/`, { name: 'Autre' })).status, 403);
+  assert.equal((await leo.call('POST', '/people', { name: 'Intrus', relation: 'ami', groupIds: [group.id] })).status, 403);
+
+  // Papa (administrateur) ajoute Mamie directement dans le groupe : Maman et Léo la voient aussitôt.
+  const { person: pMamie } = await papa.post('/people', { name: 'Mamie', relation: 'parent', groupIds: [group.id] });
+  const leoAfterMamie = new Map((await leo.get('/home')).people.map((p) => [p.id, p]));
+  assert.equal(leoAfterMamie.get(pMamie.id).relation, 'grand-parent');
+  const mamanAfterMamie = new Map((await maman.get('/home')).people.map((p) => [p.id, p]));
+  assert.equal(mamanAfterMamie.get(pMamie.id).relation, 'famille');
+
+  // Emma relie son compte plus tard : l'acceptation signale l'invitation de groupe en attente, puis elle rejoint toute la famille.
+  const invEmma = await papa.post(`/people/${pEmma.id}/invites`, { kind: 'claim', shareSelf: false });
+  const acceptedEmma = await emma.post(`/invites/${token(invEmma.path)}/accept`, {});
+  assert.equal(acceptedEmma.groupInvites, 1);
+  await emma.post(`/groups/${group.id}/join`, {});
+  assert.equal((await emma.get('/home')).people.length, 5); // Papa, Maman, Léo, Arthur, Mamie
+
+  // Retrait d'une fiche ajoutée par erreur au groupe : ses accès liés au groupe disparaissent.
+  await papa.post(`/groups/${group.id}/people`, { personId: pMarc.id });
+  assert.equal((await collegue.get('/home')).groupInvites.length, 1);
+  await papa.del(`/groups/${group.id}/people/${pMarc.id}`);
+  assert.equal((await collegue.get('/home')).groupInvites.length, 0);
+  assert.equal((await leo.call('GET', `/people/${pMarc.id}`)).status, 404);
+
+  // Réciprocité 1-à-1 hors groupe : Léo invite son ami Sami avec shareSelf = true.
+  const sami = await account('Sami');
+  const invSami = await leo.post(`/people/${pAmiLeo.id}/invites`, { kind: 'claim', shareSelf: true });
+  assert.equal((await browser().get(`/invites/${token(invSami.path)}`)).shareSelf, true);
+  await sami.post(`/invites/${token(invSami.path)}/accept`, {});
+  const samiHome = await sami.get('/home');
+  assert.equal(samiHome.people.length, 1);
+  assert.equal(samiHome.people[0].id, pLeo.id);
+  assert.equal(samiHome.people[0].relation, 'ami');
+  // Sami ne voit aucun autre membre de la famille de Léo.
+  assert.equal((await sami.call('GET', `/people/${pEmma.id}`)).status, 404);
+});

@@ -2,6 +2,7 @@
 import { q, tx, uuid, now } from '../db/index.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { HttpError, cleanText } from '../lib/util.js';
+import { inverseRelation, syncPersonGroups, transferOwnedGroups } from './groups.js';
 
 const PALETTES = 8;
 const INVITE_TTL = 14 * 24 * 3600_000;
@@ -50,6 +51,7 @@ export function leavePerson(personId, userId) {
 /** Supprime un compte et ce qu'il a écrit ; les profils qu'il partageait restent à ses proches. */
 export function deleteUser(userId) {
   tx(() => {
+    transferOwnedGroups(userId);
     for (const m of q.all('SELECT person_id FROM members WHERE user_id = ?', userId)) leavePerson(m.person_id, userId);
     const self = q.one('SELECT id FROM people WHERE self_user_id = ?', userId);
     q.run('DELETE FROM users WHERE id = ?', userId);
@@ -60,15 +62,16 @@ export function deleteUser(userId) {
 // ---------------------------------------------------------------- invitations
 
 /** Crée un lien (14 jours). Un nouveau lien du même type remplace le précédent de la même personne. */
-export function createInvite(personId, authorId, kind) {
+export function createInvite(personId, authorId, kind, { shareSelf = false } = {}) {
   const token = randomToken(24);
   const id = uuid();
   const expiresAt = now(INVITE_TTL);
+  const share = kind === 'claim' && shareSelf ? 1 : 0;
   tx(() => {
     q.run('DELETE FROM invites WHERE person_id = ? AND author_id = ? AND kind = ?', personId, authorId, kind);
-    q.run('INSERT INTO invites (uuid, token_hash, person_id, kind, author_id, expires_at) VALUES (?, ?, ?, ?, ?, ?)', id, sha256(token), personId, kind, authorId, expiresAt);
+    q.run('INSERT INTO invites (uuid, token_hash, person_id, kind, author_id, share_self, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, sha256(token), personId, kind, authorId, share, expiresAt);
   });
-  return { id, kind, path: `#/invite/${token}`, expiresAt };
+  return { id, kind, shareSelf: !!share, path: `#/invite/${token}`, expiresAt };
 }
 
 export function findInvite(token) {
@@ -118,7 +121,7 @@ export function findGuest(token) {
 
 /** Réunit deux profils de la même personne : tout ce que contient `from` passe dans `into`. */
 function merge(from, into) {
-  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links', 'photos', 'idea_comments', 'custom_events', 'public_wish_links', 'person_budgets']) {
+  for (const table of ['members', 'group_people', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links', 'photos', 'idea_comments', 'custom_events', 'public_wish_links', 'person_budgets']) {
     q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
   }
   q.run(
@@ -192,6 +195,16 @@ export function acceptInvite(token, user, relation) {
       merge(mine.id, i.person_id);
     }
     q.run('UPDATE people SET self_user_id = ? WHERE id = ?', user.id, i.person_id);
+    q.run('DELETE FROM members WHERE person_id = ? AND user_id = ?', i.person_id, user.id);
+    if (i.share_self) {
+      const author = q.one('SELECT * FROM users WHERE id = ?', i.author_id);
+      if (author && author.id !== user.id) {
+        const authorSelf = ensureSelf(author);
+        const authorRel = q.one('SELECT relation FROM members WHERE person_id = ? AND user_id = ?', i.person_id, author.id)?.relation || 'autre';
+        q.run('INSERT OR IGNORE INTO members (person_id, user_id, relation) VALUES (?, ?, ?)', authorSelf.id, user.id, inverseRelation(authorRel));
+      }
+    }
+    syncPersonGroups(i.person_id);
     q.run("DELETE FROM invites WHERE person_id = ? AND kind = 'claim'", i.person_id);
     // Elle a son compte : les liens pour répondre sans compte n'ont plus lieu d'être.
     q.run('DELETE FROM guest_links WHERE person_id = ?', i.person_id);

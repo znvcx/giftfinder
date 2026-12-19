@@ -4,7 +4,7 @@ import { esc } from '../ui.js';
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-export function personForm(p = null, { relation = true } = {}) {
+export function personForm(p = null, { relation = true, adminGroups = [] } = {}) {
   const [m, d] = (p?.birthday || '-').split('-');
   return `
     <label class="field"><span>Prénom ou surnom</span><input name="name" maxlength="40" required autocomplete="off" value="${esc(p?.name || '')}"></label>
@@ -16,17 +16,29 @@ export function personForm(p = null, { relation = true } = {}) {
         <input name="birthYear" type="number" min="1900" max="${new Date().getFullYear()}" placeholder="Année (opt.)" aria-label="Année de naissance (facultatif)" value="${esc(p?.birthYear ?? '')}" style="max-width:7.5rem">
       </div>
       <small>L’année reste facultative (utile surtout pour un enfant afin d’éviter les idées trop jeunes ou trop ardues).</small>
-    </fieldset>`;
+    </fieldset>
+    ${
+      adminGroups.length
+        ? `<fieldset class="field"><legend>Partager dans un groupe</legend>${adminGroups
+            .map(
+              (g) =>
+                `<label class="tick"><input type="checkbox" name="groupId" value="${esc(g.id)}"><span>Ajouter au groupe « ${esc(g.name)} »<small>Visible par tous les membres de ce groupe.</small></span></label>`
+            )
+            .join('')}</fieldset>`
+        : ''
+    }`;
 }
 
 export function readPersonForm(f) {
   const [d, m] = [f.day.value, f.month.value];
   if (!!d !== !!m) throw new Error('Choisis le jour et le mois de l’anniversaire, ou aucun des deux.');
   const rawYear = f.birthYear?.value?.trim();
+  const groupBoxes = f.querySelectorAll ? [...f.querySelectorAll('input[name="groupId"]:checked')].map((x) => x.value) : [];
   return {
     name: f.name.value,
     ...(f.relation ? { relation: f.relation.value } : {}),
     birthday: d ? `${m}-${d}` : null,
     birthYear: rawYear ? Number(rawYear) : null,
+    ...(groupBoxes.length ? { groupIds: groupBoxes } : {}),
   };
 }

@@ -15,6 +15,7 @@ import * as changelog from './views/changelog.js';
 import * as reset from './views/reset.js';
 import * as board from './views/board.js';
 import * as overview from './views/overview.js';
+import * as groups from './views/groups.js';
 import * as guest from './views/guest.js';
 import * as wishlistPublic from './views/wishlist-public.js';
 import { mountOffline } from './views/offline.js';
@@ -30,6 +31,7 @@ const routes = [
   [/^#\/wishlist\/([\w-]{10,60})$/, wishlistPublic, ''],
   [/^#\/occasions$/, board, 'occasions'],
   [/^#\/overview$/, overview, 'overview'],
+  [/^#\/groups$/, groups, 'groups'],
   [/^#\/account$/, account, ''],
   [/^#\/admin$/, admin, ''],
   [/^#\/about$/, about, ''],
@@ -47,6 +49,7 @@ function footerLinks(me) {
     ? [
         ['#/', 'Mes proches'],
         ['#/occasions', 'Fêtes'],
+        ['#/groups', 'Groupes'],
         ['#/overview', 'Vue d’ensemble'],
         ['#/me', 'Mes envies'],
         ['#/account', 'Mon compte'],
@@ -77,6 +80,7 @@ function pageContext(hash, box) {
   }
   if (/^#\/occasions$/.test(hash)) return ['Fêtes', 'Suis l’avancement de chaque cadeau, les réservations et ton budget par fête.'];
   if (/^#\/overview$/.test(hash)) return ['Vue d’ensemble', 'Retrouve en un coup d’œil les cadeaux prévus, le budget par enfant, par fête et le total général.'];
+  if (/^#\/groups$/.test(hash)) return ['Groupes', 'Réunis les fiches d’une famille ou d’un groupe d’amis pour éviter les doublons.'];
   if (/^#\/p\/[^/]+\/sort$/i.test(hash)) return ['Trier des cartes', 'Réponds par oui, non ou peut-être pour préciser les goûts et voir le papier cadeau se remplir.'];
   const pm = /^#\/p\/[^/]+(?:\/(ideas|wishes|tastes|notebook|belongings|circle))?$/i.exec(hash);
   if (pm) {
@@ -109,16 +113,20 @@ function shell() {
     <a class="skip" href="#view">Aller au contenu</a>
     <header class="top">
       <a class="brand" href="#/" aria-label="${esc(state.about.name)}, accueil">${wordmark(state.about.name)}</a>
-      <nav class="nav" aria-label="Navigation principale">
-        ${
-          me
-            ? `<a href="#/" data-nav="home">Mes proches</a>
+      ${
+        me
+          ? `<nav class="nav" aria-label="Navigation principale">
+        <a href="#/" data-nav="home">Mes proches</a>
         <a href="#/occasions" data-nav="occasions">Fêtes</a>
-        <a href="#/overview" data-nav="overview">Vue d’ensemble</a>
-        <a href="#/me" data-self>Mes envies</a>
+      </nav>
+      <div class="top-actions">
         <button type="button" class="icon-btn nav-search" data-open-search aria-label="Rechercher partout (Ctrl+K)" title="Rechercher (Ctrl+K)">${icon('search')}</button>
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
+            <a href="#/groups" data-nav="groups">${icon('users')}Groupes</a>
+            <a href="#/overview" data-nav="overview">${icon('cards')}Vue d’ensemble</a>
+            <a href="#/me">${icon('heart')}Mes envies</a>
+            <hr class="menu-sep">
             <a href="#/account">${icon('gear')}Mon compte</a>
             ${me.user.role === 'admin' ? `<a href="#/admin">${icon('shield')}Administration</a>` : ''}
             <a href="#/about">${icon('info')}À propos</a>
@@ -126,10 +134,10 @@ function shell() {
             <button type="button" data-theme-switch>${icon('moon')}<span>${themeLabel()}</span></button>
             <button type="button" data-logout>${icon('logout')}Se déconnecter</button>
           </div>
-        </details>`
-            : `<a href="#/about">À propos</a><a href="#/">Se connecter</a>`
-        }
-      </nav>
+        </details>
+      </div>`
+          : `<nav class="nav" aria-label="Navigation principale"><a href="#/about">À propos</a><a href="#/">Se connecter</a></nav>`
+      }
     </header>
     <main id="view" tabindex="-1"></main>
     <footer class="foot">

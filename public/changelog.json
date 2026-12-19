@@ -1,5 +1,20 @@
 [
   {
+    "version": null,
+    "date": "2026-12-19",
+    "changes": [
+      "Groupes partagés (ex. « Famille ») administrés par leur créateur : bannière d’accueil en un clic, déduction automatique des liens de parenté, détection/fusion des doublons et étanchéité vis-à-vis des fiches hors groupe.",
+      "Option de partage réciproque de son propre profil lors de l’envoi d’une invitation individuelle."
+    ]
+  },
+  {
+    "version": "0.5.5",
+    "date": "2026-12-19",
+    "changes": [
+      "Bouton « Trier des cartes » directement à côté de la barre de saisie sur l’accueil et édition rapide de ses propres demandes."
+    ]
+  },
+  {
     "version": "0.5.4",
     "date": "2026-12-19",
     "changes": [

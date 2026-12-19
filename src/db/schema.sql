@@ -326,12 +326,44 @@ CREATE TABLE IF NOT EXISTS guest_links (
 );
 
 -- claim : « c'est ton profil » (usage unique). contribute : « aide-moi à le compléter ».
+-- share_self : sur un lien claim, donne aussi accès en retour au propre profil de la personne qui invite.
 CREATE TABLE IF NOT EXISTS invites (
   uuid       TEXT PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   kind       TEXT NOT NULL CHECK (kind IN ('claim', 'contribute')),
   author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  share_self INTEGER NOT NULL DEFAULT 0,
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Groupe partagé (ex. « Famille ») : seul l'administrateur (owner_id) ajoute ou retire des fiches.
+CREATE TABLE IF NOT EXISTS groups (
+  id         INTEGER PRIMARY KEY,
+  uuid       TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  owner_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS groups_owner ON groups (owner_id);
+
+-- Fiches réunies dans un groupe (avec ou sans compte relié).
+CREATE TABLE IF NOT EXISTS group_people (
+  group_id   INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  added_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (group_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS group_people_person ON group_people (person_id);
+
+-- Comptes invités ou actifs dans un groupe : 'pending' affiche la bannière sur l'accueil, 'joined' partage les fiches.
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id   INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'joined', 'declined')),
+  joined_at  TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS group_members_user ON group_members (user_id);

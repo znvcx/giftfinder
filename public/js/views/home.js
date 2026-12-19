@@ -7,6 +7,8 @@ import { enrich } from '../notes.js';
 import { mountCapture } from '../capture.js';
 import { rememberPeople } from '../outbox.js';
 import { feedbackButtons } from '../gifts.js';
+import { editWish } from '../wish.js';
+import { mountGroupInvites } from './groups.js';
 
 const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const to = (p) => `<a href="#/p/${p.id}/ideas">${esc(p.name)}</a>`;
@@ -146,18 +148,19 @@ const ORDER = {
 };
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-function mountShelf(box, people) {
+function mountShelf(box, people, groups = []) {
   let sort = localStorage.getItem(SORT_KEY);
   if (!Object.hasOwn(SORTS, sort)) sort = 'fete';
   let group = 'all';
   const sized = new Map(people.map((p, i) => [p.id, size(p, i)]));
   const activeGroups = Object.entries(GROUPS).filter(([k, [, fn]]) => k === 'all' || people.some(fn));
-  box.innerHTML = `<div class="shelf-head"><h2 class="h2" id="shelf-h">Mes proches</h2>${
+  const groupsBtn = `<a class="btn btn-sm" href="#/groups">${icon('users')}Groupes${groups.length ? ` (${groups.length})` : ''}</a>`;
+  box.innerHTML = `<div class="shelf-head"><h2 class="h2" id="shelf-h">Mes proches</h2><div class="shelf-tools">${
     people.length > 3
-      ? `<div class="shelf-tools"><label class="sr" for="shelf-find">Chercher un proche</label><span class="find">${icon('search')}<input id="shelf-find" type="search" placeholder="Chercher" autocomplete="off"></span>
-      <label class="sr" for="shelf-sort">Trier par</label><select id="shelf-sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
+      ? `<label class="sr" for="shelf-find">Chercher un proche</label><span class="find">${icon('search')}<input id="shelf-find" type="search" placeholder="Chercher" autocomplete="off"></span>
+      <label class="sr" for="shelf-sort">Trier par</label><select id="shelf-sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select>`
       : ''
-  }</div>${
+  }${groupsBtn}</div></div>${
     activeGroups.length > 2
       ? `<div class="group-chips" role="group" aria-label="Filtrer par groupe">${activeGroups.map(([k, [l]]) => `<button type="button" class="chip-btn" data-group="${k}" aria-pressed="${k === group}">${l}</button>`).join('')}</div>`
       : ''
@@ -212,12 +215,27 @@ function mountShelf(box, people) {
   };
 }
 
+const MINE_LIMIT = 3;
+
 /** Ses propres demandes, rappelées sous la barre de saisie. */
 function paintMine(box, self, wishes) {
-  const more = wishes.length - 6;
+  const shown = wishes.slice(0, MINE_LIMIT);
+  const more = wishes.length > MINE_LIMIT;
   box.innerHTML = wishes.length
-    ? `<div class="mine"><b>Tes demandes</b>${wishes.slice(0, 6).map((w) => `<span class="chip">${esc(w.title)}</span>`).join('')}<a href="#/p/${self.id}/wishes">${more > 0 ? `Voir les ${more} autres` : 'Modifier'}</a></div>`
+    ? `<div class="mine"><b>Tes demandes</b>${shown.map((w) => `<button type="button" class="chip" data-wish="${esc(w.id)}">${esc(w.title)}</button>`).join('')}${more ? '<span class="mine-more" aria-label="Autres demandes">…</span>' : ''}<a href="#/p/${self.id}/wishes">Afficher</a></div>`
     : '';
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-wish]');
+    if (!b) return;
+    const w = wishes.find((x) => x.id === b.dataset.wish);
+    if (!w) return;
+    editWish(self.id, w, (r) => {
+      self.wishes = r.wishes;
+      paintMine(box, self, r.wishes);
+      $(`[data-wish="${w.id}"]`, box)?.focus({ preventScroll: true });
+      toast('Demande modifiée.');
+    });
+  };
 }
 
 function openCardSort(people, self, selectedWho) {
@@ -253,7 +271,8 @@ function openCardSort(people, self, selectedWho) {
 }
 
 export async function render(root) {
-  const { people, self, christmasIn, customEvents = [], asks, question } = await api.get('/home');
+  const { people, self, groups = [], groupInvites = [], christmasIn, customEvents = [], asks, question } = await api.get('/home');
+  const adminGroups = groups.filter((g) => g.isOwner);
   rememberPeople(people, self);
   const capture = '<div data-capture></div><div data-mine></div>';
   const mount = (onPerson) => {
@@ -263,21 +282,25 @@ export async function render(root) {
       people,
       self,
       onPerson,
-      onWishes: (w) => paintMine(mine, self, w),
+      onWishes: (w) => {
+        self.wishes = w;
+        paintMine(mine, self, w);
+      },
       onSort: (who) => openCardSort(people, self, who),
     });
   };
 
   if (!people.length) {
     // Un proche a déjà relié ce compte à un profil : ses envies passent avant la création d'un premier profil.
-    root.innerHTML = `${self.followed ? capture : ''}<section class="first">
+    root.innerHTML = `<div data-group-invites></div>${self.followed ? capture : ''}<section class="first">
       <div class="first-text">
         <h1 class="h1">À qui veux-tu faire plaisir ?</h1>
         <p class="lede">Commence par une personne. Son papier cadeau est uni : il se remplira de motifs à mesure que tu notes ce qu’elle aime.</p>
-        <form class="panel" data-new>${personForm()}<div data-interests></div><button class="btn btn-main btn-big">Créer son profil</button></form>
+        <form class="panel" data-new>${personForm(null, { adminGroups })}<div data-interests></div><button class="btn btn-main btn-big">Créer son profil</button></form>
       </div>
       <div class="first-art" aria-hidden="true"><div class="parcel" style="--pw:min(340px,70vw);--ph:min(380px,80vw)" data-blank></div></div>
     </section>${self.followed ? '' : capture}`;
+    mountGroupInvites($('[data-group-invites]', root), groupInvites, () => render(root));
     mount();
     const draw = () => ($('[data-blank]', root).innerHTML = parcel({ id: 'blank', name: $('[name=name]', root).value.trim() || 'Qui ?', palette: 0, motifs: {} }));
     draw();
@@ -289,6 +312,7 @@ export async function render(root) {
 
   const o = occasion(people, christmasIn, customEvents);
   root.innerHTML = `
+    <div data-group-invites></div>
     <section class="now">
       <h1 class="h1">${esc(o.title)}</h1>
       <p class="lede">${o.text}</p>
@@ -297,14 +321,15 @@ export async function render(root) {
     <div data-asks></div>
     <div data-question></div>
     <section class="shelf" aria-labelledby="shelf-h"></section>`;
+  mountGroupInvites($('[data-group-invites]', root), groupInvites, () => render(root));
   mountAsks($('[data-asks]', root), asks);
   // Une chose à la fois : la question de la semaine attend que les cadeaux offerts aient leur réponse.
   if (!asks.length) mountQuestion($('[data-question]', root), question);
-  mount(mountShelf($('.shelf', root), people));
+  mount(mountShelf($('.shelf', root), people, groups));
 
   $('.shelf', root).addEventListener('click', (e) => {
     if (!e.target.closest('[data-add]')) return;
-    const d = dialog(`<h2 class="h2">Ajouter quelqu’un</h2><form data-new>${personForm()}<div data-interests></div><button class="btn btn-main">Créer son profil</button></form>`, 'Ajouter quelqu’un');
+    const d = dialog(`<h2 class="h2">Ajouter quelqu’un</h2><form data-new>${personForm(null, { adminGroups })}<div data-interests></div><button class="btn btn-main">Créer son profil</button></form>`, 'Ajouter quelqu’un');
     const read = mountInterests($('[data-interests]', d));
     $('form', d).addEventListener('submit', async (ev) => {
       if (await create(ev, read)) d.close();

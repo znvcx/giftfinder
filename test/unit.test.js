@@ -361,3 +361,32 @@ test('images : format vérifié, métadonnées supprimées et scripts en fin de 
   assert.throws(() => sanitizeImage(jpeg, 'image/png'), { status: 400 });
   assert.throws(() => sanitizeImage(Buffer.from('<html><script>x</script></html>')), { status: 400 });
 });
+
+test('groupes : déduction des liens de parenté et réciprocité', async () => {
+  const { inverseRelation, deduceRelation } = await import('../src/services/groups.js');
+  assert.equal(inverseRelation('conjoint'), 'conjoint');
+  assert.equal(inverseRelation('enfant'), 'parent');
+  assert.equal(inverseRelation('parent'), 'enfant');
+  assert.equal(inverseRelation('fratrie'), 'fratrie');
+  assert.equal(inverseRelation('grand-parent'), 'petit-enfant');
+  assert.equal(inverseRelation('petit-enfant'), 'grand-parent');
+  assert.equal(inverseRelation('ami'), 'ami');
+  assert.equal(inverseRelation('collegue'), 'collegue');
+
+  // Du point de vue du conjoint : les enfants restent des enfants, la belle-famille est « famille ».
+  assert.equal(deduceRelation('conjoint', 'enfant'), 'enfant');
+  assert.equal(deduceRelation('conjoint', 'parent'), 'famille');
+
+  // Du point de vue d'un enfant : l'autre parent est « parent », les frères et sœurs « fratrie », les parents de l'admin « grand-parent ».
+  assert.equal(deduceRelation('enfant', 'conjoint'), 'parent');
+  assert.equal(deduceRelation('enfant', 'enfant'), 'fratrie');
+  assert.equal(deduceRelation('enfant', 'parent'), 'grand-parent');
+
+  // Du point de vue d'un grand-parent : les enfants de l'admin sont ses petits-enfants.
+  assert.equal(deduceRelation('parent', 'enfant'), 'petit-enfant');
+  assert.equal(deduceRelation('parent', 'fratrie'), 'enfant');
+
+  // Collègues et amis restent dans leur sphère.
+  assert.equal(deduceRelation('ami', 'ami'), 'ami');
+  assert.equal(deduceRelation('collegue', 'collegue'), 'collegue');
+});

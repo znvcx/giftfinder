@@ -1,6 +1,6 @@
 // Onglet « Partage » : qui complète ce profil, les invitations, et les réglages de la fiche.
 import { api } from '../api.js';
-import { esc, icon, $, agoDate, busy, de, toast, copyText, appUrl, confirmBox } from '../ui.js';
+import { esc, icon, $, agoDate, busy, de, listWords, toast, copyText, appUrl, confirmBox } from '../ui.js';
 import { PALETTES } from '../paper.js';
 import { personForm, readPersonForm } from './person-form.js';
 
@@ -8,7 +8,7 @@ export async function mount(root, ctx) {
   const { id, self } = ctx;
   let { invites, guest } = await api.get(`/people/${id}/invites`);
   const others = self ? [] : ((await api.get('/home').catch(() => ({ people: [] }))).people || []).filter((x) => x.id !== id);
-  let { circle } = ctx;
+  let { circle, groups = [] } = ctx;
   let link = null;
   let guestUrl = '';
   const n = esc(ctx.p.name);
@@ -19,9 +19,36 @@ export async function mount(root, ctx) {
   const inviteCard = (kind, title, text, action) => {
     const live = invites.find((i) => i.kind === kind);
     const shown = link?.kind === kind;
+    const defaultShareSelf = live ? !!live.shareSelf : ctx.p.relation !== 'collegue';
+    const inGroups = kind === 'claim' ? groups.filter((g) => g.included) : [];
     return `<section class="card" data-kind="${kind}"><h2 class="h2">${title}</h2><p>${text}</p>
+      ${inGroups.length ? `<p class="after">En reliant son compte, ${n} recevra aussi une bannière sur son accueil pour rejoindre ${inGroups.map((g) => `« ${esc(g.name)} »`).join(', ')}.</p>` : ''}
+      ${kind === 'claim' && !shown ? `<label class="tick"><input type="checkbox" data-share-self ${defaultShareSelf ? 'checked' : ''}><span>Lui donner aussi accès à mon propre profil<small>${n} verra ma fiche sur son étagère dès son inscription.</small></span></label>` : ''}
       ${shown ? `<div class="linkbox"><input readonly value="${esc(link.url)}" aria-label="Lien d’invitation"><button type="button" class="btn btn-main btn-sm" data-copy>${icon('copy')}Copier</button></div><p class="after">Valable 14 jours${kind === 'claim' ? ', pour une seule personne' : ''}. Envoie-le par le moyen que tu veux.</p>` : ''}
       <div class="row">${shown ? '' : `<button type="button" class="btn btn-main" data-invite>${live ? 'Créer un nouveau lien' : action}</button>`}${live || shown ? '<button type="button" class="link" data-cancel>Annuler l’invitation</button>' : ''}</div></section>`;
+  };
+
+  const groupsCard = () => {
+    const adminGroups = groups.filter((g) => g.isOwner);
+    const memberGroups = groups.filter((g) => !g.isOwner && g.included);
+    if (!adminGroups.length && !memberGroups.length) {
+      return `<section class="card"><h2 class="h2">Groupes partagés</h2>
+        <p>Réunis ta famille ou un cercle d’amis dans un groupe pour que chacun voie les fiches des autres sans tout recréer.</p>
+        <a class="btn" href="#/groups">${icon('users')}Créer un groupe</a></section>`;
+    }
+    return `<section class="card"><h2 class="h2">Groupes partagés</h2>
+      ${
+        adminGroups.length
+          ? `<div class="group-toggles">${adminGroups
+              .map(
+                (g) =>
+                  `<label class="tick"><input type="checkbox" data-toggle-group="${esc(g.id)}" ${g.included ? 'checked' : ''}><span>Inclure dans « ${esc(g.name)} »<small>${self ? 'Les membres du groupe verront ton profil.' : `Tous les membres du groupe verront la fiche ${esc(de(ctx.p.name))}.`}</small></span></label>`
+              )
+              .join('')}</div>`
+          : ''
+      }
+      ${memberGroups.length ? `<p class="after">Partagé via ${listWords(memberGroups.map((g) => `« ${esc(g.name)} »`))} (seul l’administrateur du groupe peut modifier ses membres).</p>` : ''}
+      <a class="btn btn-sm" href="#/groups">${icon('users')}Gérer les groupes</a></section>`;
   };
 
   const guestCard = () => `<section class="card"><h2 class="h2">Demander à ${n}, sans compte</h2>
@@ -39,6 +66,7 @@ export async function mount(root, ctx) {
             : guestCard() + inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
       }
       ${inviteCard('contribute', self ? 'Inviter tes proches' : 'Inviter un proche à t’aider', self ? 'Ils verront tes goûts et ce que tu as déjà, et pourront préparer leurs surprises entre eux.' : `Un frère, une amie, un grand-parent : à plusieurs, on connaît mieux ${n}. Vous partagerez notes, idées et réservations, ce qui évite aussi d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
+      ${groupsCard()}
       <section class="card"><h2 class="h2">${self ? 'Qui prépare tes cadeaux' : 'Qui complète ce profil'}</h2>
         ${circle.length ? `<ul class="people">${circle.map((m) => `<li data-user="${m.id}"><span>${esc(m.name)}${m.me ? ' (toi)' : ''}${m.owner && !self ? '<small>a créé le profil</small>' : ''}</span>${ctx.canManage && !m.me ? `<button type="button" class="link" data-remove>Retirer</button>` : ''}</li>`).join('')}</ul>` : '<p>Personne pour l’instant.</p>'}
       </section>
@@ -79,7 +107,8 @@ export async function mount(root, ctx) {
       });
     else if (b.hasAttribute('data-invite'))
       busy(b, async () => {
-        const r = await api.post(`/people/${id}/invites`, { kind });
+        const shareSelf = kind === 'claim' ? !!$('[data-share-self]', b.closest('[data-kind]'))?.checked : false;
+        const r = await api.post(`/people/${id}/invites`, { kind, shareSelf });
         invites = [...invites.filter((i) => i.kind !== kind), r];
         link = { kind, url: appUrl(r.path) };
         paint();
@@ -134,5 +163,35 @@ export async function mount(root, ctx) {
       paint();
       toast('Enregistré.');
     });
+  });
+  box.addEventListener('change', async (e) => {
+    const cb = e.target.closest('[data-toggle-group]');
+    if (!cb) return;
+    const gid = cb.dataset.toggleGroup;
+    const g = groups.find((x) => x.id === gid);
+    if (!g) return;
+    const add = cb.checked;
+    if (!add && !self) {
+      const ok = await confirmBox(`Retirer ${ctx.p.name} du groupe « ${g.name} » ? Ses accès liés uniquement à ce groupe seront retirés.`, 'Retirer');
+      if (!ok) {
+        cb.checked = true;
+        return;
+      }
+    }
+    cb.disabled = true;
+    try {
+      if (add) await api.post(`/groups/${gid}/people`, { personId: id });
+      else await api.del(`/groups/${gid}/people/${id}`);
+      ({ circle, groups } = await api.get(`/people/${id}`));
+      ctx.circle = circle;
+      ctx.groups = groups;
+      paint();
+      toast(add ? `Ajouté au groupe « ${g.name} ».` : `Retiré du groupe « ${g.name} ».`);
+    } catch (err) {
+      cb.checked = !add;
+      toast(err?.message || String(err), { kind: 'error' });
+    } finally {
+      cb.disabled = false;
+    }
   });
 }

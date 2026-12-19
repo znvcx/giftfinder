@@ -37,7 +37,7 @@ let unrolled = null;
 
 export async function render(root, id, tab) {
   const data = await api.get(`/people/${id}`);
-  const ctx = { id, p: data.person, circle: data.circle, canManage: data.canManage, self: data.person.as === 'self' };
+  const ctx = { id, p: data.person, circle: data.circle, groups: data.groups || [], canManage: data.canManage, self: data.person.as === 'self' };
   const keys = ctx.self ? ['wishes', 'tastes', 'belongings', 'notebook', 'circle'] : ['ideas', 'tastes', 'notebook', 'belongings', 'circle'];
   const label = (k) => (k === 'belongings' ? (ctx.self ? 'J’ai déjà' : 'Déjà là') : TABS[k][0]);
   const current = keys.includes(tab) ? tab : keys[0];
