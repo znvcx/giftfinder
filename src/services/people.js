@@ -154,6 +154,31 @@ export function daysUntil(mmdd, today = new Date()) {
   return Math.round((t - t0) / 86_400_000);
 }
 
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+const todayUTC = (today = new Date()) => Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+/** Jours restants avant une date AAAA-MM-JJ ; négatif si elle est passée. */
+export const daysTo = (iso, today) => Math.round((Date.parse(iso) - todayUTC(today)) / 86_400_000);
+/** Une fête reste proposée un mois après sa date : on offre parfois en retard, et on note après coup. */
+export const GRACE = 30;
+
+/** Les fêtes d'une personne, de la plus proche à la plus lointaine : { event, kind, on, in }. past : aussi celles du mois écoulé. */
+export function eventsOf(p, { past = false, today = new Date() } = {}) {
+  const t0 = todayUTC(today);
+  const out = [];
+  for (const [kind, mmdd] of [['noel', '12-25'], ['anniversaire', p.birthday]]) {
+    if (!mmdd) continue;
+    const next = t0 + daysUntil(mmdd, today) * 86_400_000;
+    const at = [next];
+    const [m, d] = mmdd.split('-').map(Number);
+    if (past) at.push(Date.UTC(new Date(next).getUTCFullYear() - 1, m - 1, d));
+    for (const t of at) {
+      const left = Math.round((t - t0) / 86_400_000);
+      if (left >= -GRACE) out.push({ event: `${kind}:${isoDay(t)}`, kind, on: isoDay(t), in: left });
+    }
+  }
+  return out.sort((a, b) => a.in - b.in);
+}
+
 /** Ce que l'interface affiche d'une personne. */
 export function publicPerson(p) {
   const t = tastes(p);
@@ -173,6 +198,11 @@ export function publicPerson(p) {
     const { adultOk, ...age } = ageOf(p, t);
     const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') GROUP BY s`, p.id).map((r) => [r.s, r.n]));
     Object.assign(out, { relation: p.relation, relationLabel: RELATIONS[p.relation] || '', role: p.role, claimed: !!p.self_user_id, ageShift: p.age_shift, age, wishes: n.wish || 0, kept: n.kept || 0, reserved: n.reserved || 0 });
+    // gifts : cadeaux prévus ou déjà offerts pour cette fête précise.
+    const ready = Object.fromEntries(q.all("SELECT event, COUNT(*) AS n FROM ideas WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') GROUP BY event", p.id).map((r) => [r.event, r.n]));
+    // recent : fêtes du mois écoulé, pour un cadeau offert en retard.
+    out.recent = eventsOf(p, { past: true }).filter((e) => e.in < 0);
+    out.events = eventsOf(p).map((e) => ({ ...e, gifts: ready[e.event] || 0 }));
   }
   return out;
 }

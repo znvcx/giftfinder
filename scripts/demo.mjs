@@ -66,4 +66,20 @@ for (const f of FAMILY) {
     await call('PATCH', `${u}/ideas/${ideas[1].id}`, { status: 'kept' });
   }
 }
+// De quoi montrer le suivi : un cadeau acheté, un autre offert il y a peu, une question de la semaine, un budget.
+const { q } = await import('../src/db/index.js');
+const { people } = await call('GET', '/home');
+const one = (name) => people.find((p) => p.name === name);
+const keep = async (name, title, ...steps) => {
+  const u = `/people/${one(name).id}/ideas`;
+  const { ideas } = await call('POST', `${u}/own`, { title });
+  const { id } = ideas.find((i) => i.title === title);
+  for (const body of steps) await call('PATCH', `${u}/${id}`, body);
+  return id;
+};
+await keep('Léa', 'Stage de raku', { status: 'reserved' }, { event: one('Léa').events.find((e) => e.kind === 'noel').event, progress: 'bought', paid: 85 });
+const given = await keep('Alexandre', 'Jeu de société coopératif', { status: 'reserved' }, { event: 'autre', status: 'given' });
+q.run("UPDATE ideas SET updated_at = datetime('now', '-4 days') WHERE uuid = ?", given);
+q.run("UPDATE people SET created_at = datetime('now', '-40 days') WHERE self_user_id IS NULL");
+await call('PUT', '/board/budget', { event: one('Léa').events.find((e) => e.kind === 'noel').event, amount: 300 });
 console.log('  Compte de démonstration : demo@exemple.org, mot de passe « papier ciseaux ruban ».\n');

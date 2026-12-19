@@ -9,7 +9,7 @@ export const state = {
 };
 
 /** Pages lisibles sans compte. */
-export const isPublicPage = (hash) => /^#\/(a-propos$|invitation\/|nouveau-mot-de-passe\/)/.test(hash);
+export const isPublicPage = (hash) => /^#\/(a-propos$|invitation\/|repondre\/|nouveau-mot-de-passe\/)/.test(hash);
 
 /** Recharge le compte et la coque (connexion, déconnexion, changement de nom). */
 export const reboot = () => window.dispatchEvent(new CustomEvent('gf:boot'));

@@ -6,6 +6,7 @@ import { db, q } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from './lib/auth.js';
 import { router as authRoutes, adminExists, CURRENCIES } from './routes/auth.js';
 import { router as peopleRoutes } from './routes/people.js';
+import { router as guestRoutes } from './routes/guest.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { PUBLIC_TREE } from './data/taxonomy.js';
@@ -76,6 +77,8 @@ api.get('/invites/:token', (req, res) => {
   const i = findInvite(req.params.token);
   res.json({ kind: i.kind, person: i.person_name, from: i.author_name });
 });
+
+api.use('/guest', guestRoutes);
 
 api.use(requireAuth);
 api.post('/invites/:token/accept', (req, res) => {

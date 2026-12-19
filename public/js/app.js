@@ -1,7 +1,8 @@
 import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
-import { esc, icon, $, $$, toastError, wordmark } from './ui.js';
+import { esc, icon, $, $$, confirmBox, plural, toast, toastError, wordmark } from './ui.js';
 import { install, isInstalled } from './pwa.js';
+import { clearDevice, flush, knownPeople, pending } from './outbox.js';
 import * as auth from './views/auth.js';
 import * as home from './views/home.js';
 import * as person from './views/person.js';
@@ -11,6 +12,9 @@ import * as account from './views/account.js';
 import * as admin from './views/admin.js';
 import * as about from './views/about.js';
 import * as reset from './views/reset.js';
+import * as board from './views/board.js';
+import * as guest from './views/guest.js';
+import { mountOffline } from './views/offline.js';
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -19,6 +23,8 @@ const routes = [
   [new RegExp(`^#/p/${ID}(?:/(idees|envies|gouts|carnet|objets|cercle))?$`, 'i'), person, ''],
   [/^#\/invitation\/([\w-]{10,60})$/, invite, ''],
   [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset, ''],
+  [/^#\/repondre\/([\w-]{10,60})$/, guest, ''],
+  [/^#\/fetes$/, board, 'fetes'],
   [/^#\/compte$/, account, ''],
   [/^#\/admin$/, admin, ''],
   [/^#\/a-propos$/, about, ''],
@@ -40,6 +46,7 @@ function shell() {
         ${
           me
             ? `<a href="#/" data-nav="home">Mes proches</a>
+        <a href="#/fetes" data-nav="fetes">Fêtes</a>
         <a href="#/moi" data-self>Mes envies</a>
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
@@ -68,7 +75,11 @@ function shell() {
     $('span', e.currentTarget).textContent = themeLabel();
   });
   $('[data-logout]')?.addEventListener('click', async () => {
+    await flush().catch(() => {});
+    const n = pending().length;
+    if (n && !(await confirmBox(`${plural(n, 'ajout attend', 'ajouts attendent')} encore le réseau sur cet appareil. Se déconnecter les efface.`, 'Se déconnecter'))) return;
     await api.post('/auth/logout').catch(() => {});
+    clearDevice();
     state.me = null;
     location.hash = '#/';
     boot();
@@ -136,7 +147,28 @@ async function show(view, args, hash, nav) {
   document.title = h && hash !== '#/' ? `${h.textContent.trim()}, ${state.about.name}` : state.about.name;
 }
 
+/** Sans réseau, mais déjà venu sur cet appareil : de quoi noter quand même. */
+function offline(err) {
+  const known = err.status === 0 && !/^#\/(repondre|invitation)\//.test(location.hash) && knownPeople();
+  if (!known) throw err;
+  state.about = { name: known.name, version: '', relations: {}, currencies: [] };
+  state.me = { user: known.user, ai: { available: false }, instance: {} };
+  const stop = mountOffline(app, known, async () => {
+    await api.get('/about');
+    stop();
+    await boot();
+  });
+}
+
 export async function boot() {
+  try {
+    await start();
+  } catch (err) {
+    offline(err);
+  }
+}
+
+async function start() {
   state.about = await api.get('/about');
   state.me = await api.get('/auth/me').catch((err) => {
     if (err.status === 401) return null;
@@ -144,7 +176,19 @@ export async function boot() {
   });
   shell();
   await navigate();
+  sendWaiting();
 }
+
+/** Envoie ce qui a été noté sans réseau, puis rafraîchit l'accueil s'il est à l'écran. */
+async function sendWaiting() {
+  if (!state.me || !state.about?.version) return;
+  const n = await flush().catch(() => 0);
+  if (!n) return;
+  toast(`${plural(n, 'ajout noté', 'ajouts notés')} sans réseau, maintenant ${n > 1 ? 'enregistrés' : 'enregistré'}.`);
+  if (!$('#jot-text')?.value) navigate().catch(toastError);
+}
+window.addEventListener('online', sendWaiting);
+setInterval(sendWaiting, 30_000);
 
 window.addEventListener('hashchange', () => navigate().catch(toastError));
 window.addEventListener('gf:boot', () => boot().catch(toastError));

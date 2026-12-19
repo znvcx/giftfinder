@@ -1,14 +1,15 @@
 // Onglet « Partage » : qui complète ce profil, les invitations, et les réglages de la fiche.
 import { api } from '../api.js';
-import { esc, icon, $, busy, de, toast, copyText, appUrl, confirmBox } from '../ui.js';
+import { esc, icon, $, agoDate, busy, de, toast, copyText, appUrl, confirmBox } from '../ui.js';
 import { PALETTES } from '../paper.js';
 import { personForm, readPersonForm } from './person-form.js';
 
 export async function mount(root, ctx) {
   const { id, self } = ctx;
-  let { invites } = await api.get(`/people/${id}/invites`);
+  let { invites, guest } = await api.get(`/people/${id}/invites`);
   let { circle } = ctx;
   let link = null;
+  let guestUrl = '';
   const n = esc(ctx.p.name);
 
   root.innerHTML = '<div class="circle"></div>';
@@ -22,6 +23,11 @@ export async function mount(root, ctx) {
       <div class="row">${shown ? '' : `<button type="button" class="btn btn-main" data-invite>${live ? 'Créer un nouveau lien' : action}</button>`}${live || shown ? '<button type="button" class="link" data-cancel>Annuler l’invitation</button>' : ''}</div></section>`;
   };
 
+  const guestCard = () => `<section class="card"><h2 class="h2">Demander à ${n}, sans compte</h2>
+      <p>Un lien ouvre une question et dix cartes à trier. Deux minutes, rien à installer, et ${n} ne voit aucune de tes idées.</p>
+      ${guestUrl ? `<div class="linkbox"><input readonly value="${esc(guestUrl)}" aria-label="Lien pour répondre sans compte"><button type="button" class="btn btn-main btn-sm" data-guest-copy>${icon('copy')}Copier</button></div><p class="after">Valable un mois. Envoie-le seulement à ${n} : les réponses seront notées comme venant de sa part.</p>` : guest ? `<p class="after">${guest.usedAt ? `Des réponses sont arrivées le ${esc(agoDate(guest.usedAt))}.` : 'Un lien est en attente de réponse.'}</p>` : ''}
+      <div class="row">${guestUrl ? '' : `<button type="button" class="btn btn-main" data-guest>${guest ? 'Créer un nouveau lien' : 'Créer le lien'}</button>`}${guest || guestUrl ? '<button type="button" class="link" data-guest-off>Désactiver le lien</button>' : ''}</div></section>`;
+
   const paint = () => {
     box.innerHTML = `
       ${
@@ -29,7 +35,7 @@ export async function mount(root, ctx) {
           ? ''
           : ctx.p.claimed
             ? `<section class="card"><h2 class="h2">${n} a relié son compte</h2><p>${n} complète ses goûts de son côté. Ce que tu écris ici, tes idées et tes réservations lui restent invisibles.</p></section>`
-            : inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
+            : guestCard() + inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
       }
       ${inviteCard('contribute', self ? 'Inviter tes proches' : 'Inviter un proche à t’aider', self ? 'Ils verront tes goûts et ce que tu as déjà, et pourront préparer leurs surprises entre eux.' : `Un frère, une amie, un grand-parent : à plusieurs, on connaît mieux ${n}. Vous partagerez notes, idées et réservations, ce qui évite aussi d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
       <section class="card"><h2 class="h2">${self ? 'Qui prépare tes cadeaux' : 'Qui complète ce profil'}</h2>
@@ -48,13 +54,28 @@ export async function mount(root, ctx) {
     const b = e.target.closest('button');
     const kind = b?.closest('[data-kind]')?.dataset.kind;
     if (!b) return;
-    if (b.hasAttribute('data-invite'))
+    if (b.hasAttribute('data-guest'))
+      busy(b, async () => {
+        guestUrl = appUrl((await api.post(`/people/${id}/guest`)).path);
+        paint();
+        $('.linkbox input', box).select();
+      });
+    else if (b.hasAttribute('data-guest-copy')) toast((await copyText(guestUrl)) ? 'Lien copié.' : 'La copie est bloquée par le navigateur : sélectionne le lien et copie-le à la main.');
+    else if (b.hasAttribute('data-guest-off'))
+      busy(b, async () => {
+        await api.del(`/people/${id}/guest`);
+        guest = null;
+        guestUrl = '';
+        paint();
+        toast('Le lien ne marche plus. Les réponses déjà données restent.');
+      });
+    else if (b.hasAttribute('data-invite'))
       busy(b, async () => {
         const r = await api.post(`/people/${id}/invites`, { kind });
         invites = [...invites.filter((i) => i.kind !== kind), r];
         link = { kind, url: appUrl(r.path) };
         paint();
-        const field = $('.linkbox input', box);
+        const field = $(`[data-kind="${kind}"] .linkbox input`, box);
         field.focus();
         field.select();
       });

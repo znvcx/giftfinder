@@ -102,5 +102,5 @@ export function rateLimit(key, max = 10, windowMs = 15 * 60_000, message = 'Trop
 setInterval(() => {
   const t = Date.now();
   for (const [k, e] of attempts) if (t > e.until) attempts.delete(k);
-  for (const table of ['sessions', 'reset_tokens', 'invites']) q.run(`DELETE FROM ${table} WHERE expires_at <= ?`, now());
+  for (const table of ['sessions', 'reset_tokens', 'invites', 'guest_links']) q.run(`DELETE FROM ${table} WHERE expires_at <= ?`, now());
 }, 10 * 60_000).unref();

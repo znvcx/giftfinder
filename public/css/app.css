@@ -148,7 +148,7 @@ select { appearance: none; padding-right: 2.2rem; background-image: url("data:im
 .tick { display: flex; gap: 0.7rem; align-items: flex-start; }
 .tick input { width: 1.3rem; height: 1.3rem; margin-top: 0.15rem; accent-color: var(--action); flex: none; }
 .tick small { display: block; }
-form:not(.jot, .ask-form, .inline-form, .more, .note-form) { display: grid; gap: 1.1rem; }
+form:not(.jot, .ask-form, .inline-form, .more, .note-form, .fest-budget, .pot-form, .question) { display: grid; gap: 1.1rem; }
 form > .btn { justify-self: start; }
 .panel { background: var(--feuille); border-radius: 6px; padding: clamp(1.2rem, 3vw, 2rem); }
 .panel input, .panel select, .card input, .card select, .dialog input, .dialog select { background-color: var(--champ); }
@@ -181,9 +181,8 @@ form > .btn { justify-self: start; }
 .now { padding: clamp(1.5rem, 5vw, 3.5rem) var(--gutter) 0; display: grid; gap: 0.7rem; }
 .jot { margin: clamp(1.6rem, 4vw, 2.6rem) var(--gutter) 0; display: grid; gap: 0.6rem; }
 .jot-ask { font: 650 var(--t-md) / 1.4 var(--text); }
-.jot-line { display: grid; grid-template-columns: minmax(7rem, auto) minmax(11rem, auto) 1fr auto; background: var(--feuille); border: 2px solid var(--bord); border-radius: 8px; }
-.jot-line select, .jot-line input { border: 0 !important; background-color: transparent !important; min-height: 3.6rem; font-size: 1.12rem; }
-.jot-line select { font-weight: 700; border-right: 2px solid var(--trait) !important; border-radius: 6px 0 0 6px; }
+.jot-line { display: grid; grid-template-columns: 1fr auto; background: var(--feuille); border: 2px solid var(--bord); border-radius: 8px; }
+.jot-line input { border: 0 !important; background-color: transparent !important; min-height: 3.6rem; font-size: 1.12rem; }
 .jot-line .btn { margin: 0.35rem; }
 .jot-out { min-height: 1.6em; }
 .shelf { padding: clamp(1.5rem, 4vw, 3rem) 0 0; overflow-x: clip; }
@@ -453,10 +452,6 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
   .menu summary span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .menu summary { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
   .menu summary .i { width: 1.6rem; height: 1.6rem; }
-  .jot-line { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); }
-  .jot-line select { border-bottom: 2px solid var(--trait) !important; border-radius: 0; }
-  .jot-line select:nth-of-type(2) { border-right: 0 !important; }
-  .jot-line input, .jot-line .btn { grid-column: 1 / -1; }
   .pile { display: grid; grid-template-columns: 1fr 1fr; align-items: end; row-gap: 2rem; padding: 0; }
   .pile .parcel { width: 100%; height: calc(var(--ph) * 0.78); }
   .pile .parcel-link { width: 100%; }
@@ -519,7 +514,6 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .model-field select:disabled { color: var(--encre-2); }
 
 /* ---------------------------------------------------------------- cadeaux demandés */
-.jot-me .jot-line { grid-template-columns: minmax(11rem, auto) 1fr auto; }
 .jot-out:empty { display: none; }
 [data-learned] { margin: 0.8rem 0 0; }
 .asked + [data-learned]:not(:empty) { margin: -1.4rem 0 2.4rem; }
@@ -529,11 +523,7 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .asked { margin-bottom: 2.4rem; display: grid; gap: 0.9rem; justify-items: start; }
 .asked > .keeps, .asked > form { width: 100%; }
 .things-do { display: flex; align-items: center; gap: 0.4rem; flex: none; }
-@media (max-width: 680px) {
-  .jot-me .jot-line { grid-template-columns: minmax(0, 1fr); }
-  .jot-me .jot-line select { border-right: 0 !important; }
-}
-[data-me] + .first { margin-top: 2.6rem; }
+[data-mine] + .first { margin-top: 2.6rem; }
 
 /* Cadeau demandé : lien, prix, image */
 .wish-more > summary { width: fit-content; padding: 0.35rem 0; text-decoration: underline; text-underline-offset: 0.2em; }
@@ -564,3 +554,89 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 .tree { margin: 1rem 0; }
 .tree ul { padding-left: 1.2rem; }
 .tree-row { display: flex; align-items: center; border-bottom: 1px solid var(--trait); }
+
+/* ---------------------------------------------------------------- saisie d'une phrase */
+.jot-read { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; }
+.jot-read select { width: auto; max-width: 100%; min-height: 2.75rem; padding-block: 0.3rem; }
+.jot-what { overflow-wrap: anywhere; min-width: 0; }
+.mine { margin: 0.8rem var(--gutter) 0; }
+.waiting { display: grid; max-width: 46rem; }
+.waiting:empty { display: none; }
+.waiting li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--trait); overflow-wrap: anywhere; }
+.waiting small { display: block; }
+.offline-again { margin: 2rem var(--gutter) 0; }
+
+/* ---------------------------------------------------------------- ce qu'il reste à dire, question de la semaine */
+.asks { margin: 2rem var(--gutter) 0; display: grid; max-width: 62rem; border-bottom: 1px solid var(--trait); }
+.asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 2rem; padding: 0.9rem 0; border-top: 1px solid var(--trait); }
+.asks p { flex: 1 1 18rem; overflow-wrap: anywhere; }
+.question { margin: 2rem var(--gutter) 0; display: grid; gap: 0.5rem; justify-items: start; max-width: 40rem; }
+.question-line { display: flex; gap: 0.5rem; width: 100%; }
+.question-line input { flex: 1; min-width: 0; }
+.btn[aria-pressed='true'] { background: var(--choix); border-color: var(--choix); color: var(--sur-choix); }
+
+/* ---------------------------------------------------------------- étagère : chercher, trier */
+.shelf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem 2rem; padding: 0 var(--gutter); margin-bottom: 2rem; }
+.shelf-tools { display: flex; gap: 0.6rem; }
+.shelf-tools .find input { width: 12rem; }
+.shelf-tools select { width: auto; }
+.shelf-none { padding: 1rem var(--gutter); }
+
+/* ---------------------------------------------------------------- suivi d'un cadeau */
+.idea-quick { color: var(--encre-2); }
+.tweaks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; font-size: var(--t-sm); color: var(--encre-2); }
+.tweaks .link { min-height: 2.5rem; color: var(--encre); }
+.kept .idea-do { max-width: 26rem; justify-content: flex-end; }
+.plan { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin-top: 0.6rem; font-size: var(--t-sm); }
+.plan label { display: flex; align-items: center; gap: 0.5rem; }
+.plan select, .plan input:not([type=checkbox], [type=radio]) { width: auto; min-height: 2.5rem; padding-block: 0.25rem; }
+.plan input:not([type=checkbox], [type=radio]), .pot-form input:not([type=checkbox], [type=radio]) { width: 6rem; min-height: 2.5rem; }
+.pot { margin-top: 0.8rem; display: grid; gap: 0.5rem; }
+.pot-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; font-size: var(--t-sm); }
+.liked { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-top: 0.5rem; }
+
+/* ---------------------------------------------------------------- les fêtes */
+.fests { padding: clamp(1.5rem, 5vw, 3.5rem) var(--gutter) 0; display: grid; gap: 2.6rem; justify-items: start; }
+.fest { width: 100%; max-width: 68rem; display: grid; gap: 1rem; }
+.fest-sums { display: grid; gap: 0.5rem; max-width: 40rem; }
+.fest-budget { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; font-size: var(--t-sm); }
+.fest-budget input:not([type=checkbox], [type=radio]) { width: 9rem; min-height: 2.5rem; }
+.budget { display: flex; height: 0.9rem; border-radius: 4px; overflow: hidden; background: var(--sol-2); }
+.budget span { background: var(--action); }
+.budget i { background: var(--choix); }
+.budget-over span { background: var(--danger); }
+.fest-rows { border-bottom: 1px solid var(--trait); }
+.fest-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 0.4rem 1.5rem; align-items: center; padding: 0.7rem 0; border-top: 1px solid var(--trait); }
+.fest-who a { font: 750 1.2rem / 1.25 var(--display); overflow-wrap: anywhere; }
+.fest-who small, .fest-title small { display: block; }
+.fest-gifts { display: grid; gap: 0.5rem; }
+.fest-gift { display: grid; grid-template-columns: minmax(0, 1fr) 9rem 8rem; gap: 0.5rem 0.8rem; align-items: center; }
+.fest-gift select, .fest-gift input:not([type=checkbox], [type=radio]) { min-height: 2.75rem; padding-block: 0.3rem; }
+.fest-title { overflow-wrap: anywhere; }
+.fest-by { grid-column: 2 / -1; color: var(--encre-2); font-size: var(--t-sm); }
+.fest-find { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4rem; align-items: center; min-height: 2.75rem; }
+.fest-find span { color: var(--encre-2); }
+@media (max-width: 680px) {
+  .fest-row { grid-template-columns: minmax(0, 1fr); }
+  .fest-gift { grid-template-columns: 1fr 1fr; }
+  .fest-title, .fest-by { grid-column: 1 / -1; }
+  .kept .idea-do { max-width: none; justify-content: flex-start; }
+  .shelf-tools { width: 100%; }
+  .shelf-tools .find { flex: 1; }
+  .shelf-tools .find input { width: 100%; }
+}
+@media (max-width: 440px) { .nav:has(.menu) { font-size: 0.97rem; gap: 0.9rem; } }
+
+/* ---------------------------------------------------------------- répondre sans compte */
+.guest { padding: clamp(1.5rem, 5vw, 4rem) var(--gutter); display: grid; gap: 1.4rem; max-width: 46rem; }
+
+/* ---------------------------------------------------------------- le mot, imprimé seul */
+.print-card { display: none; }
+@media print {
+  body:has(> .print-card) > :not(.print-card) { display: none !important; }
+  body:has(> .print-card) { background: #fff; color: #000; }
+  .print-card { display: block; max-width: 15cm; margin: 2cm auto; padding: 1.5cm; border: 1px solid #888; text-align: center; }
+  .print-for { font-size: 12pt; }
+  .print-what { font: 750 22pt / 1.2 var(--display); margin: 0.3cm 0 1cm; }
+  .print-text { font-size: 14pt; line-height: 1.6; white-space: pre-line; }
+}

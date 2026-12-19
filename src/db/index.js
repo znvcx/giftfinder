@@ -22,6 +22,21 @@ const ADDED = [
   ['custom_topics', 'read', 'INTEGER NOT NULL DEFAULT 0'],
   ['answers', 'nuance', "TEXT CHECK (nuance IN ('love', 'depends'))"],
   ['answers', 'learned', "TEXT NOT NULL DEFAULT '[]'"],
+  // Les cadeaux déjà réservés rejoignent la prochaine fête ; date() range le 29 février des années ordinaires au 1er mars.
+  ['ideas', 'event', 'TEXT', `UPDATE ideas SET event = (
+      SELECT CASE WHEN ideas.occasion LIKE 'anniv%' AND p.birthday IS NOT NULL
+        THEN 'anniversaire:' || CASE WHEN date(strftime('%Y', 'now') || '-' || p.birthday) >= date('now') THEN date(strftime('%Y', 'now') || '-' || p.birthday) ELSE date((strftime('%Y', 'now') + 1) || '-' || p.birthday) END
+        ELSE 'noel:' || (strftime('%Y', 'now') + (strftime('%m-%d', 'now') > '12-25')) || '-12-25' END
+      FROM people p WHERE p.id = ideas.person_id) WHERE status = 'reserved'`],
+  ['ideas', 'progress', "TEXT NOT NULL DEFAULT 'chosen' CHECK (progress IN ('chosen', 'bought', 'wrapped'))"],
+  ['ideas', 'paid', 'REAL'],
+  ['ideas', 'reason', "TEXT CHECK (reason IN ('price', 'style', 'plain', 'seen'))"],
+  ['ideas', 'feedback', "TEXT CHECK (feedback IN ('love', 'good', 'meh', 'swapped', 'unknown'))"],
+  ['ideas', 'feedback_learned', "TEXT NOT NULL DEFAULT '[]'"],
+  ['ideas', 'shared', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ideas', 'card', 'TEXT'],
+  ['ideas', 'quick', 'TEXT'],
+  ['users', 'asked_week', 'TEXT'],
   // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.
   ['belongings', 'read', 'INTEGER NOT NULL DEFAULT 0', "UPDATE belongings SET read = 1 WHERE origin LIKE 'note:%' OR origin LIKE 'i:%' OR origin IN (SELECT 'idea:' || uuid FROM ideas WHERE status = 'given')"],
 ];

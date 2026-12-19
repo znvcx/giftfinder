@@ -7,10 +7,26 @@ import { paper, motif, palette } from '../paper.js';
 const ANSWERS = [['no', 'Non'], ['skip', 'Bof'], ['depends', 'Ça dépend'], ['yes', 'Oui'], ['love', 'Avec plaisir'], ['have', 'L’a déjà', 'Je l’ai déjà']];
 
 export async function render(root, id) {
-  const [{ person }, first] = await Promise.all([api.get(`/people/${id}`), api.get(`/people/${id}/cards`)]);
+  const base = `/people/${id}`;
+  const [{ person }, first] = await Promise.all([api.get(base), api.get(`${base}/cards`)]);
   const self = person.as === 'self';
-  let p = person;
-  let queue = first.cards;
+  return mountCards(root, {
+    p: person,
+    cards: first.cards,
+    base,
+    self,
+    title: self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${person.name} ?`,
+    alt: `<p class="sort-alt"><a href="#/p/${id}/gouts">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>`,
+    foot: `<a class="btn" href="#/p/${id}${self ? '/gouts' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a>`,
+  });
+}
+
+/**
+ * Pose le paquet de cartes. base : adresse du profil, ou du lien sans compte. limit, onEnd : s'arrêter après tant
+ * de réponses. Renvoie de quoi tout retirer.
+ */
+export function mountCards(root, { p, cards, base, self, title, alt = '', foot, limit = Infinity, onEnd }) {
+  let queue = cards;
   const past = [];
   let filling = null;
   let chain = Promise.resolve();
@@ -19,12 +35,12 @@ export async function render(root, id) {
     <div class="sort">
       <aside class="sort-side"><div class="sort-paper"></div><div class="sort-tag">${nameTag(p, 'span')}</div><p class="sort-count" role="status"></p></aside>
       <section class="sort-main">
-        <h1 class="sort-h">${self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${esc(p.name)} ?`}</h1>
-        <p class="sort-alt"><a href="#/p/${id}/gouts">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>
+        <h1 class="sort-h">${esc(title)}</h1>
+        ${alt}
         <div class="deck"></div>
         <div class="answers"></div>
         ${self ? '' : '<button type="button" class="link" data-pass>Je ne sais pas</button>'}
-        <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Revenir à la carte précédente</button><a class="btn" href="#/p/${id}${self ? '/gouts' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a></div>
+        <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Revenir à la carte précédente</button>${foot}</div>
       </section>
     </div>`;
   const deck = $('.deck', root);
@@ -32,7 +48,7 @@ export async function render(root, id) {
 
   const side = () => {
     $('.sort-paper', root).innerHTML = paper(p, { scale: 1.1 });
-    $('.sort-count', root).textContent = p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Le papier est encore uni';
+    $('.sort-count', root).textContent = limit < Infinity ? `Carte ${Math.min(past.length + 1, limit)} sur ${limit}` : p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Le papier est encore uni';
   };
   const face = (c) => {
     const col = palette(p.palette);
@@ -65,7 +81,7 @@ export async function render(root, id) {
       try {
         // Attendre que les réponses soient enregistrées : les cartes suivantes en dépendent.
         await chain;
-        const { cards } = await api.get(`/people/${id}/cards?exclude=${queue.map((c) => c.key).join(',')}`);
+        const { cards } = await api.get(`${base}/cards?exclude=${queue.map((c) => c.key).join(',')}`);
         const was = queue.length;
         queue.push(...cards.filter((c) => !queue.some((x) => x.key === c.key)));
         if (!was && queue.length) paint();
@@ -82,7 +98,7 @@ export async function render(root, id) {
   let moving = false;
   async function answer(a) {
     const c = queue[0];
-    if (!c || moving) return;
+    if (!c || moving || past.length >= limit) return undefined;
     moving = true;
     const el = $('article', deck);
     const yes = ['yes', 'love', 'have'].includes(a);
@@ -92,17 +108,19 @@ export async function render(root, id) {
     }
     queue.shift();
     past.push(c);
-    paint();
+    if (past.length < limit) paint();
     moving = false;
     chain = chain.then(async () => {
       try {
-        p = (await api.post(`/people/${id}/cards`, { key: c.key, answer: a })).person;
+        p = (await api.post(`${base}/cards`, { key: c.key, answer: a })).person;
         side();
       } catch (err) {
         toastError(err);
       }
     });
+    if (past.length >= limit) return chain.then(onEnd);
     refill();
+    return undefined;
   }
   function undo() {
     const c = past.pop();
@@ -111,7 +129,7 @@ export async function render(root, id) {
     paint(calm ? '' : 'come-back');
     chain = chain.then(async () => {
       try {
-        p = (await api.del(`/people/${id}/cards`, { key: c.key })).person;
+        p = (await api.del(`${base}/cards`, { key: c.key })).person;
         side();
       } catch (err) {
         toastError(err);

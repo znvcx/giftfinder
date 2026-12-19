@@ -23,6 +23,8 @@ export const money = (a, b, currency) => {
   if (b === 0) return 'Gratuit';
   return a && a !== b ? `${a} à ${f(b)}` : f(b);
 };
+/** Un montant seul : « 45 € », « 24,90 € ». */
+export const amount = (n, currency) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
 export const agoDate = (s) => new Date(`${String(s).replace(' ', 'T')}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // ---------------------------------------------------------------- icônes (traits, 24×24)

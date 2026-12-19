@@ -5,6 +5,7 @@ import { HttpError, cleanText } from '../lib/util.js';
 
 const PALETTES = 8;
 const INVITE_TTL = 14 * 24 * 3600_000;
+const GUEST_TTL = 30 * 24 * 3600_000;
 
 export function createPerson(userId, { name, relation, birthday }) {
   const id = uuid();
@@ -33,8 +34,11 @@ export function leavePerson(personId, userId) {
   return tx(() => {
     q.run('DELETE FROM members WHERE person_id = ? AND user_id = ?', personId, userId);
     q.run('DELETE FROM invites WHERE person_id = ? AND author_id = ?', personId, userId);
+    q.run('DELETE FROM guest_links WHERE person_id = ? AND author_id = ?', personId, userId);
+    // Ses parts dans les cadeaux communs, et toutes celles d'un cadeau commun dont il ou elle s'occupait.
+    q.run("DELETE FROM gift_shares WHERE idea IN (SELECT uuid FROM ideas WHERE person_id = ? AND status = 'reserved') AND (user_id = ? OR idea IN (SELECT uuid FROM ideas WHERE holder_id = ?))", personId, userId, userId);
     // Ce qu'il ou elle comptait offrir redevient disponible pour les autres.
-    q.run("UPDATE ideas SET status = 'kept', holder_id = NULL WHERE person_id = ? AND holder_id = ? AND status = 'reserved'", personId, userId);
+    q.run("UPDATE ideas SET status = 'kept', holder_id = NULL, event = NULL, progress = 'chosen', paid = NULL, shared = 0, card = NULL WHERE person_id = ? AND holder_id = ? AND status = 'reserved'", personId, userId);
     if (removeIfUnused(personId)) return true;
     if (!q.one("SELECT 1 FROM members WHERE person_id = ? AND role = 'owner'", personId)) {
       q.run("UPDATE members SET role = 'owner' WHERE person_id = ? AND user_id = (SELECT user_id FROM members WHERE person_id = ? ORDER BY created_at, user_id LIMIT 1)", personId, personId);
@@ -81,9 +85,40 @@ export function findInvite(token) {
   return i;
 }
 
+/** Lien pour répondre sans compte (30 jours). Un nouveau lien remplace le précédent de la même personne. */
+export function createGuestLink(personId, authorId) {
+  const token = randomToken(24);
+  q.run(
+    `INSERT INTO guest_links (token_hash, person_id, author_id, expires_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (person_id, author_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at, used_at = NULL, created_at = datetime('now')`,
+    sha256(token), personId, authorId, now(GUEST_TTL)
+  );
+  return `#/repondre/${token}`;
+}
+
+/** Retrouve un lien sans compte : la personne, vue comme par elle-même, et le compte qui a créé le lien. */
+export function findGuest(token) {
+  const t = cleanText(token, 100);
+  const g =
+    t &&
+    q.one(
+      `SELECT g.token_hash, g.person_id, g.author_id FROM guest_links g JOIN people p ON p.id = g.person_id JOIN users u ON u.id = g.author_id
+       JOIN members m ON m.person_id = g.person_id AND m.user_id = g.author_id
+       WHERE g.token_hash = ? AND g.expires_at > ? AND p.self_user_id IS NULL AND u.disabled = 0`,
+      sha256(t),
+      now()
+    );
+  if (!g) throw new HttpError(404, 'Ce lien n’est plus valable. Demande-en un nouveau à la personne qui te l’a envoyé.');
+  return {
+    hash: g.token_hash,
+    author: q.one('SELECT * FROM users WHERE id = ?', g.author_id),
+    person: { ...q.one('SELECT * FROM people WHERE id = ?', g.person_id), as: 'self', source: 'self', relation: null, role: 'self' },
+  };
+}
+
 /** Réunit deux profils de la même personne : tout ce que contient `from` passe dans `into`. */
 function merge(from, into) {
-  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites']) q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
+  for (const table of ['members', 'interests', 'custom_topics', 'answers', 'belongings', 'notes', 'ideas', 'invites', 'guest_links']) q.run(`UPDATE OR IGNORE ${table} SET person_id = ? WHERE person_id = ?`, into, from);
   q.run('UPDATE people SET birthday = COALESCE(birthday, (SELECT birthday FROM people WHERE id = ?)) WHERE id = ?', from, into);
   q.run('DELETE FROM people WHERE id = ?', from);
 }
@@ -106,6 +141,8 @@ export function acceptInvite(token, user, relation) {
     }
     q.run('UPDATE people SET self_user_id = ? WHERE id = ?', user.id, i.person_id);
     q.run("DELETE FROM invites WHERE person_id = ? AND kind = 'claim'", i.person_id);
+    // Elle a son compte : les liens pour répondre sans compte n'ont plus lieu d'être.
+    q.run('DELETE FROM guest_links WHERE person_id = ?', i.person_id);
   });
   return i.person_uuid;
 }

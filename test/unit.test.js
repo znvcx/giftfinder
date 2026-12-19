@@ -81,14 +81,20 @@ test('daysUntil passe à l’année suivante', () => {
 
 test('une base de la première version reçoit les nouvelles colonnes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'giftfinder-old-'));
-  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read|url|site|details|detail_by|criteria_self|criteria_others) .*\n/gm, '');
+  const schema = fs.readFileSync(new URL('../src/db/schema.sql', import.meta.url), 'utf8').replace(/^ {2}(wished|withdrawn|read|url|site|details|detail_by|criteria_self|criteria_others|event {5}|progress|paid|reason|feedback|feedback_learned|shared|card|quick) .*\n/gm, '');
   const old = new DatabaseSync(path.join(dir, 'giftfinder.db'));
   old.exec(schema);
   assert.ok(!old.prepare('PRAGMA table_info(ideas)').all().some((c) => c.name === 'wished'));
+  old.exec("INSERT INTO users (id, uuid, email, name, password_hash) VALUES (1, 'u', 'u@exemple.org', 'U', ''); INSERT INTO people (id, uuid, name, birthday) VALUES (1, 'p', 'P', '02-29')");
+  const add = old.prepare("INSERT INTO ideas (uuid, person_id, title, author_id, status, occasion) VALUES (?, 1, 'x', 1, ?, ?)");
+  for (const row of [['a', 'reserved', 'Noël'], ['b', 'reserved', 'Anniversaire'], ['c', 'kept', 'Noël']]) add.run(...row);
   old.close();
-  const code = "const { db } = await import('./src/db/index.js'); console.log(db.prepare('PRAGMA table_info(ideas)').all().map((c) => c.name).join()); db.close();";
+  const code = "const { db } = await import('./src/db/index.js'); console.log(db.prepare('PRAGMA table_info(ideas)').all().map((c) => c.name).join()); console.log(db.prepare('SELECT event FROM ideas ORDER BY uuid').all().map((r) => r.event).join()); db.close();";
   const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
   assert.match(out, /wished,withdrawn,read,url,site,details,detail_by,criteria_self,criteria_others/);
+  // Les cadeaux déjà réservés rejoignent la prochaine fête, à la même date que celle que l'application calcule.
+  const next = (mmdd) => new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + daysUntil(mmdd))).toISOString().slice(0, 10);
+  assert.equal(out.trim().split('\n')[1], `noel:${next('12-25')},anniversaire:${next('02-29')},`);
 });
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -200,4 +206,35 @@ test('critères : l’IA les reçoit avec la demande, sans le prénom', () => {
   const d = { t: new Map(), age: {}, asked: [{ title: 'Chaise', wished: 'self', criteria_self: 'accoudoirs réglables', criteria_others: 'pour Yann\nnoir' }] };
   for (const k of ['mixed', 'equipped', 'wants', 'loved', 'maybe', 'refused', 'owned', 'past', 'notes']) d[k] = [];
   assert.match(buildPrompt({ name: 'Yann', relation: 'conjoint' }, d, { budget: [null, null] }, 'EUR'), /Chaise \(dit par la personne\)\. Critères importants : accoudoirs réglables ; pour la personne ; noir/);
+});
+
+test('phrases : de qui, de quoi, et le reste', async () => {
+  const { parsePhrase } = await import('../public/js/parse.js');
+  const people = [['P', 'Papa'], ['L', 'Léa'], ['A', 'Anne-Marie'], ['N', 'Anne']].map(([id, name]) => ({ id, name }));
+  const cases = [
+    ['Papa a parlé d’un couteau japonais', 'P', 'talked', 'un couteau japonais'],
+    ['léa m\'a parlé du marathon de Paris.', 'L', 'talked', 'le marathon de Paris'],
+    ['Léa voudrait un vélo bleu', 'L', 'wish', 'Vélo bleu'],
+    ['Léa aimerait apprendre la guitare', 'L', 'talked', 'apprendre la guitare'],
+    ['Anne-Marie n’aime pas les bougies', 'A', 'dislikes', 'les bougies'],
+    ['Anne s’intéresse à l’escalade', 'N', 'likes', 'l’escalade'],
+    ['Papa a une perceuse', 'P', 'bought', 'une perceuse'],
+    ['Léa chausse du 39', 'L', 'other', 'chausse du 39'],
+    ['Un vélo pour Léa', 'L', 'idea', 'Vélo'],
+    ['Idée pour Léa : un cours de poterie', 'L', 'idea', 'Cours de poterie'],
+    ['J’aimerais recevoir un vélo', 'me', 'wish', 'Vélo'],
+    ['J’ai déjà un vélo', 'me', 'bought', 'un vélo'],
+    ['couteau', null, null, 'couteau'],
+    ['', null, null, ''],
+  ];
+  for (const [phrase, who, kind, text] of cases) assert.deepEqual(parsePhrase(phrase, people), { who, kind, text }, phrase);
+});
+
+test('fêtes d’une personne : la suivante, et celles du mois écoulé', async () => {
+  const { eventsOf } = await import('../src/services/people.js');
+  const { isoWeek } = await import('../src/services/gifts.js');
+  const on = (o) => eventsOf({ birthday: '02-29' }, o).map((e) => [e.event, e.in]);
+  assert.deepEqual(on({ today: new Date(2026, 11, 25) }), [['noel:2026-12-25', 0], ['anniversaire:2027-03-01', 66]]);
+  assert.deepEqual(on({ today: new Date(2027, 0, 4), past: true }).map((x) => x[0]), ['noel:2026-12-25', 'anniversaire:2027-03-01', 'noel:2027-12-25']);
+  assert.deepEqual([isoWeek(new Date(2026, 11, 19)), isoWeek(new Date(2027, 0, 1)), isoWeek(new Date(2027, 0, 4))], ['2026-W51', '2026-W53', '2027-W01']);
 });

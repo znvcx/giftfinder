@@ -8,7 +8,9 @@ CREATE TABLE IF NOT EXISTS users (
   disabled      INTEGER NOT NULL DEFAULT 0,
   currency      TEXT NOT NULL DEFAULT 'EUR',
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  last_seen_at  TEXT
+  last_seen_at  TEXT,
+  -- Semaine où la question du carnet a reçu une réponse, ou a été passée.
+  asked_week    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -173,6 +175,12 @@ CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
 -- criteria_self, criteria_others : critères d'un cadeau réussi, un par ligne, selon qui les a écrits. La personne
 -- ne relit que les siens.
 -- withdrawn : elle l'a retiré de sa liste alors qu'un proche s'en occupait.
+-- event : la fête à laquelle ce cadeau est destiné, 'noel:AAAA-MM-JJ', 'anniversaire:AAAA-MM-JJ' ou 'autre'.
+-- progress, paid : où en est la personne qui s'en occupe, et ce qu'elle a payé (dans sa devise).
+-- reason : pourquoi l'idée a été écartée. feedback : accueil du cadeau une fois offert.
+-- feedback_learned : goûts que cet accueil a changés, avec leur niveau d'avant, pour pouvoir revenir dessus.
+-- shared : cadeau commun, dont les parts sont dans gift_shares. card : brouillon du mot qui l'accompagne.
+-- quick : comment avoir ce cadeau à temps, sans livraison.
 CREATE TABLE IF NOT EXISTS ideas (
   uuid       TEXT PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -198,6 +206,15 @@ CREATE TABLE IF NOT EXISTS ideas (
   criteria_self   TEXT,
   criteria_others TEXT,
   read       INTEGER NOT NULL DEFAULT 0,
+  event      TEXT,
+  progress   TEXT NOT NULL DEFAULT 'chosen' CHECK (progress IN ('chosen', 'bought', 'wrapped')),
+  paid       REAL,
+  reason     TEXT CHECK (reason IN ('price', 'style', 'plain', 'seen')),
+  feedback   TEXT CHECK (feedback IN ('love', 'good', 'meh', 'swapped', 'unknown')),
+  feedback_learned TEXT NOT NULL DEFAULT '[]',
+  shared     INTEGER NOT NULL DEFAULT 0,
+  card       TEXT,
+  quick      TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -209,6 +226,33 @@ CREATE TABLE IF NOT EXISTS wish_images (
   version TEXT NOT NULL,
   type    TEXT NOT NULL,
   data    BLOB NOT NULL
+);
+
+-- Cadeau commun : la part de chacun, dans la devise du cadeau.
+CREATE TABLE IF NOT EXISTS gift_shares (
+  idea    TEXT NOT NULL REFERENCES ideas(uuid) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount  REAL NOT NULL,
+  PRIMARY KEY (idea, user_id)
+);
+
+-- Budget qu'un compte se donne pour une fête (event : 'noel:AAAA-MM-JJ').
+CREATE TABLE IF NOT EXISTS event_budgets (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event   TEXT NOT NULL,
+  amount  REAL NOT NULL,
+  PRIMARY KEY (user_id, event)
+);
+
+-- Lien pour répondre sans compte : la personne concernée trie des cartes et dit ce qu'elle aimerait recevoir.
+CREATE TABLE IF NOT EXISTS guest_links (
+  token_hash TEXT PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  used_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (person_id, author_id)
 );
 
 -- claim : « c'est ton profil » (usage unique). contribute : « aide-moi à le compléter ».

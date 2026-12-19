@@ -5,18 +5,22 @@ import { rateLimit } from '../lib/auth.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
 import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
-import { createPerson, ensureSelf, leavePerson, createInvite } from '../services/circle.js';
+import { answerCard, undoCard } from '../services/cards.js';
+import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink } from '../services/circle.js';
 import { nextCards } from '../services/discover.js';
 import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { ownWishes, readWish, addWish, editWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
-import { inferLocally, inferTopics, readClues } from '../services/clues.js';
-import { findIdeas, publicIdea, KINDS } from '../services/ideas.js';
+import { inferLocally, readClues } from '../services/clues.js';
+import { findIdeas, swapIdea, draftCard, publicIdea, KINDS } from '../services/ideas.js';
+import { board, closeQuestion, findIdea, followUps, ideaSql, moveBirthday, setBudget, setShare, updateGift, weeklyQuestion } from '../services/gifts.js';
 
 export const router = Router();
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LEVELS = [-1, 1, 2];
+/** Identifiant choisi par l'appareil qui envoie, ou null. */
+const refOf = (v) => (UUID.test(String(v ?? '')) ? String(v).toLowerCase() : null);
 
 router.param('id', (req, _res, next, id) => {
   req.person = access(req.user.id, id);
@@ -47,7 +51,7 @@ router.get('/home', (req, res) => {
   const people = q.all('SELECT p.*, m.relation, m.role FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
   const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
   const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
-  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25') });
+  res.json({ people, self: { ...publicPerson(me), followed, wishes: ownWishes(me) }, christmasIn: daysUntil('12-25'), asks: followUps(req.user), question: weeklyQuestion(req.user) });
 });
 
 router.post('/people', (req, res) => {
@@ -77,7 +81,11 @@ router.get('/people/:id', (req, res) => res.json(detail(req)));
 router.patch('/people/:id', (req, res) => {
   const { body: b, person: p } = req;
   if (b.name !== undefined) q.run('UPDATE people SET name = ? WHERE id = ?', validName(b.name), p.id);
-  if (b.birthday !== undefined) q.run('UPDATE people SET birthday = ? WHERE id = ?', validBirthday(b.birthday), p.id);
+  if (b.birthday !== undefined) {
+    const birthday = validBirthday(b.birthday);
+    if (birthday !== p.birthday) moveBirthday(p, birthday);
+    q.run('UPDATE people SET birthday = ? WHERE id = ?', birthday, p.id);
+  }
   if (b.palette !== undefined) q.run('UPDATE people SET palette = ? WHERE id = ?', clamp(Math.trunc(Number(b.palette)) || 0, 0, 7), p.id);
   if (p.as === 'giver') {
     if (b.relation !== undefined) q.run('UPDATE members SET relation = ? WHERE person_id = ? AND user_id = ?', validRelation(b.relation), p.id, req.user.id);
@@ -172,75 +180,15 @@ router.get('/people/:id/cards', (req, res) => {
   res.json({ cards: nextCards(req.person, { exclude }) });
 });
 
-/** Oublie les goûts déduits d'une réponse, sauf ceux qui ont été renforcés ou changés depuis. */
-function unlearnCard(p, key) {
-  const old = q.one('SELECT learned FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
-  for (const id of jsonParse(old?.learned, [])) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ? AND level = 1', p.id, id, p.source);
-}
-
-// Les mêmes réponses sur toutes les cartes. like et want : anciens noms de « oui », encore envoyés par une page restée ouverte.
-const ALIAS = { like: 'yes', want: 'yes' };
-const TOPIC_LEVELS = { love: 2, yes: 1, have: 1, no: -1 };
-const ITEM_VALUES = { love: 'want', yes: 'want', depends: 'want', have: 'have', no: 'no' };
-
-function cardOf(body) {
-  const key = String(body.key || '');
-  const topic = key.startsWith('t:') ? TOPICS.get(key.slice(2)) : null;
-  const item = key.startsWith('i:') ? ITEM_BY_ID.get(key.slice(2)) : null;
-  if (!topic && !item) throw new HttpError(404, 'Carte inconnue.');
-  return { key, topic, item };
-}
-
 router.post('/people/:id/cards', (req, res) => {
-  const p = req.person;
-  const { key, topic, item } = cardOf(req.body);
-  const said = String(req.body.answer || '');
-  const a = Object.hasOwn(ALIAS, said) ? ALIAS[said] : said;
-  if (a !== 'skip' && !Object.hasOwn(ITEM_VALUES, a)) throw new HttpError(400, 'Réponse invalide.');
-  const save = (value) =>
-    q.run(
-      `INSERT INTO answers (person_id, key, source, value, nuance, author_id) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (person_id, key, source) DO UPDATE SET value = excluded.value, nuance = excluded.nuance, author_id = excluded.author_id, updated_at = datetime('now')`,
-      p.id,
-      key,
-      p.source,
-      value,
-      value === 'want' && a !== 'yes' ? a : null,
-      req.user.id
-    );
-  if (a === 'skip') save('skip');
-  else if (topic) {
-    tx(() => {
-      q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
-      // « Ça dépend » ne dit pas qu'on aime toute la branche : les cartes suivantes demanderont quoi.
-      if (a === 'depends') q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic.id, p.source);
-      else setTaste(p, req.user.id, topic.id, TOPIC_LEVELS[a]);
-      if (a === 'depends' || a === 'have') save(ITEM_VALUES[a]);
-    });
-  } else {
-    tx(() => {
-      unlearnCard(p, key);
-      save(ITEM_VALUES[a]);
-      // Vouloir ou posséder cet objet dit quelque chose des goûts auxquels il se rattache.
-      const learned = a === 'no' || a === 'depends' ? [] : inferTopics(p, req.user.id, item.topics).map((l) => l.id);
-      q.run('UPDATE answers SET learned = ? WHERE person_id = ? AND key = ? AND source = ?', JSON.stringify(learned), p.id, key, p.source);
-      if (a === 'have') addBelonging(p, req.user.id, item.title, key);
-    });
-  }
-  res.json({ person: publicPerson(p) });
+  answerCard(req.person, req.user.id, req.body);
+  res.json({ person: publicPerson(req.person) });
 });
 
 /** Annule la dernière réponse : la carte redevient une question. */
 router.delete('/people/:id/cards', (req, res) => {
-  const p = req.person;
-  const { key, topic } = cardOf(req.body);
-  tx(() => {
-    if (topic) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic.id, p.source);
-    unlearnCard(p, key);
-    q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, key, p.source);
-    q.run('DELETE FROM belongings WHERE person_id = ? AND origin = ? AND source = ?', p.id, key, p.source);
-  });
-  res.json({ person: publicPerson(p) });
+  undoCard(req.person, req.body);
+  res.json({ person: publicPerson(req.person) });
 });
 
 // ---------------------------------------------------------------- ce qu'elle a déjà
@@ -304,12 +252,16 @@ router.post('/people/:id/notes', (req, res) => {
   if (text.length < 2) throw new HttpError(400, 'Écris quelques mots.');
   const today = new Date().toISOString().slice(0, 10);
   const on = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.on || '')) && !Number.isNaN(Date.parse(req.body.on)) ? req.body.on : today;
-  const note = { uuid: uuid(), kind, text };
+  // Une note écrite sans réseau peut partir deux fois : on ne la garde qu'une.
+  const ref = refOf(req.body.ref);
+  const twin = ref && q.one(`${noteSql} AND n.uuid = ? AND n.author_id = ?`, p.id, ref, req.user.id);
+  if (twin) return res.json({ note: noteRow(twin, req.user.id), person: publicPerson(p) });
+  const note = { uuid: ref && !q.one('SELECT 1 FROM notes WHERE uuid = ?', ref) ? ref : uuid(), kind, text };
   tx(() => {
     q.run('INSERT INTO notes (uuid, person_id, kind, text, happened_on, source, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)', note.uuid, p.id, kind, text, on, p.source, req.user.id);
     learnLocally(p, req.user.id, note);
   });
-  res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id), person: publicPerson(p) });
+  return res.status(201).json({ note: noteRow(q.one(`${noteSql} AND n.uuid = ?`, p.id, note.uuid), req.user.id), person: publicPerson(p) });
 });
 
 /** Relecture de la note par l'IA, demandée juste après l'ajout (sans faire attendre l'enregistrement). */
@@ -350,7 +302,6 @@ router.delete('/people/:id/notes/:note', (req, res) => {
 
 // ---------------------------------------------------------------- idées (jamais pour la personne concernée)
 
-const ideaSql = 'SELECT i.*, u.name AS holder_name, w.version AS image FROM ideas i LEFT JOIN users u ON u.id = i.holder_id LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ?';
 // Une demande retirée disparaît, sauf pour qui s'en occupait.
 const ideas = (req) =>
   q
@@ -363,7 +314,7 @@ router.post('/people/:id/ideas', giver, async (req, res) => {
   const b = req.body;
   rateLimit(`ai:${req.user.id}`, 60, 3600_000, 'Beaucoup de demandes à la fois : réessaie dans un moment.');
   const money = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : clamp(Math.round(Number(v)), 0, 100_000));
-  const o = { occasion: cleanText(b.occasion, 60), budget: [money(b.min), money(b.max)], kind: Object.hasOwn(KINDS, b.kind) ? b.kind : null, wish: cleanText(b.wish, 300) };
+  const o = { occasion: cleanText(b.occasion, 60), budget: [money(b.min), money(b.max)], kind: Object.hasOwn(KINDS, b.kind) ? b.kind : null, wish: cleanText(b.wish, 300), fast: b.fast === true };
   const r = await findIdeas(req.person, req.user, o);
   res.json({ ...r, ideas: ideas(req), person: publicPerson(req.person) });
 });
@@ -423,37 +374,61 @@ router.put('/people/:id/criteria/:idea', (req, res) => {
 router.post('/people/:id/ideas/own', giver, (req, res) => {
   const title = cleanText(req.body.title, 140);
   if (title.length < 2) throw new HttpError(400, 'Écris ton idée.');
-  const id = uuid();
+  const ref = refOf(req.body.ref);
+  const twin = ref && q.one('SELECT author_id, person_id FROM ideas WHERE uuid = ?', ref);
+  if (twin?.author_id === req.user.id && twin.person_id === req.person.id) return res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+  const id = ref && !twin ? ref : uuid();
   q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", id, req.person.id, title, title, req.user.currency, req.user.id);
   saveCriteria(req.person, id, criteriaLines(req.body.criteria));
-  res.status(201).json({ ideas: ideas(req), person: publicPerson(req.person) });
+  return res.status(201).json({ ideas: ideas(req), person: publicPerson(req.person) });
 });
 
+/** Suit un cadeau : statut, fête, avancement, prix payé, cadeau commun, mot, accueil. */
 router.patch('/people/:id/ideas/:idea', giver, (req, res) => {
-  const p = req.person;
-  const i = UUID.test(req.params.idea) && q.one(`${ideaSql} AND i.uuid = ?`, p.id, req.params.idea);
-  if (!i) throw new HttpError(404, 'Idée introuvable.');
-  const status = String(req.body.status);
-  if (!['new', 'kept', 'reserved', 'given', 'dismissed', 'owned'].includes(status)) throw new HttpError(400, 'Statut invalide.');
-  if (i.wished === 'self' && ['new', 'dismissed'].includes(status)) throw new HttpError(400, `Cette demande vient de ${p.name} : elle ne peut pas être écartée.`);
-  if (i.holder_id && i.holder_id !== req.user.id) throw new HttpError(409, `${i.holder_name} s’occupe déjà de ce cadeau.`);
-  tx(() => {
-    const holds = ['reserved', 'given'].includes(status);
-    q.run("UPDATE ideas SET status = ?, holder_id = ?, updated_at = datetime('now') WHERE uuid = ?", status, holds ? req.user.id : null, i.uuid);
-    // Offert ou déjà possédé : l'objet rejoint ce que la personne a, pour ne plus être proposé.
-    const origin = `idea:${i.uuid}`;
-    // Un objet qu'elle avait déjà en dit long sur ses goûts ; un cadeau choisi par un proche, non.
-    if (status === 'given' || status === 'owned') addBelonging(p, req.user.id, i.title, origin, { read: status === 'given' });
-    else q.run('DELETE FROM belongings WHERE person_id = ? AND origin = ?', p.id, origin);
-  });
-  res.json({ ideas: ideas(req), person: publicPerson(p) });
+  updateGift(req.person, req.user, req.params.idea, req.body);
+  res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+const aiLimit = (req) => rateLimit(`ai:${req.user.id}`, 60, 3600_000, 'Beaucoup de demandes à la fois : réessaie dans un moment.');
+
+/** « Plutôt comme ça » : échange une proposition contre une autre, moins chère, plus originale ou à faire ensemble. */
+router.post('/people/:id/ideas/:idea/swap', giver, async (req, res) => {
+  aiLimit(req);
+  const { id, notice } = await swapIdea(req.person, req.user, findIdea(req.person, req.params.idea), String(req.body.tweak));
+  res.json({ ideas: ideas(req), swapped: id, notice, person: publicPerson(req.person) });
+});
+
+/** Sa part dans un cadeau commun. */
+router.put('/people/:id/ideas/:idea/share', giver, (req, res) => {
+  setShare(req.person, req.user, req.params.idea, req.body.amount);
+  res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+/** Brouillon du mot qui accompagne le cadeau. Rien n'est enregistré tant que la personne qui offre ne l'a pas décidé. */
+router.post('/people/:id/ideas/:idea/card', giver, async (req, res) => {
+  aiLimit(req);
+  res.json(await draftCard(req.person, req.user, findIdea(req.person, req.params.idea)));
+});
+
+// ---------------------------------------------------------------- fêtes
+
+router.get('/board', (req, res) => res.json(board(req.user)));
+router.put('/board/budget', (req, res) => {
+  setBudget(req.user, String(req.body.event), req.body.amount);
+  res.json(board(req.user));
+});
+/** La question de la semaine a reçu sa réponse, ou attendra la suivante. */
+router.delete('/question', (req, res) => {
+  closeQuestion(req.user);
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------- invitations
 
 router.get('/people/:id/invites', (req, res) => {
   const rows = q.all("SELECT uuid, kind, expires_at FROM invites WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
-  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, expiresAt: i.expires_at })) });
+  const guest = q.one("SELECT expires_at, used_at FROM guest_links WHERE person_id = ? AND author_id = ? AND expires_at > datetime('now')", req.person.id, req.user.id);
+  res.json({ invites: rows.map((i) => ({ id: i.uuid, kind: i.kind, expiresAt: i.expires_at })), guest: guest ? { expiresAt: guest.expires_at, usedAt: guest.used_at } : null });
 });
 router.post('/people/:id/invites', (req, res) => {
   const p = req.person;
@@ -464,5 +439,16 @@ router.post('/people/:id/invites', (req, res) => {
 });
 router.delete('/people/:id/invites/:invite', (req, res) => {
   q.run('DELETE FROM invites WHERE uuid = ? AND person_id = ? AND author_id = ?', req.params.invite, req.person.id, req.user.id);
+  res.json({ ok: true });
+});
+
+/** Lien pour que la personne réponde sans compte. */
+router.post('/people/:id/guest', giver, (req, res) => {
+  if (req.person.self_user_id) throw new HttpError(400, 'Cette personne a déjà relié son compte.');
+  rateLimit(`invite:${req.user.id}`, 40, 3600_000);
+  res.status(201).json({ path: createGuestLink(req.person.id, req.user.id) });
+});
+router.delete('/people/:id/guest', giver, (req, res) => {
+  q.run('DELETE FROM guest_links WHERE person_id = ? AND author_id = ?', req.person.id, req.user.id);
   res.json({ ok: true });
 });

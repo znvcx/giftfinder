@@ -36,7 +36,9 @@ function browser() {
 let n = 0;
 async function account(name, extra = {}) {
   const b = browser();
-  await b.post('/auth/register', { name, email: `${name.toLowerCase()}${++n}@exemple.org`, password: 'un mot de passe long', ...extra });
+  // Une adresse par compte : les inscriptions sont limitées par adresse.
+  const r = await b.call('POST', '/auth/register', { name, email: `${name.toLowerCase()}${++n}@exemple.org`, password: 'un mot de passe long', ...extra }, { 'x-giftfinder': '1', 'x-forwarded-for': `10.0.0.${n}` });
+  assert.equal(r.status < 300, true, JSON.stringify(r.data));
   return b;
 }
 const token = (p) => p.split('/').at(-1);
@@ -554,6 +556,203 @@ test('administration : l’arbre des goûts se modifie sans rien perdre des prof
   await camille.del('/admin/topics/musique');
   const back = await camille.post('/admin/topics/musique/restore');
   assert.ok((await at('vinyles')) && !back.removed.some((r) => r.id === 'vinyles'));
+});
+
+test('fêtes : un cadeau compte pour la sienne, offert ou non, et pas pour les autres', async () => {
+  const soon = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(5, 10);
+  const { person } = await camille.post('/people', { name: 'Zoé', relation: 'ami', birthday: soon });
+  const u = `/people/${person.id}`;
+  const [idea] = (await camille.post(`${u}/ideas/own`, { title: 'Ukulélé soprano' })).ideas;
+  const set = (body) => camille.patch(`${u}/ideas/${idea.id}`, body);
+  const gifts = (r, kind) => r.person.events.find((e) => e.kind === kind).gifts;
+  assert.equal((await camille.call('PATCH', `${u}/ideas/${idea.id}`, { paid: 10 })).status, 400, 'pas encore réservé');
+
+  let r = await set({ status: 'reserved' });
+  const noel = r.person.events.find((e) => e.kind === 'noel').event;
+  r = await set({ event: noel });
+  assert.deepEqual([gifts(r, 'noel'), gifts(r, 'anniversaire')], [1, 0]);
+  assert.equal((await camille.call('PATCH', `${u}/ideas/${idea.id}`, { event: 'noel:1999-12-25' })).status, 400);
+  await set({ progress: 'bought', paid: '45,50' });
+  const row = async () => {
+    const s = (await camille.get('/board')).sections.find((x) => x.key === noel);
+    return { s, row: s.rows.find((x) => x.person.id === person.id) };
+  };
+  let b = await row();
+  assert.deepEqual([b.row.gifts[0].progress, b.row.gifts[0].paid, b.s.spent >= 45.5], ['bought', 45.5, true]);
+  const put = await camille.put('/board/budget', { event: noel, amount: '300' });
+  assert.equal(put.sections.find((x) => x.key === noel).budget, 300);
+  assert.equal((await camille.call('PUT', '/board/budget', { event: 'noel:1999-12-25', amount: 3 })).status, 400);
+
+  // Offert : toujours compté pour cette fête, et « finalement pas encore » ne perd rien.
+  r = await set({ status: 'given' });
+  assert.equal(gifts(r, 'noel'), 1);
+  r = await set({ status: 'reserved' });
+  assert.deepEqual([r.ideas[0].progress, r.ideas[0].paid, r.ideas[0].event], ['bought', 45.5, noel]);
+
+  // L'anniversaire change de date : le cadeau prévu suit.
+  await set({ event: r.person.events.find((e) => e.kind === 'anniversaire').event });
+  const later = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(5, 10);
+  r = await camille.patch(u, { birthday: later });
+  assert.equal(gifts(r, 'anniversaire'), 1);
+  // Y renoncer remet tout à zéro.
+  r = await set({ status: 'kept' });
+  assert.deepEqual([r.ideas[0].event, r.ideas[0].progress, r.ideas[0].paid], [null, 'chosen', undefined]);
+});
+
+test('« ça lui a plu ? » confirme des goûts, et se reprend', async () => {
+  const { person } = await camille.post('/people', { name: 'Gil', relation: 'ami', interests: [{ label: 'poterie' }] });
+  const u = `/people/${person.id}`;
+  const [idea] = (await camille.post(`${u}/ideas/own`, { title: 'Stage de poterie et vinyles' })).ideas;
+  const set = (body) => camille.patch(`${u}/ideas/${idea.id}`, body);
+  const level = async (id) => (await camille.get(`${u}/tastes`)).tastes.find((t) => t.id === id)?.level;
+  const has = async () => (await camille.get(`${u}/belongings`)).belongings.length;
+  assert.equal((await camille.call('PATCH', `${u}/ideas/${idea.id}`, { feedback: 'love' })).status, 400, 'pas encore offert');
+  await set({ status: 'reserved' });
+  await set({ status: 'given' });
+  await set({ feedback: 'love' });
+  assert.deepEqual([await level('poterie'), await level('vinyles'), await has()], [2, 2, 1]);
+  await set({ feedback: 'swapped' });
+  assert.deepEqual([await level('poterie'), await level('vinyles'), await has()], [1, undefined, 0], 'le niveau d’avant revient, et l’objet n’est plus là');
+  await set({ feedback: 'good' });
+  assert.equal(await has(), 1);
+  const r = await set({ feedback: null });
+  assert.equal(r.ideas[0].feedback, null);
+  assert.equal(await level('vinyles'), undefined);
+});
+
+test('écarter avec une raison, demander « plutôt comme ça », se passer de livraison', async () => {
+  const { person } = await camille.post('/people', { name: 'Paul', relation: 'ami', interests: ['poterie', 'vinyles', 'trail', 'cuisine', 'randonnée', 'jazz'].map((label) => ({ label })) });
+  const u = `/people/${person.id}`;
+  const news = (r) => r.ideas.filter((i) => i.status === 'new');
+  const list = news(await camille.post(`${u}/ideas`, { occasion: 'Noël' }));
+  const from = list.find((i) => i.priceMax >= 40);
+  const r = await camille.post(`${u}/ideas/${from.id}/swap`, { tweak: 'price' });
+  const cheaper = r.ideas.find((i) => i.id === r.swapped);
+  assert.ok(cheaper.priceMax < from.priceMax, `${cheaper.priceMax} contre ${from.priceMax}`);
+  assert.deepEqual(news(r).length, list.length, 'les autres restent');
+  assert.ok(!r.ideas.some((i) => i.id === from.id));
+  const lived = await camille.post(`${u}/ideas/${cheaper.id}/swap`, { tweak: 'together' });
+  assert.notEqual(lived.ideas.find((i) => i.id === lived.swapped).kind, 'objet');
+  assert.equal((await camille.call('POST', `${u}/ideas/${lived.swapped}/swap`, { tweak: 'constructor' })).status, 400);
+  await camille.patch(`${u}/ideas/${lived.swapped}`, { status: 'dismissed', reason: 'style' });
+
+  const fast = news(await camille.post(`${u}/ideas`, { occasion: 'Noël', fast: true }));
+  assert.ok(fast.length && fast.every((i) => i.quick));
+  assert.notEqual(fast[0].kind, 'objet', 'ce qui se fait ou se vit passe devant');
+});
+
+test('l’IA reçoit les raisons, l’accueil et le délai ; le mot retrouve le prénom', async () => {
+  const baseUrl = `http://127.0.0.1:${llm.address().port}/v1`;
+  const ada = await account('Ada');
+  await ada.post('/me/engines', { provider: 'openai_compatible', model: 'faux', baseUrl, apiKey: 'cle-ada' });
+  const { person } = await ada.post('/people', { name: 'Nils', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  for (const title of ['Globe lumineux', 'Couteau pliant']) await ada.post(`${u}/ideas/own`, { title });
+  const { ideas } = await ada.get(`${u}/ideas`);
+  const of = (title) => `${u}/ideas/${ideas.find((i) => i.title === title).id}`;
+  await ada.patch(of('Globe lumineux'), { status: 'dismissed', reason: 'plain' });
+  await ada.patch(of('Couteau pliant'), { status: 'reserved' });
+  await ada.patch(of('Couteau pliant'), { status: 'given' });
+  await ada.patch(of('Couteau pliant'), { feedback: 'meh' });
+  reply = () => ({ ideas: [{ title: 'Carte du ciel', why: 'Pour les soirs clairs.', basedOn: [], priceMin: 10, priceMax: 20, kind: 'objet', search: 'carte du ciel', quick: 'En librairie.' }] });
+  const r = await ada.post(`${u}/ideas`, { occasion: 'Noël', fast: true });
+  const prompt = asked.at(-1);
+  for (const x of [/Globe lumineux : trop banal/, /Couteau pliant : accueil tiède/, /sans aucune livraison/]) assert.match(prompt, x);
+  const idea = r.ideas.find((i) => i.title === 'Carte du ciel');
+  assert.equal(idea.quick, 'En librairie.');
+
+  assert.equal((await ada.call('POST', `${u}/ideas/${idea.id}/card`)).status, 409, 'pas encore réservé');
+  await ada.patch(`${u}/ideas/${idea.id}`, { status: 'reserved' });
+  await ada.post(`${u}/notes`, { kind: 'talked', text: 'regarder les étoiles avec Nils' });
+  reply = () => ({ text: '[prénom], tu parlais des étoiles. Joyeux Noël !' });
+  const card = await ada.post(`${u}/ideas/${idea.id}/card`);
+  assert.deepEqual(card, { text: 'Nils, tu parlais des étoiles. Joyeux Noël !', ai: true });
+  assert.ok(!asked.at(-1).includes('Nils'), 'le prénom ne part pas');
+  reply = () => null;
+  const plain = await ada.post(`${u}/ideas/${idea.id}/card`);
+  assert.equal(plain.ai, false);
+  assert.match(plain.text, /^Nils,\nJoyeux Noël !\nTu m’avais parlé de regarder les étoiles/);
+  reply = () => ({});
+});
+
+test('cadeau commun : chacun sa part, sans rien dire du prix payé ni du mot', async () => {
+  const { person } = await camille.post('/people', { name: 'Mamie', relation: 'grand-parent' });
+  const u = `/people/${person.id}`;
+  const ben = await account('Ben');
+  const { path: link } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+  await ben.post(`/invites/${token(link)}/accept`, { relation: 'grand-parent' });
+  const [idea] = (await camille.post(`${u}/ideas/own`, { title: 'Fauteuil' })).ideas;
+  const share = `${u}/ideas/${idea.id}/share`;
+  assert.equal((await ben.call('PUT', share, { amount: 20 })).status, 409, 'pas encore commun');
+  await camille.patch(`${u}/ideas/${idea.id}`, { status: 'reserved' });
+  await camille.patch(`${u}/ideas/${idea.id}`, { shared: true, paid: 200, card: 'mot secret' });
+  await ben.put(share, { amount: '20' });
+  await camille.put(share, { amount: 30 });
+  const seen = (await ben.get(`${u}/ideas`)).ideas[0];
+  assert.deepEqual(seen.shares.map((s) => [s.name, s.amount, s.me]), [['Ben', 20, true], ['Camille', 30, false]]);
+  assert.ok(!('paid' in seen) && !('card' in seen));
+  const mine = (await ben.get('/board')).sections.find((s) => s.kind === 'noel');
+  assert.deepEqual([mine.planned, mine.spent], [20, 0]);
+  assert.equal((await ben.call('PATCH', `${u}/ideas/${idea.id}`, { progress: 'bought' })).status, 409);
+  await ben.put(share, { amount: '' });
+  assert.equal((await ben.get(`${u}/ideas`)).ideas[0].shares.length, 1);
+  await ben.put(share, { amount: 20 });
+  // Qui s'en occupait s'en va : le cadeau redevient une idée, sans parts orphelines.
+  await camille.del(u);
+  const left = (await ben.get(`${u}/ideas`)).ideas[0];
+  assert.deepEqual([left.status, left.shared, left.shares], ['kept', false, []]);
+});
+
+test('répondre sans compte : la parole de la personne, sans voir les surprises', async () => {
+  const { person } = await camille.post('/people', { name: 'Odile', relation: 'grand-parent' });
+  const u = `/people/${person.id}`;
+  await camille.put(`${u}/tastes`, { topic: 'poterie', level: 2 });
+  await camille.post(`${u}/ideas/own`, { title: 'Surprise cachée' });
+  await camille.post(`${u}/wishes`, { title: 'Entendue par Camille' });
+  const { path: link } = await camille.post(`${u}/guest`);
+  assert.match(link, /^#\/repondre\//);
+  const g = `/guest/${token(link)}`;
+  const odile = browser();
+  const first = await odile.get(g);
+  assert.deepEqual([first.person.name, first.from, first.person.likes], ['Odile', 'Camille', 0]);
+  const { cards } = await odile.get(`${g}/cards`);
+  await odile.post(`${g}/cards`, { key: cards[0].key, answer: 'love' });
+  const { wishes } = await odile.post(`${g}/wishes`, { title: 'Un beau plaid', url: 'http://127.0.0.1/secret' });
+  const seen = JSON.stringify([first, cards, wishes, await odile.get(g)]);
+  for (const secret of ['Surprise', 'Entendue', 'poterie', person.id]) assert.ok(!seen.includes(secret), `${secret} a fuité`);
+
+  const wish = (await camille.get(`${u}/ideas`)).ideas.find((i) => i.title === 'Un beau plaid');
+  assert.deepEqual([wish.wished, wish.url], ['self', null]);
+  assert.ok((await camille.get(`${u}/tastes`)).tastes.some((t) => t.source === 'self'));
+  assert.ok((await camille.get(`${u}/invites`)).guest.usedAt);
+  assert.ok(!JSON.stringify((await camille.get('/me/export')).demandes).includes('plaid'), 'ce n’est pas une demande de Camille');
+  // Le lien n'ouvre rien d'autre, et s'arrête quand on le désactive, ou quand la personne relie son compte.
+  assert.equal((await odile.call('GET', u)).status, 401);
+  assert.equal((await basile.call('POST', `${u}/guest`)).status, 404);
+  await camille.del(`${u}/guest`);
+  assert.equal((await odile.call('GET', g)).status, 404);
+  const { path: again } = await camille.post(`${u}/guest`);
+  const real = await account('Odile');
+  const { path: claim } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await real.post(`/invites/${token(claim)}/accept`, {});
+  assert.equal((await odile.call('GET', `/guest/${token(again)}`)).status, 404);
+  assert.equal((await camille.call('POST', `${u}/guest`)).status, 400);
+  for (const [m, x] of [['POST', `/ideas/${wish.id}/card`], ['PUT', `/ideas/${wish.id}/share`], ['PATCH', `/ideas/${wish.id}`], ['POST', `/ideas/${wish.id}/swap`]]) assert.equal((await real.call(m, u + x, {})).status, 403, x);
+});
+
+test('noté sans réseau : un envoi répété n’est gardé qu’une fois', async () => {
+  const { person } = await camille.post('/people', { name: 'Ugo', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const ref = '7b0f3c1e-1111-4222-8333-abcdefabcdef';
+  for (let i = 0; i < 2; i++) await camille.post(`${u}/notes`, { kind: 'talked', text: 'un voyage', ref });
+  assert.equal((await camille.get(`${u}/notes`)).notes.length, 1);
+  // Le même identifiant chez quelqu'un d'autre ne touche pas à cette note.
+  const { person: other } = await basile.post('/people', { name: 'Iris', relation: 'ami' });
+  const { note } = await basile.post(`/people/${other.id}/notes`, { kind: 'talked', text: 'autre chose', ref });
+  assert.notEqual(note.id, ref);
+  const idea = '7b0f3c1e-1111-4222-8333-abcdefabcde0';
+  for (let i = 0; i < 2; i++) await camille.post(`${u}/ideas/own`, { title: 'Valise', ref: idea });
+  assert.equal((await camille.get(`${u}/ideas`)).ideas.length, 1);
 });
 
 test('inscriptions fermées : une invitation suffit', async () => {

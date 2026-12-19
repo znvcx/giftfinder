@@ -1,10 +1,11 @@
 // Onglet « Idées » : demander, trier, garder, réserver, offrir.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, money, toast, busy, agoDate } from '../ui.js';
+import { esc, icon, $, amount, money, toast, busy, agoDate, confirmBox } from '../ui.js';
 import { tellLearned } from '../notes.js';
 import { wishFields, bindWish, wishPicture, wishLink, criteriaField, criteriaList, editCriteria } from '../wish.js';
 import { paper, bow } from '../paper.js';
+import { STAGES, eventLabel, feedbackButtons, kindOf, openCard, options } from '../gifts.js';
 
 const BUDGETS = [
   ['', 'Peu importe', null, null],
@@ -14,6 +15,9 @@ const BUDGETS = [
   ['4', 'Plus de 100', 100, null],
 ];
 const KINDS = [['', 'Au choix'], ['objet', 'Un objet'], ['experience', 'Une expérience'], ['maison', 'Fait maison']];
+const REASONS = { price: 'Trop cher', style: 'Pas son style', plain: 'Trop banal', seen: 'Déjà vu' };
+const TWEAKS = { price: 'moins cher', plain: 'plus original', together: 'à faire ensemble' };
+const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const KIND_NAME = { objet: '', experience: 'À vivre', maison: 'Fait maison' };
 
 const NOTICES = {
@@ -32,7 +36,9 @@ export async function mount(root, ctx) {
   let { ideas } = await api.get(`/people/${id}/ideas`);
   let notice = '';
   let fresh = false;
-  const last = asked.get(id) || { occasion: 'Noël', budget: '', kind: '', wish: '' };
+  const last = asked.get(id) || { occasion: kindOf(ctx.p.events[0].event) === 'noel' ? 'Noël' : 'Anniversaire', budget: '', kind: '', wish: '', fast: null };
+  /** La fête écrite est-elle si proche qu'une livraison arriverait trop tard ? */
+  const isLate = (occasion) => ctx.p.events.some((e) => e.in <= LATE && (e.kind === 'noel' ? /^no[eë]l/i : /^anniv/i).test(occasion.trim()));
   const choice = (name, rows, value) =>
     `<div class="seg" role="radiogroup" aria-label="${name === 'budget' ? 'Budget' : 'Genre de cadeau'}">${rows.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
 
@@ -48,6 +54,7 @@ export async function mount(root, ctx) {
         <div class="field"><span>Budget en ${esc(state.me.user.currency)}</span>${choice('budget', BUDGETS, last.budget)}</div>
         <div class="field"><span>Genre de cadeau</span>${choice('kind', KINDS, last.kind)}</div>
       </div>
+      <label class="tick"><input type="checkbox" name="fast" ${last.fast ?? isLate(last.occasion) ? 'checked' : ''}><span>Sans livraison<small>À trouver en magasin, à imprimer ou à faire soi-même.</small></span></label>
       <button class="btn btn-main btn-big">${icon('gift')}<span>Trouver des idées</span></button>
     </form>
     <div data-out aria-live="polite"></div>
@@ -57,6 +64,7 @@ export async function mount(root, ctx) {
   const askedBox = $('[data-asked]', root);
   let writing = false;
   let wishForm = null;
+  let refusing = null; // idée en train d'être écartée : on demande pourquoi
 
   const links = (i) => `<a class="link" href="https://www.google.com/search?q=${encodeURIComponent(i.search || i.title)}" target="_blank" rel="noopener noreferrer">Chercher en ligne${icon('external')}</a>`;
   const facts = (i) => [money(i.priceMin, i.priceMax, i.currency), KIND_NAME[i.kind]].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
@@ -66,26 +74,48 @@ export async function mount(root, ctx) {
       ${fresh ? `<span class="wrap wrap-l">${paper(ctx.p)}</span><span class="wrap wrap-r">${paper(ctx.p)}</span>${bow(ctx.p)}` : ''}
       <div class="idea-main"><h3 class="idea-title">${esc(i.title)}</h3>
         ${i.why ? `<p class="idea-why">${esc(i.why)}</p>` : ''}${basis(i)}
-        <p class="idea-facts">${facts(i)}${links(i)}</p></div>
-      <div class="idea-do">
+        ${i.quick ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}
+        <p class="idea-facts">${facts(i)}${links(i)}</p>
+        <p class="tweaks"><span>Plutôt</span>${Object.entries(TWEAKS).filter(([k]) => k !== 'price' || i.priceMax).map(([k, l]) => `<button type="button" class="link" data-tweak="${k}">${l}</button>`).join('')}</p></div>
+      ${
+        refusing === i.id
+          ? `<div class="idea-do" role="group" aria-label="Pourquoi écarter cette idée ?"><span>Pourquoi ?</span>${Object.entries(REASONS).map(([k, l]) => `<button type="button" class="btn btn-sm" data-to="dismissed" data-reason="${k}">${l}</button>`).join('')}<button type="button" class="link" data-to="dismissed">Sans raison</button></div>`
+          : `<div class="idea-do">
         <button type="button" class="btn btn-main btn-sm" data-to="kept">Garder</button>
         <button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>
-        <button type="button" class="btn btn-sm" data-to="dismissed">Écarter</button>
-      </div></li>`;
+        <button type="button" class="btn btn-sm" data-refuse>Écarter</button>
+      </div>`
+      }</li>`;
+
+  /** Fête, étape et prix d'un cadeau dont on s'occupe. */
+  const plan = (i) => {
+    const events = [...new Set([i.event, ...ctx.p.events.map((e) => e.event), ...ctx.p.recent.map((e) => e.event), 'autre'])].filter(Boolean);
+    return `<div class="plan">
+      <label>Pour <select data-set="event">${options(events.map((e) => [e, eventLabel(e)]), i.event)}</select></label>
+      <label>Étape <select data-set="progress">${options(Object.entries(STAGES), i.progress)}</select></label>
+      ${i.shared ? '' : `<label>Payé en ${esc(state.me.user.currency)} <input data-set="paid" inputmode="decimal" maxlength="12" autocomplete="off" value="${i.paid ?? ''}"></label>`}</div>`;
+  };
+  /** Cadeau commun : ce qui est réuni, la part de chacun, et la sienne. */
+  const pot = (i) => {
+    const sum = i.shares.reduce((n, s) => n + s.amount, 0);
+    const mine = i.shares.find((s) => s.me);
+    return `<div class="pot"><p><b>Cadeau commun</b> ${sum ? `${esc(amount(sum, i.currency))} réunis${i.priceMax ? ` sur ${esc(amount(i.priceMax, i.currency))}` : ''}.` : 'Personne n’a encore indiqué sa part.'}${i.shares.length ? ` ${i.shares.map((s) => `${s.me ? 'Toi' : esc(s.name)} ${esc(amount(s.amount, i.currency))}`).join(', ')}.` : ''}</p>
+      <form class="pot-form" data-share><label for="s-${i.id}">Ta part en ${esc(i.currency)}</label><input id="s-${i.id}" name="amount" inputmode="decimal" maxlength="12" autocomplete="off" value="${mine ? mine.amount : ''}"><button class="btn btn-sm">${mine ? 'Changer' : 'Participer'}</button>${i.mine ? '<button type="button" class="link" data-unshare>Ne plus partager</button>' : ''}</form></div>`;
+  };
 
   const keeper = (i) => {
     const other = i.holder && !i.mine;
     const actions =
       i.status === 'given'
-        ? i.mine || !i.holder ? '<button type="button" class="link" data-to="kept">Pas encore offert</button>' : ''
+        ? i.mine || !i.holder ? `<button type="button" class="link" data-to="${i.mine ? 'reserved' : 'kept'}">Pas encore offert</button>` : ''
         : other
           ? ''
           : i.status === 'reserved'
-            ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
+            ? '<button type="button" class="btn btn-sm btn-main" data-to="given">C’est offert</button><button type="button" class="btn btn-sm" data-card>Le mot</button>' + (!i.shared && ctx.circle.length > 1 ? '<button type="button" class="btn btn-sm" data-shared>Offrir à plusieurs</button>' : '') + '<button type="button" class="btn btn-sm" data-to="kept">Finalement non</button>'
             : `<button type="button" class="btn btn-sm btn-main" data-to="reserved">Je m’en occupe</button>${i.wished ? '<button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>' : ''}${i.wished === 'self' ? '' : `<button type="button" class="icon-btn" data-to="dismissed" aria-label="Retirer ${esc(i.title)}">${icon('trash')}</button>`}`;
     const criteria = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-criteria>Critères</button>';
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
-    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}</div><div class="idea-do">${criteria}${actions}</div></li>`;
+    return `<li class="kept kept-${i.status}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${criteria}${actions}</div></li>`;
   };
 
   function paint() {
@@ -105,17 +135,24 @@ export async function mount(root, ctx) {
   }
   paint();
 
+  // « Sans livraison » suit la fête choisie, tant qu'on n'y a pas touché.
+  const ask = $('[data-ask]', root).elements;
+  let touched = last.fast !== null;
+  ask.fast.addEventListener('change', () => (touched = true));
+  ask.occasion.addEventListener('input', () => !touched && (ask.fast.checked = isLate(ask.occasion.value)));
+
   $('[data-ask]', root).addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
     const [, , min, max] = BUDGETS.find(([v]) => v === f.budget.value);
-    asked.set(id, { occasion: f.occasion.value, budget: f.budget.value, kind: f.kind.value, wish: f.wish.value });
+    asked.set(id, { occasion: f.occasion.value, budget: f.budget.value, kind: f.kind.value, wish: f.wish.value, fast: f.fast.checked });
+    refusing = null;
     const btn = $('.btn-main', f);
     busy(btn, async () => {
       out.innerHTML = `<div class="wait"><span class="wait-paper">${paper(ctx.p)}</span><p>${state.me.ai.available ? 'L’IA relit les goûts, le carnet et ce qui a déjà été offert. Compte une vingtaine de secondes.' : 'Recherche dans le catalogue…'}</p></div>`;
       let r;
       try {
-        r = await api.post(`/people/${id}/ideas`, { occasion: f.occasion.value, wish: f.wish.value, kind: f.kind.value || null, min, max });
+        r = await api.post(`/people/${id}/ideas`, { occasion: f.occasion.value, wish: f.wish.value, kind: f.kind.value || null, min, max, fast: f.fast.checked });
       } catch (err) {
         paint();
         throw err;
@@ -133,14 +170,20 @@ export async function mount(root, ctx) {
   });
 
   const DONE = { kept: 'Idée gardée.', owned: 'Noté : ne sera plus proposé.', dismissed: 'Idée écartée.', reserved: 'C’est noté, les autres voient que tu t’en occupes.', given: 'Offert. Ce cadeau ne sera plus proposé.' };
-  const move = async (idea, status, btn) => {
-    const before = ideas.find((i) => i.id === idea)?.status || 'new';
+  const patch = (idea, body) => api.patch(`/people/${id}/ideas/${idea}`, body);
+  const move = async (idea, status, btn, extra = {}) => {
+    const old = ideas.find((i) => i.id === idea);
+    const before = old?.status || 'new';
+    if (before === 'reserved' && status === 'kept' && old.shares.some((s) => !s.me) && !(await confirmBox('D’autres proches participent à ce cadeau. Leurs parts seront effacées.', 'Y renoncer'))) return;
+    // Annuler rend aussi la fête, l'étape, le prix et le mot.
+    const back = before === 'reserved' ? { event: old.event, progress: old.progress, paid: old.paid, card: old.card, shared: old.shared } : before === 'given' && old.feedback ? { event: old.event, feedback: old.feedback } : {};
     await busy(btn, async () => {
-      const r = await api.patch(`/people/${id}/ideas/${idea}`, { status });
+      const r = await patch(idea, { status, ...extra });
+      refusing = null;
       ideas = r.ideas;
       ctx.update(r.person);
       paint();
-      toast(DONE[status] || 'C’est annulé.', status === 'new' ? {} : { action: 'Annuler', onAction: () => move(idea, before) });
+      toast(DONE[status] || 'C’est annulé.', status === 'new' ? {} : { action: 'Annuler', onAction: () => move(idea, before, null, back) });
     });
   };
   root.addEventListener('click', (e) => {
@@ -156,11 +199,87 @@ export async function mount(root, ctx) {
         paint();
       });
     }
-    const b = e.target.closest('[data-to]');
-    if (b) move(b.closest('[data-id]').dataset.id, b.dataset.to, b);
+    const b = e.target.closest('button');
+    const gift = ideas.find((i) => i.id === b?.closest('[data-id]')?.dataset.id);
+    if (!gift) return undefined;
+    const apply = (r, message) => {
+      ideas = r.ideas;
+      ctx.update(r.person);
+      paint();
+      if (message) toast(message);
+    };
+    if (b.dataset.to) move(gift.id, b.dataset.to, b, b.dataset.reason ? { reason: b.dataset.reason } : {});
+    else if ('refuse' in b.dataset) {
+      refusing = gift.id;
+      paint();
+      $(`[data-id="${gift.id}"] [data-reason]`, out)?.focus();
+    } else if (b.dataset.tweak) swap(gift, b);
+    else if ('card' in b.dataset) openCard(ctx.p, gift, (r) => apply(r));
+    else if ('shared' in b.dataset) busy(b, async () => apply(await patch(gift.id, { shared: true }), 'Les autres proches peuvent maintenant indiquer leur part.'));
+    else if ('unshare' in b.dataset)
+      (async () => {
+        if (gift.shares.some((s) => !s.me) && !(await confirmBox('Les parts déjà indiquées seront effacées.', 'Ne plus partager'))) return;
+        busy(b, async () => apply(await patch(gift.id, { shared: false })));
+      })();
+    else if (b.dataset.feedback)
+      busy(b, async () => {
+        const same = gift.feedback === b.dataset.feedback;
+        apply(await patch(gift.id, { feedback: same ? null : b.dataset.feedback }), same ? 'Réponse retirée.' : 'C’est noté : les prochaines idées en tiendront compte.');
+        $(`[data-id="${gift.id}"] [data-feedback="${b.dataset.feedback}"]`, saved)?.focus();
+      });
     return undefined;
   });
+  /** « Plutôt comme ça » : la nouvelle idée prend la place de l'ancienne, les autres ne bougent pas. */
+  function swap(gift, b) {
+    const li = b.closest('[data-id]');
+    li.classList.add('is-busy');
+    return busy(b, async () => {
+      try {
+        const r = await api.post(`/people/${id}/ideas/${gift.id}/swap`, { tweak: b.dataset.tweak });
+        const fresher = r.ideas.find((i) => i.id === r.swapped);
+        const place = new Map(ideas.map((i, n) => [i.id, n]));
+        place.set(r.swapped, place.get(gift.id));
+        ideas = r.ideas.sort((x, y) => (place.get(x.id) ?? -1) - (place.get(y.id) ?? -1));
+        ctx.update(r.person);
+        paint();
+        toast(`À la place : ${fresher.title}.`);
+        $(`[data-id="${r.swapped}"] button`, out)?.focus({ preventScroll: true });
+      } finally {
+        li.classList.remove('is-busy');
+      }
+    });
+  }
+  root.addEventListener('change', (e) => {
+    const el = e.target.closest('[data-set]');
+    if (!el) return;
+    const gift = ideas.find((i) => i.id === el.closest('[data-id]').dataset.id);
+    const key = el.dataset.set;
+    patch(gift.id, { [key]: el.value }).then(
+      (r) => {
+        // Pas de nouveau dessin : on est peut-être déjà dans le champ suivant.
+        ideas = r.ideas;
+        ctx.update(r.person);
+        toast('Enregistré.', { ms: 1800 });
+      },
+      (err) => {
+        el.value = gift[key] ?? '';
+        toast(err.message, { kind: 'error', ms: 7000 });
+      }
+    );
+  });
   root.addEventListener('submit', (e) => {
+    const share = e.target.closest('[data-share]');
+    if (share) {
+      e.preventDefault();
+      const gift = share.closest('[data-id]').dataset.id;
+      busy($('button', share), async () => {
+        const r = await api.put(`/people/${id}/ideas/${gift}/share`, { amount: share.elements.amount.value });
+        ideas = r.ideas;
+        paint();
+        toast(share.elements.amount.value.trim() ? 'Ta part est notée.' : 'Tu ne participes plus.');
+      });
+      return;
+    }
     const f = e.target.closest('[data-own], [data-wish]');
     if (!f) return;
     const wish = f.matches('[data-wish]');
