@@ -34,7 +34,7 @@ const routes = [
   [/^#\/overview$/, overview, 'overview'],
   [/^#\/groups$/, groups, 'groups'],
   [/^#\/account$/, account, ''],
-  [/^#\/admin$/, admin, ''],
+  [/^#\/admin(?:\/([a-z]+))?$/, admin, ''],
   [/^#\/about$/, about, ''],
   [/^#\/changelog$/, changelog, ''],
 ];
@@ -92,7 +92,7 @@ function pageContext(hash, box) {
     return TAB_CONTEXT[tab] || TAB_CONTEXT.ideas;
   }
   if (/^#\/account$/.test(hash)) return ['Mon compte', 'Gère ton profil, ton moteur d’IA personnel, ton thème et tes données.'];
-  if (/^#\/admin$/.test(hash)) return ['Administration', 'Configure les moteurs d’IA de l’instance, les inscriptions et les comptes.'];
+  if (/^#\/admin(\/|$)/.test(hash)) return ['Administration', 'Gère les comptes, les moteurs d’IA, les goûts proposés et les réglages de l’instance.'];
   if (/^#\/about$/.test(hash)) return ['À propos', 'Découvre comment fonctionne l’application, qui voit quoi et ce qui est envoyé à l’IA.'];
   if (/^#\/changelog$/.test(hash)) return ['Nouveautés', 'Consulte l’historique des évolutions de l’application, version par version.'];
   if (/^#\/invite\//.test(hash)) return ['Invitation', 'Rejoins une fiche partagée pour préparer des cadeaux à plusieurs, en secret.'];

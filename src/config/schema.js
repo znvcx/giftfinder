@@ -9,12 +9,12 @@ export const REDACTED_MARKER = '***REDACTED***';
 export const CONFIG_DOMAINS = [
   {
     id: 'appearance',
-    label: 'Apparence & Thème',
+    label: 'Apparence',
     description: 'Couleurs d’accent, thème par défaut et confort visuel de l’interface.',
   },
   {
     id: 'content',
-    label: 'Contenus & Textes',
+    label: 'Textes',
     description: 'Nom affiché, textes d’accueil, bandeau d’annonce et mentions du pied de page.',
   },
   {
@@ -24,17 +24,17 @@ export const CONFIG_DOMAINS = [
   },
   {
     id: 'behavior',
-    label: 'Comportement & IA',
-    description: 'Quotas IA, budgets, devise par défaut et règles de fonctionnement.',
+    label: 'Quotas et règles',
+    description: 'Limites d’appels à l’IA, budget, devises et durée des sessions.',
   },
   {
     id: 'integrations',
-    label: 'Intégrations & Sécurité',
+    label: 'Intégrations',
     description: 'Sources externes, réseau, webhook et jetons chiffrés (jamais exposés en clair).',
   },
   {
     id: 'performance',
-    label: 'Performances & Cache',
+    label: 'Performances',
     description: 'Délais de mise en cache, réactivité de la recherche et synchronisation locale.',
   },
 ];

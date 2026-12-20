@@ -1,6 +1,6 @@
-// Panneau de configuration complet (administration) :
-// navigation par onglets de domaine, recherche instantanée, contrôles adaptés,
-// mode brouillon avec aperçu avant/après, réinitialisation, historique d'audit, import/export JSON.
+// Réglages de l'instance (administration) : une section par domaine, recherche, contrôles adaptés,
+// brouillon avec aperçu et comparaison, réinitialisation, historique, import/export JSON.
+// Le menu et les emplacements ([data-fields], [data-history], [data-savebar]) viennent de admin.js.
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, $$, busy, toast, toastError, dialog, confirmBox, agoDate, plural } from '../ui.js';
@@ -15,6 +15,10 @@ const ACTION_LABELS = {
 };
 
 const deepClone = (v) => (Array.isArray(v) ? [...v] : v);
+const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const short = (s, max = 60) => (s.length > max ? `${s.slice(0, max).trimEnd()}…` : s);
+// Ces contrôles ont besoin de toute la largeur ; les autres tiennent à droite du libellé.
+const WIDE = new Set(['string', 'text', 'url', 'list', 'secret']);
 const equalVal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function formatVal(v, field) {
@@ -59,14 +63,13 @@ function validateClientField(field, raw) {
   return null;
 }
 
-export async function mountConfig(root) {
-  let payload = await api.get('/admin/config');
-  let schema = payload.schema;
+export function mountConfig(root, payload, { onSearch }) {
+  const schema = payload.schema;
   let saved = { ...payload.settings };
   let draft = {};
   let secrets = payload.secrets;
   let history = payload.history || [];
-  let activeDomain = schema.domains[0]?.id || 'appearance';
+  let activeDomain = null;
   let query = '';
   let previewOn = false;
   let fieldErrors = {};
@@ -108,28 +111,28 @@ export async function mountConfig(root) {
   }
 
   function syncDirtyUI() {
-    const dirty = dirtyKeys();
-    const count = dirty.length;
-    const bar = $('[data-savebar]', root);
-    if (bar) {
-      bar.hidden = count === 0 && !previewOn;
-      const lbl = $('[data-dirty-label]', bar);
-      if (lbl) lbl.textContent = count ? `${plural(count, 'modification non enregistrée', 'modifications non enregistrées')}` : 'Aperçu actif (aucune modification)';
-      const saveBtn = $('[data-save]', bar);
-      if (saveBtn) saveBtn.disabled = count === 0 || Object.keys(fieldErrors).length > 0;
+    const count = dirtyKeys().length;
+    // Plus rien à montrer : l'aperçu s'arrête avec la dernière modification.
+    if (!count && previewOn) {
+      previewOn = false;
+      clearPreviewConfig();
     }
-    // Badges d'onglets
+    const bar = $('[data-savebar]', root);
+    bar.hidden = count === 0;
+    $('[data-dirty-label]', bar).textContent = plural(count, 'modification non enregistrée', 'modifications non enregistrées');
+    $('[data-save]', bar).disabled = Object.keys(fieldErrors).length > 0;
+    const eye = $('[data-preview-toggle]', bar);
+    eye.setAttribute('aria-pressed', String(previewOn));
+    eye.textContent = previewOn ? 'Arrêter l’aperçu' : 'Aperçu';
     for (const d of schema.domains) {
-      const badge = $(`[data-tab-badge="${d.id}"]`, root);
-      if (!badge) continue;
+      const badge = $(`[data-dirty-count="${d.id}"]`, root);
       const n = dirtyCountInDomain(d.id);
-      badge.textContent = n ? String(n) : '';
+      badge.textContent = n || '';
       badge.hidden = n === 0;
     }
     // État visuel de chaque ligne de paramètre
     for (const row of $$('[data-field]', root)) {
       const key = row.dataset.field;
-      const f = fieldMap.get(key);
       const changed = isDirty(key);
       row.classList.toggle('is-dirty', changed);
       const pill = $('[data-dirty-pill]', row);
@@ -139,10 +142,8 @@ export async function mountConfig(root) {
         errEl.textContent = fieldErrors[key] || '';
         errEl.hidden = !fieldErrors[key];
       }
-      const defBtn = $('[data-reset-field]', row);
-      if (defBtn && f && !f.secret) {
-        defBtn.hidden = equalVal(currentVal(key), f.default);
-      }
+      const defLine = $('[data-default-line]', row);
+      if (defLine) defLine.hidden = equalVal(currentVal(key), fieldMap.get(key).default);
     }
   }
 
@@ -190,7 +191,7 @@ export async function mountConfig(root) {
       return `<div class="cfg-list" data-list="${f.key}">
         <div class="cfg-chips">${items.map((item) => `<span class="cfg-chip">${esc(item)}<button type="button" data-list-del="${f.key}" data-item="${esc(item)}" aria-label="Retirer ${esc(item)}">×</button></span>`).join('')}</div>
         <div class="cfg-list-add">
-          <input type="text" data-list-input="${f.key}" placeholder="Ajouter…" ${f.itemMaxLength ? `maxlength="${f.itemMaxLength}"` : ''}>
+          <input id="${id}" type="text" data-list-input="${f.key}" placeholder="Ajouter…" ${f.itemMaxLength ? `maxlength="${f.itemMaxLength}"` : ''}>
           <button type="button" class="btn btn-sm" data-list-add="${f.key}">Ajouter</button>
         </div>
       </div>`;
@@ -199,7 +200,7 @@ export async function mountConfig(root) {
     if (f.type === 'secret') {
       const meta = secrets?.fields?.[f.key] || { isSet: false, hint: '' };
       return `<div class="cfg-secret">
-        <input id="${id}" type="password" autocomplete="new-password" data-input="${f.key}" value="${esc(draft[f.key] || '')}" placeholder="${meta.isSet ? `Défini (${meta.hint}) — laisser vide pour conserver` : 'Non configuré'}">
+        <input id="${id}" type="password" autocomplete="new-password" data-input="${f.key}" value="${esc(draft[f.key] || '')}" placeholder="${meta.isSet ? `Défini (${meta.hint}) : laisse vide pour le garder` : 'Non configuré'}">
         ${meta.isSet ? `<button type="button" class="btn btn-sm" data-clear-secret="${f.key}">Effacer</button>` : ''}
       </div>`;
     }
@@ -208,30 +209,26 @@ export async function mountConfig(root) {
   }
 
   function renderFieldRow(f) {
-    const val = currentVal(f.key);
     const changed = isDirty(f.key);
-    const defText = f.secret ? 'aucun' : formatVal(f.default, f);
-    const atDefault = f.secret ? true : equalVal(val, f.default);
     const err = fieldErrors[f.key] || '';
-    return `<div class="cfg-row ${changed ? 'is-dirty' : ''}" data-field="${f.key}">
+    return `<div class="cfg-row ${WIDE.has(f.type) ? 'cfg-row-wide' : ''} ${changed ? 'is-dirty' : ''}" data-field="${f.key}">
       <div class="cfg-meta">
         <div class="cfg-label-line">
           <label class="cfg-label" for="cfg-${f.key}">${esc(f.label)}</label>
-          <span class="cfg-help-dot" title="${esc(f.help)}" aria-label="${esc(f.help)}">?</span>
           <span class="cfg-pill" data-dirty-pill ${changed ? '' : 'hidden'}>Modifié</span>
         </div>
         <p class="cfg-help">${esc(f.help)}</p>
-        <p class="cfg-default">Défaut : <code>${esc(defText)}</code> ${f.secret ? '' : `<button type="button" class="link cfg-reset-one" data-reset-field="${f.key}" ${atDefault ? 'hidden' : ''}>Rétablir</button>`}</p>
-        <p class="cfg-err" data-err ${err ? '' : 'hidden'}>${esc(err)}</p>
       </div>
       <div class="cfg-ctrl">${renderControl(f)}</div>
+      <p class="cfg-err" data-err role="alert" ${err ? '' : 'hidden'}>${esc(err)}</p>
+      ${f.secret ? '' : `<p class="cfg-default" data-default-line ${equalVal(currentVal(f.key), f.default) ? 'hidden' : ''}><span>Par défaut : ${esc(formatVal(f.default, f))}</span> <button type="button" class="link" data-reset-field="${f.key}" aria-label="Rétablir « ${esc(f.label)} »">Rétablir</button></p>`}
     </div>`;
   }
 
   function renderEnvStatus() {
     const env = secrets?.env || {};
     return `<div class="cfg-env">
-      <h3 class="cfg-env-h">Variables d’environnement sensibles (lecture seule)</h3>
+      <h3 class="cfg-env-h">Réglé sur le serveur (lecture seule)</h3>
       <ul class="cfg-env-list">
         <li><span>Clé de chiffrement (<code>APP_SECRET</code>)</span><span class="cfg-badge ${env.appSecretConfigured ? 'is-ok' : 'is-warn'}">${env.appSecretConfigured ? 'Configurée' : 'Absente'}</span></li>
         <li><span>Code d’installation (<code>SETUP_CODE</code>)</span><span class="cfg-badge ${env.setupCodeConfigured ? 'is-ok' : ''}">${env.setupCodeConfigured ? 'Configuré' : 'Non défini'}</span></li>
@@ -241,116 +238,83 @@ export async function mountConfig(root) {
   }
 
   function renderHistory() {
-    if (!history.length) return '<p class="hint-text">Aucune modification enregistrée pour le moment.</p>';
+    if (!history.length) return '<p class="hint-text">Aucun réglage modifié pour le moment.</p>';
     return `<ul class="cfg-history">
       ${history
-        .map((h) => {
+        .map((h, i) => {
           const keys = Object.keys(h.changes || {});
-          const summary = keys
-            .slice(0, 4)
-            .map((k) => {
-              const f = fieldMap.get(k);
-              const ch = h.changes[k];
-              return `<span class="cfg-diff-chip"><b>${esc(f?.label || k)}</b> : ${esc(formatVal(ch.before, f))} → ${esc(formatVal(ch.after, f))}</span>`;
-            })
-            .join('');
-          const more = keys.length > 4 ? ` <span class="hint-text">+${keys.length - 4}</span>` : '';
+          const line = (k) => {
+            const f = fieldMap.get(k);
+            const ch = h.changes[k];
+            return `<li><b>${esc(f?.label || k)}</b> : ${esc(short(formatVal(ch.before, f)))} → ${esc(short(formatVal(ch.after, f)))}</li>`;
+          };
           return `<li>
             <div class="cfg-h-main">
-              <b>${esc(ACTION_LABELS[h.action] || h.action)}</b>
-              <span class="hint-text">par ${esc(h.actorName)} · ${agoDate(h.createdAt)}</span>
-              <div class="cfg-h-diffs">${summary}${more}</div>
+              <p><b>${esc(ACTION_LABELS[h.action] || h.action)}</b> <span class="hint-text">par ${esc(h.actorName)}, le ${agoDate(h.createdAt)}</span></p>
+              <ul class="cfg-h-diffs">${keys.slice(0, 4).map(line).join('')}</ul>
+              ${keys.length > 4 ? `<details class="cfg-h-more"><summary>${plural(keys.length - 4, 'autre réglage', 'autres réglages')}</summary><ul class="cfg-h-diffs">${keys.slice(4).map(line).join('')}</ul></details>` : ''}
             </div>
-            <button type="button" class="btn btn-sm" data-rollback="${esc(h.id)}">${icon('undo')}Revenir</button>
+            ${i ? `<button type="button" class="btn btn-sm" data-rollback="${esc(h.id)}">${icon('undo')}Revenir à cet état</button>` : '<span class="cfg-badge is-ok">État actuel</span>'}
           </li>`;
         })
         .join('')}
     </ul>`;
   }
 
-  function matchingFields() {
-    const q = query.trim().toLowerCase();
-    if (!q) return schema.fields.filter((f) => f.domain === activeDomain);
-    return schema.fields.filter((f) => {
-      const dom = schema.domains.find((d) => d.id === f.domain)?.label || '';
-      return [f.label, f.key, f.help, dom].some((s) => String(s || '').toLowerCase().includes(q));
-    });
+  function paintHistory() {
+    $('[data-history]', root).innerHTML = `
+      <div class="cfg-rows">
+        <div class="cfg-row"><div class="cfg-meta"><p class="cfg-label">Copie des réglages</p><p class="cfg-help">Un fichier JSON avec tous les réglages, sans les secrets.</p></div>
+          <div class="cfg-ctrl"><button type="button" class="btn btn-sm" data-export>Exporter</button><button type="button" class="btn btn-sm" data-import>Importer</button></div></div>
+        <div class="cfg-row"><div class="cfg-meta"><p class="cfg-label">Réglages d’origine</p><p class="cfg-help">Remet toutes les sections à leurs valeurs par défaut. Les secrets sont gardés.</p></div>
+          <div class="cfg-ctrl"><button type="button" class="btn btn-sm" data-reset-all>Tout rétablir</button></div></div>
+      </div>
+      <h3 class="cfg-sec-title">Dernières modifications</h3>${renderHistory()}`;
   }
 
   function paintFields() {
     const box = $('[data-fields]', root);
-    if (!box) return;
-    const fields = matchingFields();
-    const isSearching = !!query.trim();
-    const dom = schema.domains.find((d) => d.id === activeDomain);
-    if (!fields.length) {
-      box.innerHTML = `<p class="hint-text cfg-empty">Aucun paramètre ne correspond à « ${esc(query)} ».</p>`;
+    const rows = (fields) => `<div class="cfg-rows">${fields.map(renderFieldRow).join('')}</div>`;
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    if (words.length) {
+      const found = schema.domains
+        .map((d) => [d, schema.fields.filter((f) => f.domain === d.id && words.every((w) => plain(`${f.label} ${f.key} ${f.help} ${d.label}`).includes(w)))])
+        .filter(([, fields]) => fields.length);
+      const total = found.reduce((n, [, fields]) => n + fields.length, 0);
+      box.innerHTML = `<header class="adm-head"><div><h2 class="h2">Recherche</h2><p role="status">${total ? `${plural(total, 'réglage trouvé', 'réglages trouvés')} pour « ${esc(query.trim())} ».` : `Aucun réglage ne correspond à « ${esc(query.trim())} ».`}</p></div></header>
+        ${found.map(([d, fields]) => `<h3 class="cfg-sec-title">${esc(d.label)}</h3>${rows(fields)}`).join('')}`;
       return;
     }
-    const header = isSearching
-      ? `<div class="cfg-sec-head"><p class="hint-text">${plural(fields.length, 'résultat', 'résultats')} dans tous les domaines</p></div>`
-      : `<div class="cfg-sec-head">
-          <div><h3 class="cfg-sec-title">${esc(dom.label)}</h3><p class="hint-text">${esc(dom.description)}</p></div>
-          <button type="button" class="btn btn-sm" data-reset-section="${dom.id}">${icon('undo')}Rétablir la section</button>
-        </div>`;
-    const env = !isSearching && activeDomain === 'integrations' ? renderEnvStatus() : '';
-    box.innerHTML = `${header}<div class="cfg-rows">${fields.map(renderFieldRow).join('')}</div>${env}`;
+    const dom = schema.domains.find((d) => d.id === activeDomain);
+    if (!dom) {
+      box.innerHTML = '';
+      return;
+    }
+    const fields = schema.fields.filter((f) => f.domain === dom.id);
+    const custom = fields.some((f) => !f.secret && !equalVal(saved[f.key], f.default));
+    box.innerHTML = `<header class="adm-head"><div><h2 class="h2">${esc(dom.label)}</h2><p>${esc(dom.description)}</p></div>
+        ${custom ? `<button type="button" class="btn btn-sm" data-reset-section="${dom.id}">${icon('undo')}Rétablir la section</button>` : ''}</header>
+      ${rows(fields)}${dom.id === 'integrations' ? renderEnvStatus() : ''}`;
   }
 
   function paint() {
-    const dirty = dirtyKeys();
-    root.innerHTML = `<div class="cfg-panel">
-      <div class="cfg-toolbar">
-        <div class="find cfg-search">${icon('search')}<input type="search" data-search value="${esc(query)}" placeholder="Filtrer un paramètre (nom, clé, aide…)" autocomplete="off"></div>
-        <div class="row row-tight cfg-tools">
-          <button type="button" class="btn btn-sm" data-preview-toggle aria-pressed="${previewOn}">${icon('eye')}${previewOn ? 'Arrêter l’aperçu' : 'Aperçu'}</button>
-          <button type="button" class="btn btn-sm" data-export>Exporter JSON</button>
-          <button type="button" class="btn btn-sm" data-import>Importer JSON</button>
-          <button type="button" class="btn btn-sm" data-reset-all>${icon('undo')}Défauts</button>
-        </div>
-      </div>
-
-      <div class="cfg-tabs" role="tablist" aria-label="Domaines de configuration">
-        ${schema.domains
-          .map((d) => {
-            const n = dirtyCountInDomain(d.id);
-            return `<button type="button" role="tab" class="cfg-tab" data-tab="${d.id}" aria-selected="${d.id === activeDomain && !query.trim()}">
-              <span>${esc(d.label)}</span>
-              <span class="cfg-tab-badge" data-tab-badge="${d.id}" ${n ? '' : 'hidden'}>${n || ''}</span>
-            </button>`;
-          })
-          .join('')}
-      </div>
-
-      <div data-fields></div>
-
-      <div class="cfg-savebar" data-savebar ${dirty.length || previewOn ? '' : 'hidden'}>
-        <span data-dirty-label>${dirty.length ? plural(dirty.length, 'modification non enregistrée', 'modifications non enregistrées') : 'Aperçu actif (aucune modification)'}</span>
-        <div class="row row-tight">
-          <button type="button" class="btn btn-sm" data-diff ${dirty.length ? '' : 'disabled'}>Avant / Après</button>
-          <button type="button" class="btn btn-sm" data-discard ${dirty.length ? '' : 'disabled'}>Annuler</button>
-          <button type="button" class="btn btn-main btn-sm" data-save ${dirty.length && !Object.keys(fieldErrors).length ? '' : 'disabled'}>Enregistrer / Publier</button>
-        </div>
-      </div>
-
-      <details class="wish-more cfg-history-box">
-        <summary>Historique des modifications (${history.length})</summary>
-        <div data-history>${renderHistory()}</div>
-      </details>
-    </div>`;
     paintFields();
+    paintHistory();
+    syncDirtyUI();
   }
 
-  function applyServerResult(res) {
+  /** Reprend l'état du serveur. forget : les modifications en attente à abandonner (toutes, par défaut). */
+  function applyServerResult(res, forget = () => true) {
     saved = { ...res.settings };
     if (res.secrets) secrets = res.secrets;
     if (res.history) history = res.history;
-    draft = {};
-    fieldErrors = {};
-    previewOn = false;
-    clearPreviewConfig();
+    for (const k of Object.keys(draft).filter(forget)) {
+      delete draft[k];
+      delete fieldErrors[k];
+    }
     refreshPublicAbout();
     paint();
+    syncPreview();
   }
 
   async function refreshPublicAbout() {
@@ -376,7 +340,7 @@ export async function mountConfig(root) {
       })
       .join('');
     dialog(
-      `<h2 class="h2">Avant / Après</h2>
+      `<h2 class="h2">Comparer</h2>
       <p class="hint-text">Vérifie les modifications avant de les publier en direct.</p>
       <div class="cfg-diff-wrap"><table class="cfg-diff-table"><thead><tr><th>Paramètre</th><th>Actuel</th><th>Nouveau</th></tr></thead><tbody>${rows}</tbody></table></div>`,
       'Comparaison avant et après'
@@ -454,6 +418,13 @@ export async function mountConfig(root) {
     );
   }
 
+  $('[data-savebar]', root).innerHTML = `<span data-dirty-label role="status"></span>
+    <div class="cfg-savebar-do">
+      <button type="button" class="btn btn-sm" data-preview-toggle></button>
+      <button type="button" class="btn btn-sm" data-diff>Comparer</button>
+      <button type="button" class="btn btn-sm" data-discard>Annuler</button>
+      <button type="button" class="btn btn-main btn-sm" data-save>Enregistrer</button>
+    </div>`;
   paint();
 
   // Événements délégués
@@ -462,7 +433,7 @@ export async function mountConfig(root) {
     if (t.hasAttribute('data-search')) {
       query = t.value;
       paintFields();
-      $$('[data-tab]', root).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === activeDomain && !query.trim())));
+      onSearch(!!query.trim());
       return;
     }
     if (t.dataset.input) {
@@ -522,17 +493,6 @@ export async function mountConfig(root) {
   });
 
   root.addEventListener('click', async (e) => {
-    const tab = e.target.closest('[data-tab]');
-    if (tab) {
-      activeDomain = tab.dataset.tab;
-      query = '';
-      const search = $('[data-search]', root);
-      if (search) search.value = '';
-      $$('[data-tab]', root).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === activeDomain)));
-      paintFields();
-      return;
-    }
-
     const addBtn = e.target.closest('[data-list-add]');
     if (addBtn) {
       const key = addBtn.dataset.listAdd;
@@ -581,7 +541,7 @@ export async function mountConfig(root) {
       if (!(await confirmBox('Supprimer définitivement ce secret enregistré ?', 'Supprimer'))) return;
       busy(clearSec, async () => {
         const res = await api.del(`/admin/config/secret/${encodeURIComponent(key)}`);
-        applyServerResult(res);
+        applyServerResult(res, (k) => k === key);
         toast('Secret supprimé.');
       });
       return;
@@ -591,11 +551,6 @@ export async function mountConfig(root) {
       previewOn = !previewOn;
       if (previewOn) syncPreview();
       else clearPreviewConfig();
-      const btn = $('[data-preview-toggle]', root);
-      if (btn) {
-        btn.setAttribute('aria-pressed', String(previewOn));
-        btn.innerHTML = `${icon('eye')}${previewOn ? 'Arrêter l’aperçu' : 'Aperçu'}`;
-      }
       syncDirtyUI();
       return;
     }
@@ -605,8 +560,6 @@ export async function mountConfig(root) {
     if (e.target.closest('[data-discard]')) {
       draft = {};
       fieldErrors = {};
-      previewOn = false;
-      clearPreviewConfig();
       paint();
       return;
     }
@@ -630,7 +583,7 @@ export async function mountConfig(root) {
       if (!(await confirmBox(`Rétablir les valeurs par défaut pour « ${domLabel} » ?`, 'Rétablir'))) return;
       busy(resetSec, async () => {
         const res = await api.post('/admin/config/reset', { section: domId });
-        applyServerResult(res);
+        applyServerResult(res, (k) => fieldMap.get(k)?.domain === domId);
         toast(`Section « ${domLabel} » rétablie.`);
       });
       return;
@@ -674,8 +627,15 @@ export async function mountConfig(root) {
     }
   });
 
-  // Nettoyage de l'aperçu brouillon quand on quitte la page d'administration.
-  return () => {
-    clearPreviewConfig();
+  return {
+    /** Affiche un domaine de réglages (null : aucun) et quitte la recherche. */
+    show(domainId) {
+      activeDomain = domainId;
+      query = '';
+      $('[data-search]', root).value = '';
+      paintFields();
+    },
+    // L'aperçu d'un brouillon ne survit pas à la page d'administration.
+    cleanup: clearPreviewConfig,
   };
 }
