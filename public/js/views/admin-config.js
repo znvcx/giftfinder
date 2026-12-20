@@ -561,7 +561,7 @@ export function mountConfig(root, payload, { onSearch }) {
       busy(guideBtn, async () => {
         try {
           const res = await api.post(action.endpoint, {});
-          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}`;
+          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}${res.publicUrl === false ? ' Pour les notifications, renseigne aussi l’adresse publique de l’application.' : ''}`;
         } catch (err) {
           out.className = 'cfg-guide-result is-err';
           out.textContent = err.message;

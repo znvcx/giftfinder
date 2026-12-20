@@ -16,6 +16,8 @@ import { getSetting, publicConfig, getConfigVersion } from './services/settings.
 import { RELATIONS } from './services/people.js';
 import { findInvite, acceptInvite } from './services/circle.js';
 import { pendingGroupInvites } from './services/groups.js';
+import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
+import { refreshReminders } from './services/reminders.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -89,6 +91,8 @@ api.get('/invites/:token', (req, res) => {
 
 api.use('/guest', guestRoutes);
 api.use('/wishlist', wishlistRoutes);
+// Liens des e-mails (confirmation, désinscription) : ouverts sans connexion.
+api.use('/mail', mailPublicRouter);
 
 api.use(requireAuth);
 api.post('/invites/:token/accept', (req, res) => {
@@ -96,6 +100,7 @@ api.post('/invites/:token/accept', (req, res) => {
   const person = acceptInvite(req.params.token, req.user, relation);
   res.json({ person, groupInvites: pendingGroupInvites(req.user).length });
 });
+api.use('/me/mail', mailMeRouter);
 api.use('/me', meRoutes);
 api.use('/admin', requireAdmin, adminRoutes);
 api.use('/groups', groupsRoutes);
@@ -137,6 +142,9 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`\n  GiftFinder tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);
   if (!adminExists()) console.log(config.setupCode ? "  Crée le premier compte avec le code d'installation pour devenir administrateur." : '  Le premier compte créé deviendra administrateur.');
 });
+
+// Envois d'e-mails et calcul des rappels en arrière-plan (seulement pour qui a demandé les e-mails).
+startMailScheduler({ refresh: refreshReminders });
 
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'])

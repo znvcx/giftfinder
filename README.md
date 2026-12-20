@@ -108,6 +108,8 @@ Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'
 
 Dans **Administration**, section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. La clé est chiffrée dans la base. Sans cela, l'application n'envoie jamais d'e-mail.
 
+Une fois l'envoi configuré, renseigne aussi **l'adresse publique** de l'application (champ du même panneau) : elle sert aux liens des e-mails. Chaque personne peut alors demander ses rappels d'anniversaires et de fêtes par e-mail dans Mon compte (aucun envoi par défaut, confirmation par lien, désinscription en un clic).
+
 ## Développer
 
 ```bash

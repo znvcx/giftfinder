@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "Tu peux maintenant recevoir par e-mail des rappels avant les anniversaires et les fêtes de tes proches, et t'arrêter en un clic quand tu veux."
+    ]
+  },
+  {
     "version": "0.5.13",
     "date": "2026-12-20",
     "changes": [

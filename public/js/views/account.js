@@ -23,6 +23,16 @@ export async function render(root) {
         <label class="field"><span>Devise des budgets</span><select name="currency">${state.about.currencies.map((c) => `<option ${c === user.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
         <p class="after">Adresse du compte : ${esc(user.email)}</p>
         <button class="btn btn-main">Enregistrer</button></form></section>
+    <section class="card" id="notifications" data-mail hidden><h2 class="h2">Notifications par e-mail</h2>
+      <form data-mail-form>
+        <label class="field"><span>Recevoir mes rappels d’anniversaires et de fêtes par e-mail</span>
+          <select name="mode">
+            <option value="off">Non, jamais</option>
+            <option value="instant">Oui, dès qu’un rappel est prêt</option>
+            <option value="daily">Oui, un résumé par jour</option>
+          </select></label>
+        <p class="after" data-mail-note></p>
+        <button class="btn btn-main">Enregistrer</button></form></section>
     <section class="card" id="ia"><h2 class="h2">Moteur IA</h2><p>${esc(aiLine)}</p>
       ${own ? '<p>Avec ta propre clé, tes demandes ne comptent pas dans la limite de l’instance. Elle est chiffrée sur le serveur.</p><div data-engines></div>' : ''}</section>
     <section class="card"><h2 class="h2">Mot de passe</h2>
@@ -46,6 +56,27 @@ export async function render(root) {
       state.me = await api.patch('/me', { name: f.name.value, currency: f.currency.value });
       reboot();
       toast('Enregistré.');
+    });
+  });
+  // Notifications par e-mail : la section n'apparaît que si l'instance sait en envoyer (ou si la personne en reçoit déjà).
+  const mailForm = $('[data-mail-form]', root);
+  api
+    .get('/me/mail')
+    .then((m) => {
+      if (!m.available && m.mode === 'off') return;
+      $('[data-mail]', root).hidden = false;
+      mailForm.mode.value = m.mode;
+      $('[data-mail-note]', root).textContent = `Les messages partent à ${m.email}. La première fois, un lien de confirmation t’est envoyé. Chaque e-mail permet aussi de se désinscrire.${m.available ? '' : ' L’envoi est actuellement suspendu sur cette instance.'}`;
+    })
+    .catch(() => {});
+  mailForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('button', mailForm), async () => {
+      const r = await api.put('/me/mail', { mode: mailForm.mode.value });
+      if (r.pending) {
+        mailForm.mode.value = r.mode;
+        toast(`Un e-mail de confirmation vient de partir à ${r.email}. Ouvre son lien pour activer les rappels.`);
+      } else toast('Enregistré.');
     });
   });
   $('[data-pw]', root).addEventListener('submit', (e) => {
