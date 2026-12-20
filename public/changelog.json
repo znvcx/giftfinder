@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.5.11",
     "date": "2026-12-20",
     "changes": [
       "Plusieurs réglages de l’administration agissent enfin : réponses sans compte, listes d’envies publiques, durée des sessions, lien de parenté par défaut, arrondi des éléments, durée des notifications et renvoi hors ligne. Le mode compact ne fait plus chevaucher tes titres et leur contenu.",
