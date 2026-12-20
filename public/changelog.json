@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "Cartes à trier : après un « ça dépend », les précisions de la branche arrivent toujours en premier."
+    ]
+  },
+  {
     "version": "0.5.8",
     "date": "2026-12-20",
     "changes": [

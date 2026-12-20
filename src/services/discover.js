@@ -27,7 +27,7 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
   const suits = (lo, hi) => !age.known || (hi >= age.from && lo <= age.to);
   const likes = [...t.values()].filter((x) => x.level > 0).length;
   const pool = [];
-  const add = (card, weight) => !out.has(card.key) && pool.push({ card, weight });
+  const add = (card, weight, first = false) => !out.has(card.key) && pool.push({ card, weight, first });
 
   for (const n of TOPICS.values()) {
     if (n.id === 'other' || t.has(n.id) || warm.has(n.id) || rejected(n) || (isAdultTopic(n) && !age.adultOk)) continue;
@@ -36,7 +36,7 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
     const upW = up * (t.get(n.parent)?.weight ?? 1);
     const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : mixed.has(n.parent) ? 14 : up > 0 ? 6 + upW * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
     if (!weight) continue;
-    add({ key: `t:${n.id}`, type: 'topic', label: n.label, path: pathOf(n.id).slice(0, -1), root: n.root, examples: n.children.slice(0, 4).map((c) => c.label) }, weight);
+    add({ key: `t:${n.id}`, type: 'topic', label: n.label, path: pathOf(n.id).slice(0, -1), root: n.root, examples: n.children.slice(0, 4).map((c) => c.label) }, weight, mixed.has(n.parent));
   }
   if (likes >= 3) {
     const owned = q.all('SELECT label, source FROM belongings WHERE person_id = ?', p.id).filter((b) => !self || b.source === 'self');
@@ -47,10 +47,11 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
       add({ key: `i:${i.id}`, type: 'item', label: i.title, path: [TOPICS.get(hit).label], root: TOPICS.get(hit).root, kind: i.kind, examples: [] }, 3 + level(hit) * (t.get(hit)?.weight ?? 1));
     }
   }
-  // Tirage pondéré sans remise : plus le poids est grand, plus la carte a de chances de sortir tôt.
+  // Les précisions d'une branche « ça dépend » passent toujours devant ; le reste est un tirage pondéré sans remise :
+  // plus le poids est grand, plus la carte a de chances de sortir tôt.
   return pool
-    .map((x) => ({ card: x.card, k: Math.random() ** (1 / x.weight) }))
-    .sort((a, b) => b.k - a.k)
+    .map((x) => ({ card: x.card, first: x.first, k: Math.random() ** (1 / x.weight) }))
+    .sort((a, b) => b.first - a.first || b.k - a.k)
     .slice(0, count)
     .map((x) => x.card);
 }
