@@ -2,7 +2,7 @@
 import { q } from '../db/index.js';
 import { TOPICS, pathOf, isAdultTopic } from '../data/taxonomy.js';
 import { CATALOGUE } from '../data/catalogue.js';
-import { tastes, ageOf } from './people.js';
+import { tastes, ageOf, STALE_DAYS } from './people.js';
 import { sameThing } from './match.js';
 
 export function nextCards(p, { count = 8, exclude = [] } = {}) {
@@ -37,6 +37,28 @@ export function nextCards(p, { count = 8, exclude = [] } = {}) {
     const weight = n.depth === 0 ? (likes < 6 ? 14 : 5) : mixed.has(n.parent) ? 14 : up > 0 ? 6 + upW * 2 + n.depth : warm.has(n.parent) ? 3 : n.depth === 1 ? 0.12 : 0;
     if (!weight) continue;
     add({ key: `t:${n.id}`, type: 'topic', label: n.label, path: pathOf(n.id).slice(0, -1), root: n.root, examples: n.children.slice(0, 4).map((c) => c.label) }, weight, mixed.has(n.parent));
+  }
+  // Centres d'intérêt déjà ajoutés mais anciens : on repose la question pour les revalider ou les écarter.
+  for (const x of t.values()) {
+    if (!x.stale || x.level <= 0 || x.source !== p.source) continue;
+    const node = x.custom ? null : TOPICS.get(x.id);
+    if (node && isAdultTopic(node) && !age.adultOk) continue;
+    const examples = node ? node.children.slice(0, 4).map((c) => c.label) : [];
+    const weight = 24 + Math.min(16, Math.floor((x.ageDays - STALE_DAYS) / 30));
+    add(
+      {
+        key: `t:${x.id}`,
+        type: 'topic',
+        label: x.label,
+        path: x.path.slice(0, -1),
+        root: x.root,
+        examples,
+        revalidate: true,
+        ageDays: x.ageDays,
+        previousLevel: x.level,
+      },
+      weight
+    );
   }
   if (likes >= 3) {
     const owned = q.all('SELECT label, source FROM belongings WHERE person_id = ?', p.id).filter((b) => !self || b.source === 'self');

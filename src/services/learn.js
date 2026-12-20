@@ -146,6 +146,20 @@ export function dropTaste(p, topic) {
   q.run('DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ?', p.id, `t:${topic}`, p.source);
 }
 
+/** Revalide un goût existant (remet sa pondération temporelle à 100 %), ou le retire si keep = false. */
+export function revalidateTaste(p, topic, { keep = true } = {}) {
+  const row = q.one('SELECT level FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic, p.source);
+  if (!row) throw new HttpError(404, 'Goût introuvable, ou noté par la personne elle-même.');
+  if (!keep) {
+    dropTaste(p, topic);
+    return false;
+  }
+  q.run("UPDATE interests SET updated_at = datetime('now') WHERE person_id = ? AND topic = ? AND source = ?", p.id, topic, p.source);
+  // Si la carte de ce goût était passée (« skip »), la revalidation manuelle répond à la question.
+  q.run("DELETE FROM answers WHERE person_id = ? AND key = ? AND source = ? AND value = 'skip'", p.id, `t:${topic}`, p.source);
+  return true;
+}
+
 const bare = (s) => flatten(s).split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');
 // « parfum », « yoga » ou « couture » : libellé entier, mot courant, ou l'un des termes d'un libellé composé.
 const BY_WORD = new Map();

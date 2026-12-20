@@ -11,7 +11,7 @@ import { listGroups, pendingGroupInvites, addPersonToGroup } from '../services/g
 import { addPhoto, photosByOwner, getPhoto, deletePhoto } from '../services/photos.js';
 import { listCustomEvents, createCustomEvent, updateCustomEvent, deleteCustomEvent, buildIcs } from '../services/events.js';
 import { nextCards } from '../services/discover.js';
-import { NOTE_KINDS, setTaste, editTaste, dropTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
+import { NOTE_KINDS, setTaste, editTaste, dropTaste, revalidateTaste, addCustom, addInterest, addBelonging, learnLocally, learnWithAI, refineTopic } from '../services/learn.js';
 import { ownWishes, readWish, addWish, editWish, dropWish, wishImage, saveCriteria, setCriteria } from '../services/wishes.js';
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, readClues } from '../services/clues.js';
@@ -183,6 +183,13 @@ router.put('/people/:id/tastes', (req, res) => {
 router.patch('/people/:id/tastes', (req, res) => {
   const id = editTaste(req.person, req.user.id, String(req.body.topic || ''), String(req.body.parent || ''), req.body.label);
   res.json({ ...tastePayload(req.person), id });
+});
+
+/** Revalide un goût ancien (remet sa pondération temporelle à 100 %) ou le retire (keep: false). */
+router.post('/people/:id/tastes/revalidate', (req, res) => {
+  const keep = req.body.keep !== false;
+  revalidateTaste(req.person, String(req.body.topic || ''), { keep });
+  res.json(tastePayload(req.person));
 });
 
 router.post('/people/:id/tastes/custom', (req, res) => {

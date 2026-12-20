@@ -38,7 +38,33 @@ export const RELATION_WEIGHT = {
   autre: 0.2,
 };
 
-export const tasteWeight = (source, relation) => (source === 'self' ? 1 : RELATION_WEIGHT[relation] ?? RELATION_WEIGHT.autre);
+/** Délai (en jours) au-delà duquel un centre d'intérêt est considéré ancien et mérite d'être revalidé. */
+export const STALE_DAYS = 180;
+/** Demi-vie (en jours) de la pondération temporelle : au bout d'un an, le poids est réduit de moitié. */
+export const HALF_LIFE_DAYS = 365;
+/** Plancher de pondération temporelle : un goût ancien garde une trace tant qu'il n'a pas été retiré. */
+export const MIN_FRESHNESS = 0.2;
+
+/** Âge d'un centre d'intérêt en jours depuis sa dernière validation. */
+export function interestAgeDays(updatedAt, nowMs = Date.now()) {
+  if (!updatedAt) return 0;
+  const iso = String(updatedAt).includes('T') ? String(updatedAt) : `${String(updatedAt).replace(' ', 'T')}Z`;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return 0;
+  return Math.max(0, (nowMs - ts) / 86_400_000);
+}
+
+/** Facteur de fraîcheur entre MIN_FRESHNESS (0.2) et 1 (100 %). */
+export function freshnessWeight(updatedAt, nowMs = Date.now()) {
+  const days = interestAgeDays(updatedAt, nowMs);
+  if (days <= 1) return 1;
+  return Math.max(MIN_FRESHNESS, 0.5 ** (days / HALF_LIFE_DAYS));
+}
+
+export const tasteWeight = (source, relation, updatedAt = null, nowMs = Date.now()) => {
+  const base = source === 'self' ? 1 : RELATION_WEIGHT[relation] ?? RELATION_WEIGHT.autre;
+  return updatedAt ? base * freshnessWeight(updatedAt, nowMs) : base;
+};
 
 /** Retrouve une personne et le rôle du compte auprès d'elle ; 404 si elle ne lui est pas accessible. */
 export function access(userId, personUuid) {
@@ -63,7 +89,7 @@ export function tastes(p) {
   const customsOnly = p.as === 'self' ? " AND source = 'self'" : '';
   const customs = new Map(q.all(`SELECT * FROM custom_topics WHERE person_id = ?${customsOnly}`, p.id).map((c) => [`c:${c.uuid}`, c]));
   const rows = q.all(
-    `SELECT i.topic, i.source, i.level, m.relation
+    `SELECT i.topic, i.source, i.level, i.updated_at, m.relation
      FROM interests i
      LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
      WHERE i.person_id = ?${only}
@@ -71,11 +97,14 @@ export function tastes(p) {
     p.id
   );
   const out = new Map();
+  const nowMs = Date.now();
   for (const r of rows) {
     const c = customs.get(r.topic);
     const node = TOPICS.get(c ? c.parent : r.topic);
     if (!node) continue;
     const relation = r.source === 'self' ? null : r.relation || 'autre';
+    const ageDays = Math.floor(interestAgeDays(r.updated_at, nowMs));
+    const freshness = freshnessWeight(r.updated_at, nowMs);
     out.set(r.topic, {
       id: r.topic,
       label: c ? c.label : node.label,
@@ -87,7 +116,11 @@ export function tastes(p) {
       level: r.level,
       source: r.source,
       relation,
-      weight: tasteWeight(r.source, relation),
+      weight: tasteWeight(r.source, relation, r.updated_at, nowMs),
+      freshness,
+      ageDays,
+      updatedAt: r.updated_at,
+      stale: ageDays >= STALE_DAYS,
       custom: !!c,
     });
   }
@@ -243,7 +276,7 @@ export function publicPerson(p) {
     as: p.as,
     motifs: motifs(t),
     likes: likes.length,
-    top: likes.sort((a, b) => b.level - a.level || b.depth - a.depth).slice(0, 5).map((x) => x.label),
+    top: likes.sort((a, b) => b.level * (b.weight ?? 1) - a.level * (a.weight ?? 1) || b.depth - a.depth).slice(0, 5).map((x) => x.label),
     specs: p.as === 'self' ? (p.specs_self || '') : (p.specs_others || ''),
   };
   if (p.as === 'self') {

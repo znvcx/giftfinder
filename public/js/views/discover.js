@@ -50,11 +50,20 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
     $('.sort-paper', root).innerHTML = paper(p, { scale: 1.1 });
     $('.sort-count', root).textContent = limit < Infinity ? `Carte ${Math.min(past.length + 1, limit)} sur ${limit}` : p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Le papier est encore uni';
   };
+  const ageText = (days) => {
+    if (days >= 365) {
+      const y = Math.floor(days / 365);
+      return plural(y, 'an', 'ans');
+    }
+    const m = Math.max(1, Math.round(days / 30));
+    return `${m} mois`;
+  };
   const face = (c) => {
     const col = palette(p.palette);
-    return `<article class="face" style="--bg:${col.bg};--a:${col.a}">
+    const reval = c.revalidate ? `<p class="face-reval">Déjà noté il y a ${ageText(c.ageDays)} · Toujours d’actualité ?</p>` : '';
+    return `<article class="face${c.revalidate ? ' face-is-reval' : ''}" style="--bg:${col.bg};--a:${col.a}">
       <div class="face-art">${motif(c.root, col.a, col.b)}</div>
-      <div class="face-text"><p class="face-path">${c.type === 'item' ? `Idée liée à : ${esc(c.path[0])}` : c.path.length ? esc(c.path.join(', ')) : 'Pour commencer large'}</p>
+      <div class="face-text">${reval}<p class="face-path">${c.type === 'item' ? `Idée liée à : ${esc(c.path[0])}` : c.path.length ? esc(c.path.join(', ')) : 'Pour commencer large'}</p>
         <h2 class="face-title">${esc(c.label)}</h2>
         ${c.examples.length ? `<p class="face-ex">${esc(c.examples.join(', '))}</p>` : ''}</div>
       <span class="stamp stamp-no">Non</span><span class="stamp stamp-yes">Oui</span></article>`;

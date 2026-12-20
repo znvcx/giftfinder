@@ -47,20 +47,24 @@ export function renderTasteChart(box, { tree, tastes, activeCat, self, onSelect 
     box.innerHTML = '';
     return;
   }
-  const counts = new Map(tree.map((r) => [r.id, { likes: 0, hearts: 0, dislikes: 0 }]));
+  const counts = new Map(tree.map((r) => [r.id, { likes: 0, hearts: 0, dislikes: 0, score: 0 }]));
   for (const t of tastes.values()) {
     const c = counts.get(t.root);
     if (!c) continue;
-    if (t.level === 2) c.hearts += 1;
-    else if (t.level === 1) c.likes += 1;
-    else if (t.level === -1) c.dislikes += 1;
+    const f = t.freshness ?? 1;
+    if (t.level === 2) {
+      c.hearts += 1;
+      c.score += 1.8 * f;
+    } else if (t.level === 1) {
+      c.likes += 1;
+      c.score += f;
+    } else if (t.level === -1) c.dislikes += 1;
   }
 
   const items = tree.map((r, i) => {
     const c = counts.get(r.id);
-    const score = c.likes + c.hearts * 1.8;
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / tree.length;
-    return { ...r, ...c, score, angle };
+    return { ...r, ...c, angle };
   });
 
   const maxScore = Math.max(2, ...items.map((x) => x.score));

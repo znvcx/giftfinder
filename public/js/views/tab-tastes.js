@@ -46,9 +46,30 @@ export async function mount(root, ctx) {
   const level = (t) => tastes.get(t)?.level ?? null;
   const customs = (parent) => [...tastes.values()].filter((t) => t.custom && t.parent === parent);
   const hasBelow = (n) => customs(n.id).length > 0 || n.children.some((c) => level(c.id) != null || hasBelow(c));
+  const freshPct = (t) => Math.round((t?.freshness ?? 1) * 100);
+  const ageLabel = (days) => {
+    if (!days || days < 30) return 'moins d’un mois';
+    if (days >= 365) {
+      const y = Math.floor(days / 365);
+      return plural(y, 'an', 'ans');
+    }
+    return `${Math.max(1, Math.round(days / 30))} mois`;
+  };
+  const staleItems = () =>
+    [...tastes.values()]
+      .filter((t) => t.stale && t.level > 0 && (self || t.source !== 'self'))
+      .sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0));
+  const freshBadge = (t) => {
+    if (!t || t.level < 0 || (!self && t.source === 'self')) return '';
+    const pct = freshPct(t);
+    if (!t.stale && pct >= 90) return '';
+    const info = `Pondération : ${pct} % (noté il y a ${ageLabel(t.ageDays)})`;
+    return `<span class="fresh-badge${t.stale ? ' is-stale' : ''}" title="${esc(info)}">${pct} %</span>`;
+  };
 
   function paintCats() {
-    const all = `<button type="button" class="cat" data-cat="${KNOWN}" ${cat === KNOWN && !query ? 'aria-current="true"' : ''}><span>Déjà notés</span>${tastes.size ? `<b>${tastes.size}</b>` : ''}</button>`;
+    const staleCount = staleItems().length;
+    const all = `<button type="button" class="cat" data-cat="${KNOWN}" ${cat === KNOWN && !query ? 'aria-current="true"' : ''}><span>Déjà notés</span>${tastes.size ? `<b${staleCount ? ` title="${plural(staleCount, 'goût à revalider', 'goûts à revalider')}"` : ''}>${tastes.size}${staleCount ? ' !' : ''}</b>` : ''}</button>`;
     cats.innerHTML = all + tree
       .map((r) => {
         const n = [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length;
@@ -73,19 +94,43 @@ export async function mount(root, ctx) {
     const mine = customs(n.id);
     return `<li class="topic lv-${lv ?? 0}" data-topic="${n.id}">
       <div class="topic-row">
-        <button type="button" class="topic-name" data-open aria-expanded="${isOpen}">${icon('right')}<span>${esc(n.label)}</span></button>
+        <button type="button" class="topic-name" data-open aria-expanded="${isOpen}">${icon('right')}<span>${esc(n.label)}</span>${freshBadge(tastes.get(n.id))}</button>
         ${meter(n.id, n.label)}
       </div>
       ${isOpen ? `<div class="topic-in">${kids ? `<ul>${n.children.map(row).join('')}</ul>` : ''}${mine.length ? `<ul>${mine.map(customRow).join('')}</ul>` : ''}${preciser(n)}</div>` : ''}
     </li>`;
   }
-  const customRow = (t) => `<li class="topic lv-${t.level}" data-topic="${t.id}"><div class="topic-row"><span class="topic-name topic-own">${esc(t.label)}</span>${meter(t.id, t.label)}</div></li>`;
+  const customRow = (t) => `<li class="topic lv-${t.level}" data-topic="${t.id}"><div class="topic-row"><span class="topic-name topic-own"><span>${esc(t.label)}</span>${freshBadge(t)}</span>${meter(t.id, t.label)}</div></li>`;
   function preciser(n) {
     const s = suggestions.get(n.id);
     if (writing !== n.id) return `<p class="more-open"><button type="button" class="link" data-write="${n.id}">${icon('plus')}Préciser ${esc(n.label)}</button></p>`;
     return `<form class="more" data-more="${n.id}"><label class="sr" for="more-${n.id}">Préciser ${esc(n.label)}</label><input id="more-${n.id}" name="label" maxlength="60" placeholder="Un nom, une marque, un style…" autocomplete="off"><button class="btn btn-sm">Ajouter</button>
       ${state.me.ai.available ? `<button type="button" class="link" data-refine="${n.id}">${s ? 'D’autres pistes' : 'Proposer des pistes'}</button>` : ''}
       ${s?.length ? `<div class="hints">${s.map((l) => `<button type="button" class="hint" data-hint="${esc(l)}">${icon('plus')}${esc(l)}</button>`).join('')}</div>` : ''}</form>`;
+  }
+
+  function revalSection() {
+    const items = staleItems();
+    if (!items.length) return '';
+    return `<section class="reval-box" aria-label="Centres d’intérêt à revalider">
+      <div class="reval-head">
+        <h2 class="h2">À revalider (${items.length})</h2>
+        <p>${self ? 'Ces centres d’intérêt datent un peu : est-ce qu’ils t’intéressent toujours ?' : `Ces centres d’intérêt datent un peu : est-ce qu’ils intéressent toujours ${esc(ctx.p.name)} ?`}</p>
+      </div>
+      <ul class="reval-list">
+        ${items
+          .map(
+            (t) => `<li data-reval="${esc(t.id)}">
+              <div class="reval-meta"><strong>${esc(t.label)}</strong>${freshBadge(t)}<small>il y a ${ageLabel(t.ageDays)}</small></div>
+              <div class="reval-actions">
+                <button type="button" class="btn btn-sm btn-main" data-revalidate-keep="${esc(t.id)}">${icon('check')}Toujours vrai (100 %)</button>
+                <button type="button" class="btn btn-sm" data-revalidate-drop="${esc(t.id)}">${icon('x')}Plus vraiment</button>
+              </div>
+            </li>`
+          )
+          .join('')}
+      </ul>
+    </section>`;
   }
 
   function paintBranch() {
@@ -98,8 +143,8 @@ export async function mount(root, ctx) {
     }
     const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
     if (cat === KNOWN) {
-      const known = [...tastes.values()].sort((a, b) => b.level - a.level || a.label.localeCompare(b.label, 'fr'));
-      branch.innerHTML = `<h2 class="h2 known-title">Déjà notés</h2>${known.length ? `<ul class="topics">${known.map(customRow).join('')}</ul>` : '<p>Rien pour l’instant. Écris un goût dans le champ de recherche, ou ouvre une famille.</p>'}${roots}`;
+      const known = [...tastes.values()].sort((a, b) => b.level - a.level || (b.freshness ?? 1) - (a.freshness ?? 1) || a.label.localeCompare(b.label, 'fr'));
+      branch.innerHTML = `${revalSection()}<h2 class="h2 known-title">Déjà notés</h2>${known.length ? `<ul class="topics">${known.map(customRow).join('')}</ul>` : '<p>Rien pour l’instant. Écris un goût dans le champ de recherche, ou ouvre une famille.</p>'}${roots}`;
       return;
     }
     const r = state.nodes.get(cat);
@@ -143,14 +188,27 @@ export async function mount(root, ctx) {
     const t = tastes.get(topic);
     // Une grande famille n'est rangée nulle part : elle est sa propre catégorie.
     const parent = t.parent || topic;
+    const pct = freshPct(t);
+    const ageInfo = `<p class="muted">Pondération actuelle : <strong>${pct} %</strong> (noté il y a ${ageLabel(t.ageDays)}).</p>`;
+    const revalBtn = pct < 100 && t.level > 0 ? `<button type="button" class="btn" data-revalidate-dlg>${icon('check')}Remettre à 100 %</button>` : '';
     const d = dialog(
       `<h2 class="h2">Modifier ce goût</h2><form>
         <label class="field"><span>Nom</span><input name="label" maxlength="60" required autocomplete="off" value="${esc(t.label)}"></label>
         <label class="field"><span>Catégorie</span><select name="parent">${treeOptions(tree, parent)}</select></label>
-        <div class="row"><button class="btn btn-main">Enregistrer</button><button type="button" class="btn" data-remove>${icon('trash')}Supprimer</button></div></form>`,
+        ${ageInfo}
+        <div class="row"><button class="btn btn-main">Enregistrer</button>${revalBtn}<button type="button" class="btn" data-remove>${icon('trash')}Supprimer</button></div></form>`,
       'Modifier ce goût'
     );
     const form = $('form', d);
+    $('[data-revalidate-dlg]', d)?.addEventListener('click', (e) =>
+      busy(e.currentTarget, async () => {
+        const r = await api.post(`/people/${id}/tastes/revalidate`, { topic, keep: true });
+        d.close();
+        take(r);
+        paint();
+        toast(`« ${t.label} » est revalidé (100 %).`);
+      })
+    );
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       busy($('.btn-main', form), async () => {
@@ -254,6 +312,31 @@ export async function mount(root, ctx) {
         const { labels } = await api.post(`/people/${id}/tastes/refine`, { topic: t });
         suggestions.set(t, labels);
         paintBranch();
+      });
+    } else if (b.dataset.revalidateKeep) {
+      const topic = b.dataset.revalidateKeep;
+      const t = tastes.get(topic);
+      busy(b, async () => {
+        take(await api.post(`/people/${id}/tastes/revalidate`, { topic, keep: true }));
+        paint();
+        toast(`« ${t?.label || 'Ce goût'} » est revalidé (100 %).`);
+      });
+    } else if (b.dataset.revalidateDrop) {
+      const topic = b.dataset.revalidateDrop;
+      const t = tastes.get(topic);
+      busy(b, async () => {
+        take(await api.post(`/people/${id}/tastes/revalidate`, { topic, keep: false }));
+        paint();
+        if (t) {
+          toast(`« ${t.label} » est retiré.`, {
+            action: 'Annuler',
+            onAction: () =>
+              busy(null, async () => {
+                take(t.custom ? await api.post(`/people/${id}/tastes/custom`, { parent: t.parent, label: t.label, level: t.level }) : await api.put(`/people/${id}/tastes`, { topic, level: t.level }));
+                if (root.isConnected) paint();
+              }),
+          });
+        }
       });
     } else if (b.dataset.hint) add(b.closest('[data-more]').dataset.more, b.dataset.hint, b);
     else if (b.dataset.unwant)

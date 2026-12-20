@@ -17,16 +17,21 @@ const ALIAS = { like: 'yes', want: 'yes' };
 const TOPIC_LEVELS = { love: 2, yes: 1, have: 1, no: -1 };
 const ITEM_VALUES = { love: 'want', yes: 'want', depends: 'want', have: 'have', no: 'no' };
 
-function cardOf(body) {
+function cardOf(p, body) {
   const key = String(body.key || '');
-  const topic = key.startsWith('t:') ? TOPICS.get(key.slice(2)) : null;
+  const topicId = key.startsWith('t:') ? key.slice(2) : null;
+  let topic = topicId ? TOPICS.get(topicId) : null;
+  if (!topic && topicId?.startsWith('c:')) {
+    const custom = q.one('SELECT uuid FROM custom_topics WHERE uuid = ? AND person_id = ? AND source = ?', topicId.slice(2), p.id, p.source);
+    if (custom) topic = { id: topicId, custom: true };
+  }
   const item = key.startsWith('i:') ? ITEM_BY_ID.get(key.slice(2)) : null;
   if (!topic && !item) throw new HttpError(404, 'Carte inconnue.');
   return { key, topic, item };
 }
 
 export function answerCard(p, userId, body) {
-  const { key, topic, item } = cardOf(body);
+  const { key, topic, item } = cardOf(p, body);
   const said = String(body.answer || '');
   const a = Object.hasOwn(ALIAS, said) ? ALIAS[said] : said;
   if (a !== 'skip' && !Object.hasOwn(ITEM_VALUES, a)) throw new HttpError(400, 'Réponse invalide.');
@@ -64,7 +69,7 @@ export function answerCard(p, userId, body) {
 
 /** Annule une réponse : la carte redevient une question. */
 export function undoCard(p, body) {
-  const { key, topic } = cardOf(body);
+  const { key, topic } = cardOf(p, body);
   tx(() => {
     if (topic) q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, topic.id, p.source);
     unlearnCard(p, key);

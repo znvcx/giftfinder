@@ -390,3 +390,24 @@ test('groupes : déduction des liens de parenté et réciprocité', async () => 
   assert.equal(deduceRelation('ami', 'ami'), 'ami');
   assert.equal(deduceRelation('collegue', 'collegue'), 'collegue');
 });
+
+test('pondération temporelle : un goût récent pèse plus qu’un goût ancien', async () => {
+  const { freshnessWeight, interestAgeDays, tasteWeight, STALE_DAYS, HALF_LIFE_DAYS, MIN_FRESHNESS } = await import('../src/services/people.js');
+  const nowMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+  const ago = (days) => new Date(nowMs - days * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+
+  assert.equal(Math.round(interestAgeDays(ago(0), nowMs)), 0);
+  assert.equal(freshnessWeight(ago(0), nowMs), 1);
+  assert.ok(interestAgeDays(ago(STALE_DAYS), nowMs) >= STALE_DAYS);
+
+  const halfYear = freshnessWeight(ago(180), nowMs);
+  const oneYear = freshnessWeight(ago(HALF_LIFE_DAYS), nowMs);
+  const veryOld = freshnessWeight(ago(365 * 5), nowMs);
+  assert.ok(halfYear < 1 && halfYear > oneYear, `180j (${halfYear}) entre 1 et 365j (${oneYear})`);
+  assert.ok(Math.abs(oneYear - 0.5) < 0.01, `demi-vie à 1 an : ${oneYear}`);
+  assert.equal(veryOld, MIN_FRESHNESS);
+
+  const recentW = tasteWeight('self', null, ago(10), nowMs);
+  const oldW = tasteWeight('self', null, ago(400), nowMs);
+  assert.ok(recentW > oldW, `récent (${recentW}) > ancien (${oldW})`);
+});

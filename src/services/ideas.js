@@ -91,7 +91,8 @@ export function buildPrompt(p, d, o, currency) {
   const likes = [...d.t.values()].filter((x) => x.level > 0).sort((a, b) => b.level * (b.weight ?? 1) - a.level * (a.weight ?? 1) || (b.weight ?? 1) - (a.weight ?? 1) || b.depth - a.depth);
   const say = (x) => promptText(anonymise(x, p.name), 200);
   const who = (x) => (x.source === 'self' ? ' (dit par la personne)' : x.relation && AUTHOR_HINT[x.relation] ? ` (noté par : ${AUTHOR_HINT[x.relation]})` : '');
-  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (coup de cœur)' : ''}${who(x)}`;
+  const freshnessTag = (x) => (x.stale ? ` (ancien, poids ${Math.round((x.freshness ?? 1) * 100)} %)` : '');
+  const taste = (x) => `- ${x.path.map(say).join(' > ')}${x.level === 2 ? ' (coup de cœur)' : ''}${who(x)}${freshnessTag(x)}`;
   const block = (title, rows) => (rows.length ? `\n${title} :\n${rows.join('\n')}` : '');
   const compact = (title, rows) => (rows.length ? `${title} : ${rows.map(say).join(' ; ')}` : '');
   const judged = (rows = []) => rows.slice(0, 40).map((r) => `- ${say(r.title)} : ${r.note}`);

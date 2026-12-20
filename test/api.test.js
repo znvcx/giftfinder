@@ -1102,3 +1102,67 @@ test('groupes partagés : bannière d’accueil, fusion de doublon, étanchéit�
   // Sami ne voit aucun autre membre de la famille de Léo.
   assert.equal((await sami.call('GET', `/people/${pEmma.id}`)).status, 404);
 });
+
+test('pondération temporelle et revalidation : cartes et zones manuelles remettent à 100 %', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { person } = await camille.post('/people', { name: 'Rémi', relation: 'ami' });
+  const u = `/people/${person.id}`;
+
+  // Ajoute un goût de l'arbre, un goût personnalisé, et un troisième qui sera écarté.
+  await camille.put(`${u}/tastes`, { topic: 'pottery', level: 2 });
+  await camille.put(`${u}/tastes`, { topic: 'hiking', level: 1 });
+  const { added } = await camille.post(`${u}/tastes/quick`, { label: 'Origami japonais' });
+  const customId = added[0];
+  assert.ok(customId.startsWith('c:'));
+
+  // Vieillit artificiellement les trois goûts de 400 jours.
+  const sqlite = new DatabaseSync(path.join(dir, 'giftfinder.db'));
+  try {
+    const row = sqlite.prepare('SELECT id FROM people WHERE uuid = ?').get(person.id);
+    sqlite.prepare("UPDATE interests SET updated_at = datetime('now', '-400 days') WHERE person_id = ?").run(row.id);
+  } finally {
+    sqlite.close();
+  }
+
+  const before = new Map((await camille.get(`${u}/tastes`)).tastes.map((t) => [t.id, t]));
+  assert.equal(before.get('pottery').stale, true);
+  assert.equal(before.get(customId).stale, true);
+  assert.ok(before.get('pottery').freshness < 0.5, `fraîcheur attendue < 0.5, reçu ${before.get('pottery').freshness}`);
+  assert.ok(before.get('pottery').ageDays >= 399);
+
+  // Les cartes reposent la question pour les goûts anciens (arbre + manuel).
+  const seenCards = [];
+  for (let i = 0; i < 4 && !seenCards.some((c) => c.revalidate); i++) {
+    const exclude = seenCards.map((c) => c.key).join(',');
+    const { cards } = await camille.get(`${u}/cards${exclude ? `?exclude=${exclude}` : ''}`);
+    if (!cards.length) break;
+    seenCards.push(...cards);
+  }
+  const revalKeys = new Set(seenCards.filter((c) => c.revalidate).map((c) => c.key));
+  assert.ok(revalKeys.has('t:pottery') || revalKeys.has(`t:${customId}`) || revalKeys.has('t:hiking'), 'au moins une carte à revalider remonte');
+
+  // Revalidation manuelle d'un goût personnalisé : remet la pondération à 100 % et garde le niveau.
+  const afterKeep = await camille.post(`${u}/tastes/revalidate`, { topic: customId, keep: true });
+  const kept = afterKeep.tastes.find((t) => t.id === customId);
+  assert.equal(kept.stale, false);
+  assert.ok(kept.freshness > 0.99, `pondération attendue ~1, reçu ${kept.freshness}`);
+  assert.equal(kept.level, 1);
+
+  // Refus manuel d'un goût ancien : le retire.
+  const afterDrop = await camille.post(`${u}/tastes/revalidate`, { topic: 'hiking', keep: false });
+  assert.equal(afterDrop.tastes.some((t) => t.id === 'hiking'), false);
+
+  // Revalidation par carte : remet aussi à 100 %.
+  await camille.post(`${u}/cards`, { key: 't:pottery', answer: 'love' });
+  const afterCard = new Map((await camille.get(`${u}/tastes`)).tastes.map((t) => [t.id, t]));
+  assert.equal(afterCard.get('pottery').stale, false);
+  assert.ok(afterCard.get('pottery').freshness > 0.99);
+  assert.equal(afterCard.get('pottery').level, 2);
+
+  // Confidentialité : un proche ne peut pas revalider un goût dit par la personne elle-même.
+  const remi = await account('Rémi');
+  const { path: claim } = await camille.post(`${u}/invites`, { kind: 'claim' });
+  await remi.post(`/invites/${token(claim)}/accept`, {});
+  await remi.put(`${u}/tastes`, { topic: 'coffee', level: 1 });
+  assert.equal((await camille.call('POST', `${u}/tastes/revalidate`, { topic: 'coffee', keep: false })).status, 404);
+});
