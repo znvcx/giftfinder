@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.5.10",
     "date": "2026-12-20",
     "changes": [
       "L’administration dispose maintenant d’un panneau de configuration complet pour ajuster en direct l’apparence, les textes, les fonctionnalités, les règles IA et les performances, avec aperçu avant enregistrement, historique et import/export JSON.",
