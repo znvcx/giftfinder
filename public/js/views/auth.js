@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { state, reboot } from '../state.js';
 import { esc, $, busy, parcel } from '../ui.js';
+import { getCfg } from '../runtime-config.js';
 
 const SHOW = [
   { id: 'demo-a', name: 'Léa', palette: 3, motifs: { musique: 9, creation: 7, lecture: 5, sorties: 3, cuisine: 2 } },
@@ -49,16 +50,23 @@ export function mountAuth(box, { invite = '', start } = {}) {
 }
 
 function guessCurrency() {
+  const def = getCfg('defaultCurrency', '');
+  if (def && state.about?.currencies?.includes(def)) return def;
   const region = (navigator.language || '').split('-')[1];
   return { CH: 'CHF', CA: 'CAD', US: 'USD', GB: 'GBP' }[region] || 'EUR';
 }
 
 export function render(root) {
+  const name = getCfg('instanceName', state.about.name);
+  const heroTitle = getCfg('heroTitle', 'Le bon cadeau se prépare toute l’année');
+  const rawSub = getCfg('heroSubtitle', 'Note ce que tes proches aiment, achètent, évoquent en passant. Le moment venu, {name} te propose des idées qui leur ressemblent et qu’ils n’ont pas déjà.');
+  const heroSub = rawSub.replaceAll('{name}', name);
+  const showParcels = getCfg('showDecorativeParcels', true);
   root.innerHTML = `<section class="door">
     <div class="door-text">
-      <h1 class="h-hero">Le bon cadeau se prépare toute l’année</h1>
-      <p class="lede">Note ce que tes proches aiment, achètent, évoquent en passant. Le moment venu, ${esc(state.about.name)} te propose des idées qui leur ressemblent et qu’ils n’ont pas déjà.</p>
-      <div class="door-pile" aria-hidden="true">${SHOW.map((p, i) => `<div class="parcel" style="--pw:${[230, 190, 160][i]}px;--ph:${[270, 200, 150][i]}px">${parcel(p)}</div>`).join('')}</div>
+      <h1 class="h-hero">${esc(heroTitle)}</h1>
+      <p class="lede">${esc(heroSub)}</p>
+      ${showParcels ? `<div class="door-pile" aria-hidden="true">${SHOW.map((p, i) => `<div class="parcel" style="--pw:${[230, 190, 160][i]}px;--ph:${[270, 200, 150][i]}px">${parcel(p)}</div>`).join('')}</div>` : ''}
     </div>
     <div class="door-form"></div>
   </section>`;

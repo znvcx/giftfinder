@@ -12,7 +12,7 @@ import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { router as groupsRoutes } from './routes/groups.js';
 import { PUBLIC_TREE } from './data/taxonomy.js';
-import { getSetting } from './services/settings.js';
+import { getSetting, publicConfig, getConfigVersion } from './services/settings.js';
 import { RELATIONS } from './services/people.js';
 import { findInvite, acceptInvite } from './services/circle.js';
 import { pendingGroupInvites } from './services/groups.js';
@@ -63,16 +63,20 @@ api.use((req, res, next) => {
 api.use(loadUser, requireHeader);
 
 /** Ce que l'interface doit savoir avant même la connexion. */
-api.get('/about', (_req, res) =>
+api.get('/about', (_req, res) => {
+  const pub = publicConfig();
+  const currencies = Array.isArray(pub.allowedCurrencies) && pub.allowedCurrencies.length ? pub.allowedCurrencies : CURRENCIES;
   res.json({
     version: pkg.version,
     name: getSetting('instanceName'),
     registration: getSetting('allowRegistration'),
     setup: adminExists() ? null : { codeRequired: !!config.setupCode, firstUser: !q.one('SELECT 1 FROM users LIMIT 1') },
     relations: RELATIONS,
-    currencies: CURRENCIES,
-  })
-);
+    currencies,
+    configVersion: getConfigVersion(),
+    config: pub,
+  });
+});
 api.get('/taxonomy', (_req, res) => res.json({ tree: PUBLIC_TREE }));
 api.use('/auth', authRoutes);
 

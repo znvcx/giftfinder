@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-20",
     "changes": [
+      "L’administration dispose maintenant d’un panneau de configuration complet pour ajuster en direct l’apparence, les textes, les fonctionnalités, les règles IA et les performances, avec aperçu avant enregistrement, historique et import/export JSON.",
       "Pondère tes centres d’intérêt selon leur ancienneté et propose de revalider les plus anciens dans les cartes et dans tes goûts"
     ]
   },

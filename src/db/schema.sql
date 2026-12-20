@@ -25,6 +25,19 @@ CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 
+-- Historique / journal d'audit des modifications de configuration.
+CREATE TABLE IF NOT EXISTS config_history (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  action      TEXT NOT NULL CHECK (action IN ('update', 'reset_section', 'reset_all', 'import', 'rollback')),
+  actor_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  actor_name  TEXT NOT NULL DEFAULT '',
+  changes     TEXT NOT NULL DEFAULT '{}',
+  snapshot    TEXT NOT NULL DEFAULT '{}',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS config_history_created ON config_history (created_at DESC);
+
 CREATE TABLE IF NOT EXISTS reset_tokens (
   token_hash TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

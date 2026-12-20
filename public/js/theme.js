@@ -19,6 +19,7 @@
     } catch {
       // Le choix vaudra pour cette visite.
     }
+    window.dispatchEvent(new CustomEvent('gf:theme-changed', { detail: t }));
     return t;
   };
 })();

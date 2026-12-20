@@ -2,7 +2,19 @@ import { Router } from 'express';
 import { q } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
-import { allSettings, setSetting } from '../services/settings.js';
+import {
+  allSettings,
+  updateSettings,
+  adminConfigPayload,
+  resetSection,
+  resetAllSettings,
+  clearSecret,
+  exportConfig,
+  validateImport,
+  importConfig,
+  listHistory,
+  rollbackConfig,
+} from '../services/settings.js';
 import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
 import { adminTree, addTopic, editTopic, removeTopic, restoreTopic, planTopic, addPlanned } from '../services/topics.js';
@@ -31,12 +43,62 @@ router.get('/', (_req, res) => {
 
 router.patch('/settings', (req, res) => {
   const b = req.body;
-  if (b.instanceName !== undefined) setSetting('instanceName', cleanText(b.instanceName, 30) || 'GiftFinder');
-  if (b.allowRegistration !== undefined) setSetting('allowRegistration', !!b.allowRegistration);
-  if (b.userKeys !== undefined) setSetting('userKeys', !!b.userKeys);
-  if (b.dailyQuota !== undefined) setSetting('dailyQuota', clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000));
-  if (b.monthlyBudget !== undefined) setSetting('monthlyBudget', clamp(Number(b.monthlyBudget) || 0, 0, 100_000));
-  res.json({ settings: allSettings() });
+  const patch = {};
+  if (b.instanceName !== undefined) patch.instanceName = cleanText(b.instanceName, 30) || 'GiftFinder';
+  if (b.allowRegistration !== undefined) patch.allowRegistration = !!b.allowRegistration;
+  if (b.userKeys !== undefined) patch.userKeys = !!b.userKeys;
+  if (b.dailyQuota !== undefined) patch.dailyQuota = clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000);
+  if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
+  const result = updateSettings(patch, req.user);
+  res.json({ settings: result.settings });
+});
+
+// ---------------------------------------------------------------- panneau de configuration complet
+
+router.get('/config', (_req, res) => res.json(adminConfigPayload()));
+
+router.patch('/config', (req, res) => {
+  const result = updateSettings(req.body.settings || req.body, req.user, { action: 'update' });
+  res.json({ ...result, history: listHistory(30) });
+});
+
+router.post('/config/reset', (req, res) => {
+  const section = req.body.section ? String(req.body.section) : null;
+  const result = section ? resetSection(section, req.user) : resetAllSettings(req.user);
+  res.json({ ...result, history: listHistory(30) });
+});
+
+router.delete('/config/secret/:key', (req, res) => {
+  const result = clearSecret(String(req.params.key), req.user);
+  res.json({ ...result, history: listHistory(30) });
+});
+
+router.get('/config/export', (_req, res) => {
+  const payload = exportConfig();
+  res.set('Content-Disposition', `attachment; filename="giftfinder-config-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(payload);
+});
+
+router.post('/config/import/validate', (req, res) => {
+  res.json(validateImport(req.body));
+});
+
+router.post('/config/import', (req, res) => {
+  const check = validateImport(req.body);
+  if (!check.ok) {
+    const err = new HttpError(400, check.errors[0]);
+    err.errors = check.errors;
+    throw err;
+  }
+  const result = importConfig(req.body, req.user);
+  res.json({ ...result, warnings: check.warnings, history: listHistory(30) });
+});
+
+router.get('/config/history', (_req, res) => res.json({ history: listHistory(50) }));
+
+router.post('/config/history/:id/rollback', (req, res) => {
+  const result = rollbackConfig(req.params.id, req.user);
+  res.json({ ...result, history: listHistory(30) });
 });
 
 router.post('/engines', async (req, res) => res.status(201).json(await addEngine(null, req.body)));

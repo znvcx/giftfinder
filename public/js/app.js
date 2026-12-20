@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
 import { esc, icon, $, $$, confirmBox, dialog, plural, toast, toastError, wordmark } from './ui.js';
+import { applyRuntimeConfig, getCfg } from './runtime-config.js';
 import { install, isInstalled } from './pwa.js';
 import { clearDevice, flush, knownPeople, pending } from './outbox.js';
 import * as auth from './views/auth.js';
@@ -45,12 +46,15 @@ let last = '';
 const themeLabel = () => (document.documentElement.dataset.theme === 'clair' ? 'Passer en sombre' : 'Passer en clair');
 
 function footerLinks(me) {
+  const showGroups = getCfg('enableGroups', true);
+  const showOverview = getCfg('enableOverview', true);
+  const repoUrl = String(getCfg('sourceRepoUrl', 'https://github.com/znvcx/giftfinder') || '').trim();
   const links = me
     ? [
         ['#/', 'Mes proches'],
         ['#/occasions', 'Fêtes'],
-        ['#/groups', 'Groupes'],
-        ['#/overview', 'Vue d’ensemble'],
+        ...(showGroups ? [['#/groups', 'Groupes']] : []),
+        ...(showOverview ? [['#/overview', 'Vue d’ensemble']] : []),
         ['#/me', 'Mes envies'],
         ['#/account', 'Mon compte'],
         ...(me.user.role === 'admin' ? [['#/admin', 'Administration']] : []),
@@ -60,7 +64,7 @@ function footerLinks(me) {
         ['#/', 'Se connecter'],
         ['#/about', 'À propos'],
       ];
-  return `${links.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}<li><a href="https://github.com/znvcx/giftfinder" target="_blank" rel="noopener noreferrer">Code source${icon('external')}</a></li>`;
+  return `${links.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}${repoUrl ? `<li><a href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">Code source${icon('external')}</a></li>` : ''}`;
 }
 
 const TAB_CONTEXT = {
@@ -109,10 +113,17 @@ function updateFooter(hash, box) {
 
 function shell() {
   const me = state.me;
+  const appName = getCfg('instanceName', state.about.name);
+  const showSearch = getCfg('enableGlobalSearch', true);
+  const showGroups = getCfg('enableGroups', true);
+  const showOverview = getCfg('enableOverview', true);
+  const showChangelog = getCfg('enableChangelog', true);
+  const footDesc = getCfg('footerDescription', 'Retenir ce que tes proches aiment et ce qu’ils ont déjà, pour trouver des cadeaux qui tombent juste — à plusieurs et sans doublon.');
+  const footNotice = getCfg('footerNotice', 'Logiciel libre (MIT) · Sans publicité ni traceur');
   app.innerHTML = `
     <a class="skip" href="#view">Aller au contenu</a>
     <header class="top">
-      <a class="brand" href="#/" aria-label="${esc(state.about.name)}, accueil">${wordmark(state.about.name)}</a>
+      <a class="brand" href="#/" aria-label="${esc(appName)}, accueil">${wordmark(appName)}</a>
       ${
         me
           ? `<nav class="nav" aria-label="Navigation principale">
@@ -120,11 +131,11 @@ function shell() {
         <a href="#/occasions" data-nav="occasions">Fêtes</a>
       </nav>
       <div class="top-actions">
-        <button type="button" class="icon-btn nav-search" data-open-search aria-label="Rechercher partout (Ctrl+K)" title="Rechercher (Ctrl+K)">${icon('search')}</button>
+        ${showSearch ? `<button type="button" class="icon-btn nav-search" data-open-search aria-label="Rechercher partout (Ctrl+K)" title="Rechercher (Ctrl+K)">${icon('search')}</button>` : ''}
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
-            <a href="#/groups" data-nav="groups">${icon('users')}Groupes</a>
-            <a href="#/overview" data-nav="overview">${icon('cards')}Vue d’ensemble</a>
+            ${showGroups ? `<a href="#/groups" data-nav="groups">${icon('users')}Groupes</a>` : ''}
+            ${showOverview ? `<a href="#/overview" data-nav="overview">${icon('cards')}Vue d’ensemble</a>` : ''}
             <a href="#/me">${icon('heart')}Mes envies</a>
             <hr class="menu-sep">
             <a href="#/account">${icon('gear')}Mon compte</a>
@@ -143,8 +154,8 @@ function shell() {
     <footer class="foot">
       <div class="foot-grid">
         <div class="foot-about">
-          <a class="foot-brand" href="#/" aria-label="${esc(state.about.name)}, accueil">${wordmark(state.about.name)}</a>
-          <p>Retenir ce que tes proches aiment et ce qu’ils ont déjà, pour trouver des cadeaux qui tombent juste — à plusieurs et sans doublon.</p>
+          <a class="foot-brand" href="#/" aria-label="${esc(appName)}, accueil">${wordmark(appName)}</a>
+          <p>${esc(footDesc)}</p>
         </div>
         <div class="foot-page">
           <h2 class="foot-h" data-foot-title>Sur cette page</h2>
@@ -156,10 +167,11 @@ function shell() {
         </nav>
       </div>
       <div class="foot-base">
-        <span>Logiciel libre (MIT) · Sans publicité ni traceur</span>
-        <a class="foot-ver" href="#/changelog">Version ${esc(state.about.version)}</a>
+        <span>${esc(footNotice)}</span>
+        ${showChangelog ? `<a class="foot-ver" href="#/changelog">Version ${esc(state.about.version)}</a>` : `<span class="foot-ver">Version ${esc(state.about.version)}</span>`}
       </div>
     </footer>`;
+  applyRuntimeConfig();
   const menu = $('.menu');
   menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
   $('[data-open-search]')?.addEventListener('click', openSearch);
@@ -197,7 +209,7 @@ document.addEventListener('keydown', (e) => {
     menu.open = false;
     $('summary', menu).focus();
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.me) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.me && getCfg('enableGlobalSearch', true)) {
     e.preventDefault();
     openSearch();
   }
@@ -233,7 +245,7 @@ function openSearch() {
       } catch (err) {
         out.innerHTML = `<p class="hint-text">${esc(err.message)}</p>`;
       }
-    }, 180);
+    }, Number(getCfg('searchDebounceMs', 180)) || 180);
   });
   out.addEventListener('click', (e) => {
     if (e.target.closest('a')) d.close();
@@ -323,6 +335,19 @@ export async function boot() {
 
 async function start() {
   state.about = await api.get('/about');
+  // Si l'utilisateur n'a pas de préférence de thème enregistrée localement, on applique celle de l'instance.
+  try {
+    if (!localStorage.getItem('gf-theme')) {
+      const defTheme = getCfg('defaultTheme', 'sombre');
+      if (defTheme === 'clair' || defTheme === 'sombre') {
+        document.documentElement.dataset.theme = defTheme;
+        const meta = document.querySelector('meta[name=theme-color]');
+        if (meta) meta.content = defTheme === 'clair' ? '#f3f2f7' : '#15121e';
+      }
+    }
+  } catch {
+    // Stockage refusé.
+  }
   state.me = await api.get('/auth/me').catch((err) => {
     if (err.status === 401) return null;
     throw err;
