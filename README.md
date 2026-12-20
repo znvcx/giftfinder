@@ -104,6 +104,10 @@ Ce qui part chez le fournisseur choisi : le lien de parenté, l'âge estimé, le
 
 Avec les modèles Claude récents, GiftFinder active le modèle de secours de l'API d'Anthropic : si un modèle refuse une demande, un autre y répond.
 
+## Envoyer des e-mails (facultatif)
+
+Dans **Administration**, section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. La clé est chiffrée dans la base. Sans cela, l'application n'envoie jamais d'e-mail.
+
 ## Développer
 
 ```bash

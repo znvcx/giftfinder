@@ -40,6 +40,8 @@ export const config = {
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
   // Catalogue public des tarifs. Vide (PRICES_URL=) : aucun appel, les prix se saisissent à la main.
   pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
+  // Mailgun : vide = adresses officielles selon la région choisie dans l'administration (la variable ne sert qu'aux tests).
+  mailgunBase: (process.env.MAILGUN_BASE_URL || '').replace(/\/+$/, ''),
   // Code à saisir pour devenir administrateur en créant le premier compte.
   setupCode: process.env.SETUP_CODE || '',
   // Chemin public de l'application derrière le proxy (ex. /giftfinder). Limite aussi le cookie de session.

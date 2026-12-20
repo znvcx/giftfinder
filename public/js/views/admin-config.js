@@ -57,10 +57,30 @@ function validateClientField(field, raw) {
       return `${field.label} : URL requise.`;
     }
   }
+  if (field.pattern && field.type === 'string') {
+    const v = String(raw ?? '').trim();
+    if (v && !new RegExp(field.pattern).test(field.lowercase ? v.toLowerCase() : v)) return `${field.label} : ${field.patternError || 'format invalide.'}`;
+  }
   if (field.minLength && String(raw ?? '').trim().length < field.minLength) {
     return `${field.label} : ne peut pas être vide.`;
   }
   return null;
+}
+
+/** Texte court avec **gras** et `code`, sans autre balise : tout le reste est échappé. */
+const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+
+/** Mode d'emploi d'une section (étapes, liens, bouton d'essai), décrit dans le schéma. */
+function renderGuide(dom) {
+  const g = dom.guide;
+  if (!g) return '';
+  return `<div class="cfg-guide" data-guide="${esc(dom.id)}">
+    <h3>${esc(g.title)}</h3>
+    <ol>${g.steps.map((t) => `<li>${inline(t)}</li>`).join('')}</ol>
+    ${g.links?.length ? `<p class="cfg-guide-links">${g.links.map((l) => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ')}</p>` : ''}
+    ${g.note ? `<p class="cfg-help">${esc(g.note)}</p>` : ''}
+    ${g.action ? `<div class="cfg-guide-action"><button type="button" class="btn btn-sm" data-guide-action="${esc(dom.id)}">${esc(g.action.label)}</button><p data-guide-result="${esc(dom.id)}" role="status" aria-live="polite"></p></div>` : ''}
+  </div>`;
 }
 
 export function mountConfig(root, payload, { onSearch }) {
@@ -205,7 +225,7 @@ export function mountConfig(root, payload, { onSearch }) {
       </div>`;
     }
 
-    return `<input id="${id}" type="${f.type === 'url' ? 'url' : 'text'}" data-input="${f.key}" value="${esc(val)}" ${f.maxLength ? `maxlength="${f.maxLength}"` : ''} ${f.type === 'url' ? 'placeholder="https://…"' : ''}>`;
+    return `<input id="${id}" type="${f.type === 'url' ? 'url' : 'text'}" data-input="${f.key}" value="${esc(val)}" ${f.maxLength ? `maxlength="${f.maxLength}"` : ''} ${f.type === 'url' ? 'placeholder="https://…"' : f.placeholder ? `placeholder="${esc(f.placeholder)}" spellcheck="false"` : ''}>`;
   }
 
   function renderFieldRow(f) {
@@ -218,6 +238,7 @@ export function mountConfig(root, payload, { onSearch }) {
           <span class="cfg-pill" data-dirty-pill ${changed ? '' : 'hidden'}>Modifié</span>
         </div>
         <p class="cfg-help">${esc(f.help)}</p>
+        ${f.where ? `<p class="cfg-help cfg-where"><b>Où le trouver :</b> ${esc(f.where)}</p>` : ''}
       </div>
       <div class="cfg-ctrl">${renderControl(f)}</div>
       <p class="cfg-err" data-err role="alert" ${err ? '' : 'hidden'}>${esc(err)}</p>
@@ -294,7 +315,7 @@ export function mountConfig(root, payload, { onSearch }) {
     const custom = fields.some((f) => !f.secret && !equalVal(saved[f.key], f.default));
     box.innerHTML = `<header class="adm-head"><div><h2 class="h2">${esc(dom.label)}</h2><p>${esc(dom.description)}</p></div>
         ${custom ? `<button type="button" class="btn btn-sm" data-reset-section="${dom.id}">${icon('undo')}Rétablir la section</button>` : ''}</header>
-      ${rows(fields)}${dom.id === 'integrations' ? renderEnvStatus() : ''}`;
+      ${renderGuide(dom)}${rows(fields)}${dom.id === 'integrations' ? renderEnvStatus() : ''}`;
   }
 
   function paint() {
@@ -521,6 +542,31 @@ export function mountConfig(root, payload, { onSearch }) {
       }
       setDraftValue(key, arr);
       paintFields();
+      return;
+    }
+
+    const guideBtn = e.target.closest('[data-guide-action]');
+    if (guideBtn) {
+      const dom = schema.domains.find((d) => d.id === guideBtn.dataset.guideAction);
+      const action = dom?.guide?.action;
+      const out = $(`[data-guide-result="${dom.id}"]`, root);
+      const pending = action.needsSaved && schema.fields.some((f) => f.key.startsWith(action.needsSaved) && isDirty(f.key));
+      if (pending) {
+        out.className = 'cfg-guide-result is-err';
+        out.textContent = 'Enregistre d’abord tes modifications : l’essai utilise la configuration enregistrée.';
+        return;
+      }
+      out.className = 'cfg-guide-result';
+      out.textContent = 'Envoi en cours…';
+      busy(guideBtn, async () => {
+        try {
+          const res = await api.post(action.endpoint, {});
+          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}`;
+        } catch (err) {
+          out.className = 'cfg-guide-result is-err';
+          out.textContent = err.message;
+        }
+      });
       return;
     }
 
