@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-20",
     "changes": [
+      "Plusieurs réglages de l’administration agissent enfin : réponses sans compte, listes d’envies publiques, durée des sessions, lien de parenté par défaut, arrondi des éléments, durée des notifications et renvoi hors ligne. Le mode compact ne fait plus chevaucher tes titres et leur contenu.",
       "L’administration est réorganisée : un menu à gauche, une seule section à la fois et des champs qui s’affichent en entier, même sur téléphone. Tes modifications en attente te suivent d’une section à l’autre jusqu’à l’enregistrement."
     ]
   },

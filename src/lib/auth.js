@@ -2,9 +2,9 @@ import { q, now } from '../db/index.js';
 import { config } from '../config.js';
 import { randomToken, sha256 } from './crypto.js';
 import { HttpError } from './util.js';
+import { getSetting } from '../services/settings.js';
 
 const COOKIE = 'gf_sid';
-const TTL_MS = 30 * 24 * 3600 * 1000;
 const MAX_SESSIONS = 20;
 
 function readCookie(req, name) {
@@ -33,14 +33,15 @@ export function deviceLabel(ua = '') {
 
 export function createSession(res, userId) {
   const token = randomToken();
-  q.run('INSERT INTO sessions (token_hash, user_id, expires_at, device, last_used_at) VALUES (?, ?, ?, ?, ?)', sha256(token), userId, now(TTL_MS), deviceLabel(res.req?.headers['user-agent']), now());
+  const ttl = getSetting('sessionDays') * 24 * 3600 * 1000;
+  q.run('INSERT INTO sessions (token_hash, user_id, expires_at, device, last_used_at) VALUES (?, ?, ?, ?, ?)', sha256(token), userId, now(ttl), deviceLabel(res.req?.headers['user-agent']), now());
   // Au-delà de 20 appareils, les plus anciennes sessions sont fermées.
   q.run(
     `DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY COALESCE(last_used_at, created_at) DESC LIMIT ${MAX_SESSIONS})`,
     userId,
     userId
   );
-  res.cookie(COOKIE, token, { ...cookieOptions(res.req), maxAge: TTL_MS });
+  res.cookie(COOKIE, token, { ...cookieOptions(res.req), maxAge: ttl });
 }
 
 export const currentSessionHash = (req) => {

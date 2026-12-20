@@ -2,6 +2,7 @@
 import { q, tx, uuid, now } from '../db/index.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { HttpError, cleanText } from '../lib/util.js';
+import { getSetting } from './settings.js';
 import { inverseRelation, syncPersonGroups, transferOwnedGroups } from './groups.js';
 
 const PALETTES = 8;
@@ -89,7 +90,15 @@ export function findInvite(token) {
 }
 
 /** Lien pour répondre sans compte (30 jours). Un nouveau lien remplace le précédent de la même personne. */
+/** Un module coupé par l'administration ferme aussi les liens déjà envoyés ; ils remarchent s'il est rouvert. */
+function requireModule(key, message) {
+  if (!getSetting(key)) throw new HttpError(403, message);
+}
+const guestOpen = () => requireModule('enableGuestLinks', 'Les réponses sans compte sont désactivées sur cette instance.');
+const wishlistOpen = () => requireModule('enablePublicWishlists', 'Les listes d’envies publiques sont désactivées sur cette instance.');
+
 export function createGuestLink(personId, authorId) {
+  guestOpen();
   const token = randomToken(24);
   q.run(
     `INSERT INTO guest_links (token_hash, person_id, author_id, expires_at) VALUES (?, ?, ?, ?)
@@ -101,6 +110,7 @@ export function createGuestLink(personId, authorId) {
 
 /** Retrouve un lien sans compte : la personne, vue comme par elle-même, et le compte qui a créé le lien. */
 export function findGuest(token) {
+  guestOpen();
   const t = cleanText(token, 100);
   const g =
     t &&
@@ -155,6 +165,7 @@ export function mergeProfiles(user, fromUuid, intoUuid) {
 // ---------------------------------------------------------------- lien de liste publique (lecture seule + réservation anonyme)
 
 export function createPublicWishLink(personId, authorId) {
+  wishlistOpen();
   const token = randomToken(24);
   q.run(
     `INSERT INTO public_wish_links (token_hash, person_id, author_id, expires_at) VALUES (?, ?, ?, ?)
@@ -165,6 +176,7 @@ export function createPublicWishLink(personId, authorId) {
 }
 
 export function findPublicWishLink(token) {
+  wishlistOpen();
   const t = cleanText(token, 100);
   const row = t && q.one(
     `SELECT l.token_hash, l.person_id, p.name AS person_name, u.name AS author_name

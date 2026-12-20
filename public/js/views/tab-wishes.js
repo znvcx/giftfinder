@@ -1,6 +1,7 @@
 // Onglet « Demandes », sur son propre profil : ce qu'on aimerait recevoir, idée vague ou objet précis.
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast, appUrl, copyText } from '../ui.js';
+import { getCfg } from '../runtime-config.js';
 import { tellLearned } from '../notes.js';
 import { wishFields, bindWish, wishPicture, wishPrice, wishLink, criteriaList, editWish } from '../wish.js';
 
@@ -15,7 +16,7 @@ export async function mount(root, ctx) {
     <p class="jot-out" role="status" data-learned></p>
     ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes demandes ne sont vues de personne. <a href="#/p/${id}/circle">Inviter un proche</a></p>` : ''}
     <div data-list></div>
-    <section class="card wish-share" data-share-box></section>`;
+    <section class="card wish-share" data-share-box ${getCfg('enablePublicWishlists', true) ? '' : 'hidden'}></section>`;
   const list = $('[data-list]', root);
   const shareBox = $('[data-share-box]', root);
   const paintShare = () => {

@@ -178,3 +178,28 @@ test('panneau de configuration : accès admin strict, secrets masqués, audit, r
   assert.equal(delSec.status, 200);
   assert.equal(delSec.data.secrets.fields.webhookToken.isSet, false);
 });
+
+test('réglages appliqués : liens sans compte, listes publiques, durée de session', async () => {
+  const { RELATIONS } = await import('../src/services/people.js');
+  assert.deepEqual(FIELD_MAP.get('defaultRelation').options.map((o) => o.value).sort(), Object.keys(RELATIONS).sort());
+
+  const admin = client();
+  const login = { email: 'admin@example.com', password: 'correct horse battery staple' };
+  assert.equal((await admin.post('/auth/login', login)).status, 200);
+  const { person } = (await admin.post('/people', { name: 'Zoé', relation: 'ami' })).data;
+  const guest = (await admin.post(`/people/${person.id}/guest`)).data.path.split('/').pop();
+  const list = (await admin.post(`/people/${person.id}/wishlist-link`)).data.path.split('/').pop();
+  const anon = client();
+  const seen = async () => [(await anon.get(`/guest/${guest}`)).status, (await anon.get(`/wishlist/${list}`)).status];
+  assert.deepEqual(await seen(), [200, 200]);
+
+  await admin.patch('/admin/config', { settings: { enableGuestLinks: false, enablePublicWishlists: false, sessionDays: 2 } });
+  assert.deepEqual(await seen(), [403, 403], 'les liens déjà envoyés sont fermés');
+  assert.equal((await admin.post(`/people/${person.id}/guest`)).status, 403);
+  assert.equal((await admin.post(`/people/${person.id}/wishlist-link`)).status, 403);
+  const res = await fetch(`${BASE}/auth/login`, { method: 'POST', headers: { 'x-giftfinder': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(login) });
+  assert.match(res.headers.get('set-cookie'), /Max-Age=172800/);
+
+  await admin.patch('/admin/config', { settings: { enableGuestLinks: true, enablePublicWishlists: true } });
+  assert.deepEqual(await seen(), [200, 200], 'et remarchent une fois le module rouvert');
+});

@@ -366,7 +366,9 @@ async function sendWaiting() {
   if (!$('#jot-text')?.value) navigate().catch(toastError);
 }
 window.addEventListener('online', sendWaiting);
-setInterval(sendWaiting, 30_000);
+(function retry() {
+  setTimeout(() => sendWaiting().catch(() => {}).finally(retry), getCfg('outboxSyncIntervalSec', 30) * 1000);
+})();
 
 window.addEventListener('hashchange', () => navigate().catch(toastError));
 window.addEventListener('gf:boot', () => boot().catch(toastError));

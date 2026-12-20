@@ -1,4 +1,5 @@
 // Petits outils d'interface : échappement, français, icônes, notifications.
+import { getCfg } from './runtime-config.js';
 import { paper, bow, stretch, palette } from './paper.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -74,7 +75,7 @@ export const nameTag = (p, el = 'span', under = '') =>
 
 // ---------------------------------------------------------------- notifications
 
-export function toast(message, { kind = 'info', action, onAction, ms = 4500 } = {}) {
+export function toast(message, { kind = 'info', action, onAction, ms = getCfg('toastDurationMs', 4500) } = {}) {
   const box = document.getElementById('toasts');
   const el = document.createElement('div');
   el.className = `toast toast-${kind}`;

@@ -1,6 +1,7 @@
 // Onglet « Partage » : qui complète ce profil, les invitations, et les réglages de la fiche.
 import { api } from '../api.js';
 import { esc, icon, $, agoDate, busy, de, listWords, toast, copyText, appUrl, confirmBox } from '../ui.js';
+import { getCfg } from '../runtime-config.js';
 import { PALETTES } from '../paper.js';
 import { personForm, readPersonForm } from './person-form.js';
 
@@ -63,7 +64,7 @@ export async function mount(root, ctx) {
           ? ''
           : ctx.p.claimed
             ? `<section class="card"><h2 class="h2">${n} a relié son compte</h2><p>${n} complète ses goûts de son côté. Ce que tu écris ici, tes idées et tes réservations lui restent invisibles.</p></section>`
-            : guestCard() + inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
+            : (getCfg('enableGuestLinks', true) ? guestCard() : '') + inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
       }
       ${inviteCard('contribute', self ? 'Inviter tes proches' : 'Inviter un proche à t’aider', self ? 'Ils verront tes goûts et ce que tu as déjà, et pourront préparer leurs surprises entre eux.' : `Un frère, une amie, un grand-parent : à plusieurs, on connaît mieux ${n}. Vous partagerez notes, idées et réservations, ce qui évite aussi d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
       ${groupsCard()}
