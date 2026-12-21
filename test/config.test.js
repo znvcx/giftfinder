@@ -38,7 +38,8 @@ before(async () => {
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, SECRET_FILE: path.join(dir, '.secret'), ALLOW_REGISTRATION: 'true' },
     stdio: 'ignore',
   });
-  for (let i = 0; i < 40; i++) {
+  // Large : les autres fichiers de test démarrent en même temps.
+  for (let i = 0; i < 200; i++) {
     try {
       const r = await fetch(`${BASE}/about`, { headers: { 'x-giftfinder': '1' } });
       if (r.ok) return;
