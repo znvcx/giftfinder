@@ -6,8 +6,8 @@ import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomTok
 import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
-import { getSetting } from '../services/settings.js';
-import { enginesFor, usedToday, listEngines } from '../services/engines.js';
+import { getSetting, instanceKeysForNewAccount } from '../services/settings.js';
+import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from '../services/engines.js';
 import { findInvite } from '../services/circle.js';
 
 export const router = Router();
@@ -22,7 +22,7 @@ export const adminExists = () => !!q.one("SELECT 1 FROM users WHERE role = 'admi
 export function mePayload(userId) {
   const u = q.one('SELECT * FROM users WHERE id = ?', userId);
   const engines = enginesFor(u);
-  const own = getSetting('userKeys') && listEngines(u.id).length > 0;
+  const own = canUseOwnKeys(u) && listEngines(u.id).length > 0;
   const quota = getSetting('dailyQuota');
   return {
     user: { id: u.uuid, email: u.email, name: u.name, role: u.role, currency: u.currency, createdAt: u.created_at },
@@ -30,9 +30,11 @@ export function mePayload(userId) {
       available: engines.chain.length > 0,
       own,
       reason: engines.reason,
-      quota: !own && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
+      // Faux : ce compte ne peut utiliser que sa propre clé.
+      instanceKeys: hasInstanceAccess(u),
+      quota: !own && hasInstanceAccess(u) && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
     },
-    instance: { name: getSetting('instanceName'), userKeys: !!getSetting('userKeys') },
+    instance: { name: getSetting('instanceName'), userKeys: canUseOwnKeys(u) },
   };
 }
 
@@ -53,7 +55,7 @@ router.post('/register', (req, res) => {
   const firstUser = !q.one('SELECT 1 FROM users LIMIT 1');
   const admin = !adminExists() && (codeOk || (!config.setupCode && firstUser));
   // Une invitation valable ouvre la porte même quand les inscriptions publiques sont fermées.
-  if (!getSetting('allowRegistration') && !admin && !invited(req.body.invite)) throw new HttpError(403, 'Les inscriptions sont fermées ici. Demande une invitation à un proche.');
+  if (getSetting('registrationMode') === 'closed' && !admin && !invited(req.body.invite)) throw new HttpError(403, 'Les inscriptions sont fermées ici. Demande une invitation à un proche.');
 
   const email = cleanText(req.body.email, 254).toLowerCase();
   const name = cleanText(req.body.name, 40);
@@ -64,7 +66,7 @@ router.post('/register', (req, res) => {
   rateLimit(`register:${req.ip}`, 8, 3600_000);
   if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
   const currency = CURRENCIES.includes(req.body.currency) ? req.body.currency : 'EUR';
-  const r = q.run('INSERT INTO users (uuid, email, name, password_hash, role, currency, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)', uuid(), email, name, hashPassword(password), admin ? 'admin' : 'user', currency, now());
+  const r = q.run('INSERT INTO users (uuid, email, name, password_hash, role, currency, instance_keys, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', uuid(), email, name, hashPassword(password), admin ? 'admin' : 'user', currency, instanceKeysForNewAccount(), now());
   createSession(res, r.lastInsertRowid);
   res.status(201).json(mePayload(r.lastInsertRowid));
 });

@@ -221,12 +221,17 @@ export const CONFIG_FIELDS = [
 
   // ---------------------------------------------------------------- Fonctionnalités
   {
-    key: 'allowRegistration',
+    key: 'registrationMode',
     domain: 'features',
-    type: 'boolean',
-    label: 'Inscriptions ouvertes à tous',
-    help: 'Fermées, une invitation reste suffisante pour créer un compte.',
-    default: config.allowRegistration,
+    type: 'select',
+    label: 'Inscriptions',
+    help: 'S’applique aux nouveaux comptes. Avec « clé IA personnelle », on peut s’inscrire mais pas utiliser les moteurs IA de l’instance. Ce droit se change ensuite pour chaque personne dans « Comptes ». Fermées, une invitation reste suffisante pour créer un compte.',
+    default: config.allowRegistration ? 'open' : 'closed',
+    options: [
+      { value: 'open', label: 'Ouvertes' },
+      { value: 'own_keys', label: 'Ouvertes, clé IA personnelle' },
+      { value: 'closed', label: 'Fermées' },
+    ],
     public: true,
   },
   {
@@ -234,7 +239,7 @@ export const CONFIG_FIELDS = [
     domain: 'features',
     type: 'boolean',
     label: 'Clés IA personnelles autorisées',
-    help: 'Permet à chacun de brancher sa propre clé IA (prioritaire et hors quota d’instance).',
+    help: 'Permet à chaque personne de brancher sa propre clé IA, prioritaire et sans quota quotidien. Les comptes sans accès aux clés de l’instance peuvent toujours le faire.',
     default: true,
     public: true,
   },
@@ -723,6 +728,13 @@ export function validateField(field, raw) {
   return { ok: true, value };
 }
 
+/** Ancien réglage « allowRegistration » (oui ou non) : encore présent dans les exports et l'historique d'avant les trois modes. */
+export function modernizePatch(patch) {
+  if (typeof patch?.allowRegistration !== 'boolean') return patch;
+  const { allowRegistration, ...rest } = patch;
+  return { registrationMode: allowRegistration ? 'open' : 'closed', ...rest };
+}
+
 /**
  * Valide un dictionnaire partiel de paramètres.
  * Renvoie { ok, values, errors, unknown }.
@@ -734,7 +746,7 @@ export function validatePatch(input, { allowUnknown = false, skipRedactedSecrets
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { ok: false, values, errors: ['Format de configuration invalide (objet JSON attendu).'], unknown };
   }
-  for (const [key, raw] of Object.entries(input)) {
+  for (const [key, raw] of Object.entries(modernizePatch(input))) {
     const field = FIELD_MAP.get(key);
     if (!field) {
       unknown.push(key);

@@ -34,11 +34,11 @@ export async function render(root, wanted) {
         .join('')}</nav>
     </div>
     <div class="adm-main">
-      <section data-panel="users">${head('Comptes', 'Les personnes inscrites sur cette instance.')}
+      <section data-panel="users">${head('Comptes', 'Les personnes inscrites sur cette instance. Tu choisis pour chacune si elle peut utiliser les clés IA de l’instance ; sa propre clé, si elle en a une, sert toujours en premier.')}
         <ul class="adm-users" data-users></ul></section>
       <section data-panel="engines">${head(
         'Moteurs IA',
-        `Ils servent à toutes les personnes qui n’ont pas leur propre clé. Ce mois-ci : ${plural(data.month.calls, 'appel')}, environ ${data.month.cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $.`
+        `Ils servent à toutes les personnes qui n’ont pas leur propre clé, sauf celles à qui tu retires ce droit dans « Comptes ». Ce mois-ci : ${plural(data.month.calls, 'appel')}, environ ${data.month.cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $.`
       )}<div data-engines></div></section>
       <section data-panel="topics">${head('Catégories et goûts', 'La liste proposée à tout le monde, dans « Goûts » et dans les cartes à trier.')}
         <div data-topics></div></section>
@@ -97,9 +97,9 @@ function mountUsers(list, users) {
   const paint = () => {
     list.innerHTML = users
       .map(
-        (u) => `<li data-id="${u.id}"><div class="adm-user"><b>${esc(u.name)}${u.self ? ' (toi)' : ''}</b>${u.role === 'admin' ? '<span class="cfg-badge is-ok">Administrateur</span>' : ''}${u.disabled ? '<span class="cfg-badge is-warn">Suspendu</span>' : ''}
-          <small>${esc(u.email)}${u.lastSeenAt ? `, vu le ${agoDate(u.lastSeenAt)}` : ''}</small></div>
-        ${u.self ? '' : `<div class="adm-user-do"><button type="button" class="link" data-do="reset">Lien de mot de passe</button><button type="button" class="link" data-do="role">${u.role === 'admin' ? 'Retirer l’administration' : 'Nommer administrateur'}</button><button type="button" class="link" data-do="disable">${u.disabled ? 'Réactiver' : 'Suspendre'}</button><button type="button" class="link link-danger" data-do="delete">Supprimer</button></div>`}</li>`
+        (u) => `<li data-id="${u.id}"><div class="adm-user"><b>${esc(u.name)}${u.self ? ' (toi)' : ''}</b>${u.role === 'admin' ? '<span class="cfg-badge is-ok">Administrateur</span>' : ''}${u.disabled ? '<span class="cfg-badge is-warn">Suspendu</span>' : ''}${u.role !== 'admin' && !u.instanceKeys ? '<span class="cfg-badge">Clé personnelle seulement</span>' : ''}
+          <small>${esc(u.email)}${u.lastSeenAt ? `, vu le ${agoDate(u.lastSeenAt)}` : ''}${u.ownKey ? ', a sa propre clé IA' : ''}</small></div>
+        ${u.self ? '' : `<div class="adm-user-do"><button type="button" class="link" data-do="reset">Lien de mot de passe</button>${u.role === 'admin' ? '' : `<button type="button" class="link" data-do="keys">${u.instanceKeys ? 'Retirer les clés de l’instance' : 'Autoriser les clés de l’instance'}</button>`}<button type="button" class="link" data-do="role">${u.role === 'admin' ? 'Retirer l’administration' : 'Nommer administrateur'}</button><button type="button" class="link" data-do="disable">${u.disabled ? 'Réactiver' : 'Suspendre'}</button><button type="button" class="link link-danger" data-do="delete">Supprimer</button></div>`}</li>`
       )
       .join('');
   };
@@ -118,6 +118,7 @@ function mountUsers(list, users) {
         return;
       }
       if (what === 'role') await api.patch(`/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' });
+      if (what === 'keys') await api.patch(`/admin/users/${u.id}`, { instanceKeys: !u.instanceKeys });
       if (what === 'disable') await api.patch(`/admin/users/${u.id}`, { disabled: !u.disabled });
       if (what === 'delete') await api.del(`/admin/users/${u.id}`);
       users = (await api.get('/admin')).users;

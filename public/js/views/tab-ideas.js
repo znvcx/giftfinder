@@ -22,6 +22,7 @@ const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const KIND_NAME = { objet: '', experience: 'À vivre', maison: 'Fait maison' };
 
 const NOTICES = {
+  own_key: 'Ton compte demande ta propre clé pour utiliser l’IA : ces idées viennent du catalogue intégré.',
   none: 'Aucun moteur IA n’est branché : ces idées viennent du catalogue intégré, classé d’après les goûts connus.',
   quota: 'Ta limite d’IA du jour est atteinte : ces idées viennent du catalogue intégré. Elle repart demain.',
   budget: 'Le budget IA du mois est atteint : ces idées viennent du catalogue intégré.',
@@ -188,7 +189,7 @@ export async function mount(root, ctx) {
       }
       ideas = r.ideas;
       notice = r.found ? NOTICES[r.notice] || '' : ctx.p.likes ? 'Plus rien de neuf avec ces critères. Élargis le budget, ou précise d’autres goûts.' : `Il manque des goûts pour choisir. <a href="#/p/${id}/sort">Trie quelques cartes</a>, puis reviens ici.`;
-      if (['none', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a href="#/account">Régler mon moteur IA</a>';
+      if (['none', 'own_key', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a href="#/account">Régler mon moteur IA</a>';
       fresh = r.found > 0;
       paint();
       fresh = false;

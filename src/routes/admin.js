@@ -29,7 +29,7 @@ router.get('/', (_req, res) => {
     settings: allSettings(),
     engines: listEngines(null).map(publicEngine),
     month,
-    users: q.all("SELECT u.*, (SELECT COUNT(*) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1 AND g.created_at >= date('now', 'start of month')) AS calls FROM users u ORDER BY u.created_at LIMIT 500").map((u) => ({
+    users: q.all("SELECT u.*, (SELECT COUNT(*) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1 AND g.created_at >= date('now', 'start of month')) AS calls, EXISTS (SELECT 1 FROM ai_engines e WHERE e.user_id = u.id) AS own_key FROM users u ORDER BY u.created_at LIMIT 500").map((u) => ({
       id: u.uuid,
       name: u.name,
       email: u.email,
@@ -37,6 +37,8 @@ router.get('/', (_req, res) => {
       disabled: !!u.disabled,
       lastSeenAt: u.last_seen_at,
       calls: u.calls,
+      instanceKeys: !!u.instance_keys,
+      ownKey: !!u.own_key,
       self: u.id === _req.user.id,
     })),
   });
@@ -46,7 +48,8 @@ router.patch('/settings', (req, res) => {
   const b = req.body;
   const patch = {};
   if (b.instanceName !== undefined) patch.instanceName = cleanText(b.instanceName, 30) || 'GiftFinder';
-  if (b.allowRegistration !== undefined) patch.allowRegistration = !!b.allowRegistration;
+  if (b.allowRegistration !== undefined) patch.registrationMode = b.allowRegistration ? 'open' : 'closed';
+  if (b.registrationMode !== undefined) patch.registrationMode = b.registrationMode;
   if (b.userKeys !== undefined) patch.userKeys = !!b.userKeys;
   if (b.dailyQuota !== undefined) patch.dailyQuota = clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000);
   if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
@@ -181,6 +184,11 @@ function target(req) {
 router.patch('/users/:id', (req, res) => {
   const u = target(req);
   if (['user', 'admin'].includes(req.body.role)) q.run('UPDATE users SET role = ? WHERE id = ?', req.body.role, u.id);
+  if (req.body.instanceKeys !== undefined) {
+    if (typeof req.body.instanceKeys !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
+    q.run('UPDATE users SET instance_keys = ? WHERE id = ?', req.body.instanceKeys, u.id);
+    console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.instanceKeys ? 'a accès aux' : "n'a plus accès aux"} clés IA de l'instance.`);
+  }
   if (req.body.disabled !== undefined) {
     q.run('UPDATE users SET disabled = ? WHERE id = ?', !!req.body.disabled, u.id);
     if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);

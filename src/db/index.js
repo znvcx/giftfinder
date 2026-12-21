@@ -41,6 +41,7 @@ const ADDED = [
   ['ideas', 'card', 'TEXT'],
   ['ideas', 'quick', 'TEXT'],
   ['users', 'asked_week', 'TEXT'],
+  ['users', 'instance_keys', 'INTEGER NOT NULL DEFAULT 1'],
   ['people', 'birth_year', 'INTEGER'],
   ['people', 'specs_self', 'TEXT'],
   ['people', 'specs_others', 'TEXT'],
@@ -58,6 +59,10 @@ for (const [table, column, type, fill] of ADDED) {
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   if (fill) db.exec(fill);
 }
+
+// Inscriptions : l'ancien réglage oui ou non devient un choix à trois modes.
+db.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'registrationMode', CASE value WHEN 'false' THEN '"closed"' ELSE '"open"' END FROM settings WHERE key = 'allowRegistration';
+  DELETE FROM settings WHERE key = 'allowRegistration';`);
 
 // Migration des identifiants français de la taxonomie vers les slugs anglais.
 if (!db.prepare("SELECT value FROM settings WHERE key = 'topic_slugs_en'").get()) {

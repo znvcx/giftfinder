@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
   disabled      INTEGER NOT NULL DEFAULT 0,
+  -- 0 : pas d'accès aux moteurs IA de l'instance, seulement à sa propre clé (sans effet pour un administrateur).
+  instance_keys INTEGER NOT NULL DEFAULT 1,
   currency      TEXT NOT NULL DEFAULT 'EUR',
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   last_seen_at  TEXT,

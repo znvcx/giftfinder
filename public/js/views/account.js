@@ -11,6 +11,8 @@ export async function render(root) {
     ? ai.own
       ? 'Tes demandes passent par ton propre moteur.'
       : `Tes demandes passent par le moteur de cette instance${ai.quota ? ` : ${ai.quota.used} sur ${ai.quota.limit} utilisées aujourd’hui` : ''}.`
+    : ai.reason === 'own_key'
+      ? 'Ton compte demande ta propre clé pour utiliser l’IA. Sans elle, les idées viennent du catalogue intégré.'
     : ai.reason === 'none'
       ? 'Aucun moteur n’est branché : les idées viennent du catalogue intégré.'
       : 'La limite de l’instance est atteinte pour le moment : les idées viennent du catalogue intégré.';

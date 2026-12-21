@@ -69,6 +69,9 @@ export function getSetting(name) {
   return check.ok ? check.value : fallback;
 }
 
+/** Droit d'un nouveau compte aux moteurs IA de l'instance, selon le mode d'inscription (1 ou 0). */
+export const instanceKeysForNewAccount = () => (getSetting('registrationMode') === 'own_keys' ? 0 : 1);
+
 /** Indice sécurisé d'un secret (jamais la valeur en clair). */
 function secretMeta(name) {
   const val = getSetting(name);

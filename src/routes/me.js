@@ -6,8 +6,7 @@ import { verifyPassword, hashPassword } from '../lib/crypto.js';
 import { checkNewPassword } from '../lib/password.js';
 import { rateLimit, revokeOtherSessions, currentSessionHash, destroySession } from '../lib/auth.js';
 import { PROVIDERS } from '../llm/index.js';
-import { getSetting } from '../services/settings.js';
-import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels } from '../services/engines.js';
+import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, availableModels, canUseOwnKeys } from '../services/engines.js';
 import { deleteUser } from '../services/circle.js';
 import { adminExists, mePayload, CURRENCIES } from './auth.js';
 
@@ -50,8 +49,8 @@ router.delete('/sessions', (req, res) => res.json({ closed: revokeOtherSessions(
 
 router.get('/providers', (_req, res) => res.json({ providers: PROVIDERS }));
 
-router.use('/engines', (_req, _res, next) => {
-  if (!getSetting('userKeys')) throw new HttpError(403, "Cette instance ne permet pas d'ajouter sa propre clé.");
+router.use('/engines', (req, _res, next) => {
+  if (!canUseOwnKeys(req.user)) throw new HttpError(403, "Cette instance ne permet pas d'ajouter sa propre clé.");
   next();
 });
 router.get('/engines', (req, res) => res.json({ engines: listEngines(req.user.id).map(publicEngine) }));

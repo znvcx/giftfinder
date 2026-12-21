@@ -98,7 +98,7 @@ Dans **Administration**, « Catégories et goûts » : ajoute une grande famille
 
 ## Brancher une IA
 
-Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute l'instance, avec une limite d'appels par personne et un budget mensuel réglables. Chacun peut aussi brancher sa propre clé dans **Mon compte**. Les clés sont chiffrées dans la base et ne reviennent jamais au navigateur.
+Dans **Administration**, « Ajouter un moteur » : le moteur sert alors à toute l'instance, avec une limite d'appels par personne et un budget mensuel réglables. Chacun peut aussi brancher sa propre clé dans **Mon compte**. Elle sert alors en premier. Les inscriptions peuvent être fermées, ouvertes, ou ouvertes avec clé IA personnelle (sans accès aux moteurs de l'instance) ; ce droit se change ensuite pour chaque personne dans « Comptes ». Les clés sont chiffrées dans la base et ne reviennent jamais au navigateur.
 
 Une fois la clé collée, la liste des modèles est lue chez le fournisseur et le prix s'affiche dès qu'un modèle est choisi. Les fournisseurs ne donnent pas leurs prix par API : ils viennent du catalogue public d'OpenRouter, relu une fois par jour sans clé ni donnée personnelle (`PRICES_URL=` pour s'en passer). Un modèle absent du catalogue ou un serveur libre s'affiche en « tarif inconnu » : le prix peut alors se saisir à la main.
 
