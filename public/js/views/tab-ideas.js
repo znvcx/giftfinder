@@ -361,8 +361,8 @@ export async function mount(root, ctx) {
       const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : ownForm.body());
       ideas = r.ideas;
       ctx.update(r.person);
-      writing = false;
       paint();
+      $(`[data-${wish ? 'wish' : 'own'}] input[name="title"]`, root)?.focus();
       if (wish) tellLearned($('[data-learned]', root), id, 'Ajouté aux cadeaux demandés.', r, ctx.update);
       else toast(DONE.kept);
     });
@@ -399,6 +399,7 @@ async function openComments(personId, gift, onCount) {
       ({ comments } = await api.post(`/people/${personId}/ideas/${gift.id}/comments`, { text: f.text.value }));
       f.text.value = '';
       paintThread();
+      f.text.focus();
     });
   });
 }

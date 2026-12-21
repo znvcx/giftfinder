@@ -242,6 +242,7 @@ export async function render(root) {
     if (!gid || !pid) return;
     busy($('button', f), async () => {
       refresh(await api.post(`/groups/${gid}/people`, { personId: pid }));
+      $(`[data-group="${CSS.escape(gid)}"] select[name="personId"]`, listBox)?.focus();
       toast('Fiche ajoutée au groupe.');
     });
   });

@@ -74,6 +74,7 @@ export async function mount(root, ctx) {
       if (state.me.ai.available) reading = r.note.id;
       ctx.update(r.person);
       paint();
+      form.text.focus();
       if (!reading) return;
       const again = await readAgain(id, r.note);
       reading = null;

@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-21",
+    "changes": [
+      "Après un ajout (idée, cadeau demandé, note du carnet, message, fiche dans un groupe), ton curseur revient dans le champ : tu enchaînes sans recliquer."
+    ]
+  },
+  {
     "version": "0.5.14",
     "date": "2026-12-21",
     "changes": [
