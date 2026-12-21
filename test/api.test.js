@@ -1210,3 +1210,16 @@ test('idée secrète : seuls les proches choisis la voient, partout', async () =
   assert.equal((await list(bavard))[0].title, 'Broche secrète');
   assert.equal((await list(bavard))[0].secret, null);
 });
+
+test('moteurs de recherche : titre, description, robots, et rien d’indexable hors de l’accueil', async () => {
+  const home = await fetch(`${base}/`);
+  const html = await home.text();
+  assert.equal(home.status, 200);
+  for (const s of ['<title>GiftFinder : idées de cadeaux personnalisées</title>', 'name="description"', 'property="og:title"', 'application/ld+json', '<noscript>']) assert.ok(html.includes(s), s);
+  // Sans adresse publique réglée, aucune adresse n'est inventée d'après la requête.
+  assert.ok(!html.includes('rel="canonical"'));
+  assert.equal((await fetch(`${base}/sitemap.xml`)).status, 404);
+  assert.match(await (await fetch(`${base}/robots.txt`)).text(), /^User-agent: \*\nAllow: \//);
+  assert.equal((await fetch(`${base}/api/about`)).headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await fetch(`${base}/nimporte`)).status, 404);
+});

@@ -309,7 +309,9 @@ async function show(view, args, hash, nav) {
   }
   last = page;
   const h = $('h1', box);
-  document.title = h && hash !== '#/' ? `${h.textContent.trim()}, ${state.about.name}` : state.about.name;
+  // L'accueil sans compte est la page que les moteurs de recherche lisent : son titre dit ce que fait l'application.
+  if (!state.me && (!hash || hash === '#/')) document.title = `${state.about.name} : idées de cadeaux personnalisées`;
+  else document.title = h && hash !== '#/' ? `${h.textContent.trim()}, ${state.about.name}` : state.about.name;
 }
 
 /** Sans réseau, mais déjà venu sur cet appareil : de quoi noter quand même. */

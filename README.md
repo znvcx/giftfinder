@@ -112,6 +112,10 @@ Dans **Administration**, section « E-mail (Mailgun) » : un guide pas à pas ex
 
 Une fois l'envoi configuré, renseigne aussi **l'adresse publique** de l'application (champ du même panneau) : elle sert aux liens des e-mails. Chaque personne peut alors demander ses rappels d'anniversaires et de fêtes par e-mail dans Mon compte (aucun envoi par défaut, confirmation par lien, désinscription en un clic).
 
+## Moteurs de recherche
+
+Seule la page d'accueil est publique : elle porte un titre, une description, des données structurées et `robots.txt`. Renseigne **l'adresse publique** (Administration, section « E-mail ») pour ajouter l'adresse canonique, l'image d'aperçu des liens et `sitemap.xml`. `robots.txt` et `sitemap.xml` ne sont lus que si l'application est à la racine d'un domaine ; sous un sous-chemin, déclare le plan du site dans les outils du moteur de recherche.
+
 ## Développer
 
 ```bash

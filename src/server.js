@@ -11,6 +11,7 @@ import { router as wishlistRoutes } from './routes/wishlist.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { router as groupsRoutes } from './routes/groups.js';
+import { router as seoRoutes, renderIndex } from './routes/seo.js';
 import { PUBLIC_TREE } from './data/taxonomy.js';
 import { getSetting, publicConfig, getConfigVersion } from './services/settings.js';
 import { RELATIONS } from './services/people.js';
@@ -59,6 +60,7 @@ api.post('/people/:id/photos', express.json({ limit: '1mb' }));
 api.use(express.json({ limit: '64kb' }));
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
   next();
 });
@@ -128,15 +130,18 @@ app.get('/fonts/:file', (req, res) => {
   res.sendFile(path.join(config.root, FONTS[req.params.file]), { headers: { 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Type': 'font/woff2' } });
 });
 
+app.use(seoRoutes);
 app.use(
   express.static(config.publicDir, {
+    index: false,
     maxAge: '1h',
     setHeaders: (res, file) => {
       if (/\.(js|css|html|webmanifest)$/.test(file)) res.set('Cache-Control', 'no-cache');
     },
   })
 );
-app.get('/{*splat}', (_req, res) => res.sendFile(path.join(config.publicDir, 'index.html')));
+// Une adresse inconnue montre l'application, mais se déclare introuvable : sinon elle serait référencée en double.
+app.get('/{*splat}', (_req, res) => res.status(404).set('Cache-Control', 'no-cache').type('html').send(renderIndex()));
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`\n  GiftFinder tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);
