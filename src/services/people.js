@@ -66,13 +66,22 @@ export const tasteWeight = (source, relation, updatedAt = null, nowMs = Date.now
   return updatedAt ? base * freshnessWeight(updatedAt, nowMs) : base;
 };
 
+/**
+ * Condition SQL : l'idée (table ou alias `i`) se montre à ce compte. Un seul paramètre, l'identifiant du compte ;
+ * sans lui, une idée secrète reste cachée.
+ */
+export const ideaSeen = (i = 'i') =>
+  `(${i}.restricted = 0 OR ? IN (SELECT ${i}.author_id UNION ALL SELECT ${i}.holder_id
+     UNION ALL SELECT user_id FROM idea_viewers WHERE idea = ${i}.uuid
+     UNION ALL SELECT user_id FROM gift_shares WHERE idea = ${i}.uuid))`;
+
 /** Retrouve une personne et le rôle du compte auprès d'elle ; 404 si elle ne lui est pas accessible. */
 export function access(userId, personUuid) {
   const p = q.one('SELECT * FROM people WHERE uuid = ?', String(personUuid));
-  if (p?.self_user_id === userId) return { ...p, as: 'self', source: 'self', relation: null, role: 'self' };
+  if (p?.self_user_id === userId) return { ...p, as: 'self', source: 'self', relation: null, role: 'self', viewer: userId };
   const m = p && q.one('SELECT * FROM members WHERE person_id = ? AND user_id = ?', p.id, userId);
   if (!m) throw new HttpError(404, "Ce profil n'existe pas, ou tu n'y as pas accès.");
-  return { ...p, as: 'giver', source: 'others', relation: m.relation, role: m.role, pinned: !!m.pinned };
+  return { ...p, as: 'giver', source: 'others', relation: m.relation, role: m.role, pinned: !!m.pinned, viewer: userId };
 }
 
 export function requireGiver(p) {
@@ -284,7 +293,7 @@ export function publicPerson(p) {
   }
   if (p.as === 'giver') {
     const { adultOk, ...age } = ageOf(p, t);
-    const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') GROUP BY s`, p.id).map((r) => [r.s, r.n]));
+    const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') AND ${ideaSeen()} GROUP BY s`, p.id, p.viewer).map((r) => [r.s, r.n]));
     Object.assign(out, {
       relation: p.relation,
       relationLabel: RELATIONS[p.relation] || '',
@@ -300,7 +309,7 @@ export function publicPerson(p) {
       reserved: n.reserved || 0,
     });
     // gifts : cadeaux prévus ou déjà offerts pour cette fête précise.
-    const ready = Object.fromEntries(q.all("SELECT event, COUNT(*) AS n FROM ideas WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') GROUP BY event", p.id).map((r) => [r.event, r.n]));
+    const ready = Object.fromEntries(q.all(`SELECT event, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') AND ${ideaSeen()} GROUP BY event`, p.id, p.viewer).map((r) => [r.event, r.n]));
     // recent : fêtes du mois écoulé, pour un cadeau offert en retard.
     out.recent = eventsOf(p, { past: true }).filter((e) => e.in < 0);
     out.events = eventsOf(p).map((e) => ({ ...e, gifts: ready[e.event] || 0 }));

@@ -1,7 +1,7 @@
 // Onglet « Idées » : demander, trier, garder, réserver, offrir.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, amount, money, toast, busy, agoDate, confirmBox, dialog } from '../ui.js';
+import { esc, icon, $, $$, amount, money, toast, busy, agoDate, confirmBox, dialog, listWords } from '../ui.js';
 import { tellLearned } from '../notes.js';
 import { wishFields, bindWish, wishPicture, wishLink, criteriaField, criteriaList, editCriteria } from '../wish.js';
 import { paper, bow } from '../paper.js';
@@ -29,6 +29,14 @@ const NOTICES = {
   empty: 'Le moteur IA n’a proposé que des choses déjà connues : ces idées viennent du catalogue intégré.',
 };
 
+/** « Qui voit cette idée ? » : tous les proches, ou seulement ceux qu'on coche. */
+const viewerFields = (others, secret) => `<fieldset class="field who-sees"><legend>Qui voit cette idée ?</legend>
+  <label class="tick"><input type="radio" name="sees" value="all" ${secret ? '' : 'checked'}><span>Tous les proches<small>Y compris ceux qui rejoindront ce profil plus tard.</small></span></label>
+  <label class="tick"><input type="radio" name="sees" value="some" ${secret ? 'checked' : ''}><span>Seulement ceux que je coche<small>Aucune case cochée : toi uniquement.</small></span></label>
+  <div class="who-list">${others.map((m) => `<label class="tick"><input type="checkbox" name="viewer" value="${esc(m.id)}" ${!secret || secret.viewers.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div></fieldset>`;
+/** null : tout le monde. */
+const readViewers = (form) => (form.elements.sees?.value === 'some' ? $$('input[name="viewer"]:checked', form).map((x) => x.value) : null);
+
 // La dernière demande, gardée par personne le temps de la visite.
 const asked = new Map();
 
@@ -36,6 +44,7 @@ export async function mount(root, ctx) {
   const { id } = ctx;
   let { ideas } = await api.get(`/people/${id}/ideas`);
   let notice = '';
+  const others = ctx.circle.filter((m) => !m.me);
   let fresh = false;
   const last = asked.get(id) || { occasion: kindOf(ctx.p.events[0].event) === 'noel' ? 'Noël' : 'Anniversaire', budget: '', kind: '', wish: '', fast: null };
   /** La fête écrite est-elle si proche qu'une livraison arriverait trop tard ? */
@@ -129,10 +138,12 @@ export async function mount(root, ctx) {
     const criteria = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-criteria>Critères</button>';
     const commentsBtn = i.status === 'given' ? '' : `<button type="button" class="btn btn-sm" data-comments>Notes${i.commentCount ? ` (${i.commentCount})` : ''}</button>`;
     const photoBtn = i.status === 'given' ? '' : `<button type="button" class="icon-btn" data-idea-photo aria-label="Ajouter une photo" title="Ajouter une photo">${icon('plus')}</button>`;
+    const viewersBtn = i.canHide && others.length && i.status !== 'given' ? '<button type="button" class="btn btn-sm" data-viewers>Qui la voit</button>' : '';
+    const secret = i.secret ? `<b class="badge-taken">${i.secret.names.length ? `Secrète, partagée avec ${esc(listWords(i.secret.names))}` : 'Secrète, visible par toi uniquement'}</b>` : '';
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
     const pubBadge = i.publicClaim && i.status === 'kept' ? `<b class="badge-taken">Pris via la liste publique${i.publicClaim.name ? ` (${esc(i.publicClaim.name)})` : ''}</b>` : '';
     const prioBadge = i.priority ? `<b class="badge-prio">${icon('heart')}Coup de cœur</b> ` : '';
-    return `<li class="kept kept-${i.status} ${i.priority ? 'wish-prio-item' : ''}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${prioBadge}${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${pubBadge}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${photoStrip(id, i.photos, { removable: i.status !== 'given' })}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${photoBtn}${editBtn}${commentsBtn}${criteria}${actions}</div></li>`;
+    return `<li class="kept kept-${i.status} ${i.priority ? 'wish-prio-item' : ''}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${prioBadge}${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${pubBadge}${secret}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${photoStrip(id, i.photos, { removable: i.status !== 'given' })}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${photoBtn}${editBtn}${commentsBtn}${criteria}${viewersBtn}${actions}</div></li>`;
   };
 
   function paint() {
@@ -148,7 +159,7 @@ export async function mount(root, ctx) {
     wishForm = writing ? bindWish($('[data-wish]', askedBox), 'title') : null;
     const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
     saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
-      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Un cours de poterie, ou colle un lien"></label><button class="btn">Garder cette idée</button>${wishFields()}</form>`;
+      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Un cours de poterie, ou colle un lien"></label><button class="btn">Garder cette idée</button>${wishFields()}${others.length ? `<details class="who-more"><summary>Choisir qui la voit</summary>${viewerFields(others, null)}</details>` : ''}</form>`;
     ownForm = bindWish($('[data-own]', saved), 'title');
   }
   paint();
@@ -267,6 +278,22 @@ export async function mount(root, ctx) {
       });
       return;
     }
+    if (b?.hasAttribute('data-viewers') && gift) {
+      const d = dialog(`<h2 class="h2">Garder le secret</h2><form><p>${esc(gift.title)}</p>${viewerFields(others, gift.secret)}<p class="hint-text">Qui s’en occupe ou participe au cadeau la voit toujours. ${esc(ctx.p.name)} ne la voit jamais.</p><button class="btn btn-main">Enregistrer</button></form>`, 'Qui voit cette idée');
+      const f = $('form', d);
+      f.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        busy($('.btn-main', f), async () => {
+          const r = await api.put(`/people/${id}/ideas/${gift.id}/viewers`, { viewers: readViewers(f) });
+          ideas = r.ideas;
+          ctx.update(r.person);
+          d.close();
+          paint();
+          toast('Enregistré.');
+        });
+      });
+      return;
+    }
     const c = e.target.closest('[data-criteria]');
     if (c) {
       return editCriteria(id, ideas.find((i) => i.id === c.closest('[data-id]').dataset.id), `Visibles des proches qui complètent ce profil, jamais de ${ctx.p.name}.`, (r) => {
@@ -358,7 +385,8 @@ export async function mount(root, ctx) {
     const wish = f.matches('[data-wish]');
     e.preventDefault();
     busy($('button', f), async () => {
-      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : ownForm.body());
+      const viewers = wish ? null : readViewers(f);
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { ...ownForm.body(), ...(viewers && { viewers }) });
       ideas = r.ideas;
       ctx.update(r.person);
       paint();

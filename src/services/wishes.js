@@ -5,6 +5,7 @@
 import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, criteriaLines, norm } from '../lib/util.js';
 import { addBelonging } from './learn.js';
+import { ideaSeen } from './people.js';
 import { inferLocally } from './clues.js';
 import { cleanUrl, looksLikeUrl, parsePrice, readLink, siteOf } from './links.js';
 
@@ -60,7 +61,7 @@ export function saveCriteria(p, id, lines) {
 /** Remplace ses critères : sur une de ses demandes, ou pour un proche sur toute idée gardée. */
 export function setCriteria(p, id, text) {
   const mine = p.as === 'self' ? "wished = 'self' AND withdrawn = 0" : "status IN ('kept', 'reserved')";
-  const idea = q.one(`SELECT uuid FROM ideas WHERE uuid = ? AND person_id = ? AND ${mine}`, String(id), p.id);
+  const idea = q.one(`SELECT uuid FROM ideas i WHERE uuid = ? AND person_id = ? AND ${mine} AND ${ideaSeen()}`, String(id), p.id, p.viewer);
   if (!idea) throw new HttpError(404, 'Cadeau introuvable.');
   saveCriteria(p, idea.uuid, criteriaLines(text));
 }
@@ -68,7 +69,7 @@ export function setCriteria(p, id, text) {
 /** Image d'une demande, pour qui a le droit de la voir. */
 export function wishImage(p, id) {
   const own = p.as === 'self' ? " AND i.wished = 'self' AND i.withdrawn = 0 AND i.detail_by = 'self'" : '';
-  const image = q.one(`SELECT w.type, w.data FROM wish_images w JOIN ideas i ON i.uuid = w.idea WHERE i.uuid = ? AND i.person_id = ?${own}`, String(id), p.id);
+  const image = q.one(`SELECT w.type, w.data FROM wish_images w JOIN ideas i ON i.uuid = w.idea WHERE i.uuid = ? AND i.person_id = ? AND ${ideaSeen()}${own}`, String(id), p.id, p.viewer);
   if (!image) throw new HttpError(404, 'Image introuvable.');
   return image;
 }

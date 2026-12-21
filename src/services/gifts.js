@@ -6,7 +6,7 @@ import { CATALOGUE } from '../data/catalogue.js';
 import { addBelonging, setTaste, spotTopics } from './learn.js';
 import { inferTopics } from './clues.js';
 import { parsePrice } from './links.js';
-import { GRACE, RELATIONS, daysTo, eventsOf } from './people.js';
+import { GRACE, RELATIONS, daysTo, eventsOf, ideaSeen } from './people.js';
 import { listCustomEvents } from './events.js';
 import { uuid } from '../db/index.js';
 
@@ -28,7 +28,7 @@ function amountOf(v, message) {
 export const ideaSql = 'SELECT i.*, u.name AS holder_name, w.version AS image FROM ideas i LEFT JOIN users u ON u.id = i.holder_id LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ?';
 
 export function findIdea(p, id) {
-  const i = q.one(`${ideaSql} AND i.uuid = ?`, p.id, String(id));
+  const i = q.one(`${ideaSql} AND i.uuid = ? AND ${ideaSeen()}`, p.id, String(id), p.viewer);
   if (!i) throw new HttpError(404, 'Idée introuvable.');
   return i;
 }
@@ -147,6 +147,39 @@ export const sharesOf = (idea, userId) =>
     .all('SELECT s.amount, s.paid, s.user_id, u.uuid, u.name FROM gift_shares s JOIN users u ON u.id = s.user_id WHERE s.idea = ? ORDER BY s.rowid', idea)
     .map((s) => ({ userId: s.uuid, name: s.name, amount: s.amount, paid: !!s.paid, me: s.user_id === userId }));
 
+// ---------------------------------------------------------------- idées secrètes
+
+/** viewers : null pour tous les proches, sinon les identifiants de ceux à qui l'idée est confiée ([] : personne d'autre). */
+export function setViewers(p, user, id, viewers) {
+  tx(() => {
+    const i = findIdea(p, id);
+    if (i.author_id !== user.id) throw new HttpError(403, 'Seule la personne qui a ajouté cette idée choisit qui la voit.');
+    if (i.wished) throw new HttpError(400, 'Un cadeau demandé reste visible de tous les proches.');
+    if (viewers !== null && !Array.isArray(viewers)) throw new HttpError(400, 'Liste de proches invalide.');
+    const circle = new Map(q.all('SELECT u.uuid, u.id FROM members m JOIN users u ON u.id = m.user_id WHERE m.person_id = ? AND u.id <> ?', p.id, user.id).map((r) => [r.uuid, r.id]));
+    const chosen = [...new Set((viewers || []).map(String))].map((v) => {
+      if (!circle.has(v)) throw new HttpError(400, 'L’un de ces proches ne complète pas ce profil.');
+      return circle.get(v);
+    });
+    q.run('UPDATE ideas SET restricted = ? WHERE uuid = ?', viewers !== null, i.uuid);
+    q.run('DELETE FROM idea_viewers WHERE idea = ?', i.uuid);
+    for (const u of chosen) q.run('INSERT INTO idea_viewers (idea, user_id) VALUES (?, ?)', i.uuid, u);
+  });
+}
+
+/** Qui partage le secret d'une idée : ses autres confidents, et pour son auteur la liste cochée. */
+export function secretOf(row, userId) {
+  const names = q
+    .all(
+      `SELECT name FROM users WHERE id <> ? AND id IN (SELECT author_id FROM ideas WHERE uuid = ? UNION SELECT holder_id FROM ideas WHERE uuid = ?
+         UNION SELECT user_id FROM idea_viewers WHERE idea = ? UNION SELECT user_id FROM gift_shares WHERE idea = ?) ORDER BY name COLLATE NOCASE`,
+      userId, row.uuid, row.uuid, row.uuid, row.uuid
+    )
+    .map((u) => u.name);
+  const listed = row.author_id === userId ? q.all('SELECT u.uuid FROM idea_viewers v JOIN users u ON u.id = v.user_id WHERE v.idea = ?', row.uuid).map((u) => u.uuid) : undefined;
+  return { names, viewers: listed };
+}
+
 // ---------------------------------------------------------------- commentaires entre proches
 
 export const commentsOf = (ideaUuid, userId) =>
@@ -206,13 +239,13 @@ export function board(user) {
   const held = new Map();
   for (const i of q.all(
     `SELECT i.*, u.name AS holder_name FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? LEFT JOIN users u ON u.id = i.holder_id
-     WHERE i.status IN ('reserved', 'given') AND i.event IS NOT NULL ORDER BY i.created_at, i.rowid`,
-    user.id
+     WHERE i.status IN ('reserved', 'given') AND i.event IS NOT NULL AND ${ideaSeen()} ORDER BY i.created_at, i.rowid`,
+    user.id, user.id
   )) {
     const key = `${i.person_id} ${i.event}`;
     held.set(key, [...(held.get(key) || []), i]);
   }
-  const waiting = new Map(q.all("SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.status = 'kept' AND i.withdrawn = 0 GROUP BY i.person_id", user.id).map((r) => [r.id, r.n]));
+  const waiting = new Map(q.all(`SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.status = 'kept' AND i.withdrawn = 0 AND ${ideaSeen()} GROUP BY i.person_id`, user.id, user.id).map((r) => [r.id, r.n]));
   const row = (p, e) => ({
     person: { id: p.uuid, name: p.name },
     on: e.on || null,
@@ -412,7 +445,7 @@ export function overview(user) {
     user.id
   );
   const keptMap = new Map(
-    q.all("SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.status = 'kept' AND i.withdrawn = 0 GROUP BY i.person_id", user.id).map((r) => [r.id, r.n])
+    q.all(`SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.status = 'kept' AND i.withdrawn = 0 AND ${ideaSeen()} GROUP BY i.person_id`, user.id, user.id).map((r) => [r.id, r.n])
   );
   const wishMap = new Map(
     q.all("SELECT i.person_id AS id, COUNT(*) AS n FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? WHERE i.wished IS NOT NULL AND i.withdrawn = 0 AND i.status IN ('new', 'kept') GROUP BY i.person_id", user.id).map((r) => [r.id, r.n])
@@ -423,9 +456,9 @@ export function overview(user) {
      FROM ideas i
      JOIN members m ON m.person_id = i.person_id AND m.user_id = ?
      LEFT JOIN users u ON u.id = i.holder_id
-     WHERE i.status IN ('reserved', 'given')
+     WHERE i.status IN ('reserved', 'given') AND ${ideaSeen()}
      ORDER BY i.event IS NULL, i.event, i.created_at, i.rowid`,
-    user.id
+    user.id, user.id
   )) {
     giftsByPerson.set(i.person_id, [...(giftsByPerson.get(i.person_id) || []), i]);
   }

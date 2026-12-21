@@ -1,6 +1,7 @@
 // Photos jointes aux notes, idées ou objets possédés.
 // Isolées par source ('self' vs 'others') pour que les surprises restent secrètes.
 import { q, uuid } from '../db/index.js';
+import { ideaSeen } from './people.js';
 import { HttpError } from '../lib/util.js';
 import { sanitizeImage, extForImage } from '../lib/image-sanitize.js';
 
@@ -17,7 +18,7 @@ function checkOwner(p, kind, ownerId) {
     const r = q.one(`SELECT uuid FROM belongings WHERE uuid = ? AND person_id = ?${p.as === 'self' ? " AND source = 'self'" : ''}`, id, p.id);
     if (!r) throw new HttpError(404, 'Objet introuvable.');
   } else {
-    const r = q.one(`SELECT uuid FROM ideas WHERE uuid = ? AND person_id = ?${p.as === 'self' ? " AND wished = 'self' AND withdrawn = 0" : ''}`, id, p.id);
+    const r = q.one(`SELECT uuid FROM ideas i WHERE uuid = ? AND person_id = ? AND ${ideaSeen()}${p.as === 'self' ? " AND wished = 'self' AND withdrawn = 0" : ''}`, id, p.id, p.viewer);
     if (!r) throw new HttpError(404, 'Idée introuvable.');
   }
 }
@@ -70,15 +71,15 @@ export function photosByOwner(p, ownerKind) {
 
 export function getPhoto(p, photoId) {
   const row = q.one(
-    `SELECT uuid, type, data FROM photos WHERE uuid = ? AND person_id = ?${p.as === 'self' ? " AND source = 'self'" : ''}`,
-    String(photoId), p.id
+    `SELECT uuid, type, data FROM photos WHERE uuid = ? AND person_id = ? AND NOT (owner_kind = 'idea' AND EXISTS (SELECT 1 FROM ideas i WHERE i.uuid = owner_id AND NOT ${ideaSeen()}))${p.as === 'self' ? " AND source = 'self'" : ''}`,
+    String(photoId), p.id, p.viewer
   );
   if (!row) throw new HttpError(404, 'Photo introuvable.');
   return { ...row, filename: `${row.uuid}.${extForImage(row.type)}` };
 }
 
 export function deletePhoto(p, userId, photoId) {
-  const row = q.one('SELECT uuid, author_id, source FROM photos WHERE uuid = ? AND person_id = ?', String(photoId), p.id);
+  const row = q.one(`SELECT uuid, author_id, source FROM photos WHERE uuid = ? AND person_id = ? AND NOT (owner_kind = 'idea' AND EXISTS (SELECT 1 FROM ideas i WHERE i.uuid = owner_id AND NOT ${ideaSeen()}))`, String(photoId), p.id, p.viewer);
   if (!row) throw new HttpError(404, 'Photo introuvable.');
   if (p.as === 'self' && row.source !== 'self') throw new HttpError(404, 'Photo introuvable.');
   if (row.author_id !== userId && p.as !== 'giver') throw new HttpError(403, 'Tu ne peux pas supprimer cette photo.');

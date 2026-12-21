@@ -39,6 +39,8 @@ Sur téléphone, GiftFinder s'installe comme une application (PWA). Sur Android,
 
 Une personne qui relie son compte à son profil ne reçoit du serveur que ce qu'elle a écrit elle-même. Les goûts ajoutés par ses proches, leurs notes, les objets qu'ils ont signalés et toutes les idées lui restent invisibles. Le filtre est côté serveur, et un test le vérifie.
 
+**Entre proches aussi.** Sur une idée que tu as ajoutée, « Qui la voit » la réserve aux personnes que tu coches, ou à toi seul : utile quand un frère ou une sœur risque de vendre la mèche. Les autres ne la reçoivent pas du serveur, ni dans les listes, ni dans la recherche, ni dans les totaux, et qui rejoint le profil plus tard non plus. Qui s'en occupe ou participe à un cadeau commun la voit toujours. Comme les autres ne la voient pas, ils peuvent avoir la même idée de leur côté.
+
 Le lien pour répondre sans compte suit la même règle. Les réponses sont notées comme venant de la personne : ne l'envoie qu'à elle.
 
 Pour pouvoir noter sans réseau, l'appareil garde les prénoms de tes proches et les notes en attente. La déconnexion les efface.

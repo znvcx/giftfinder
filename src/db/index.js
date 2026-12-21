@@ -47,6 +47,7 @@ const ADDED = [
   ['members', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
   ['notes', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
   ['ideas', 'priority', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ideas', 'restricted', 'INTEGER NOT NULL DEFAULT 0'],
   ['gift_shares', 'paid', 'INTEGER NOT NULL DEFAULT 0'],
   ['invites', 'share_self', 'INTEGER NOT NULL DEFAULT 0'],
   // Objets venus d'une note ou d'un cadeau offert : le profil en a déjà tiré parti.

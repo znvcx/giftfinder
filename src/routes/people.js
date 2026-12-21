@@ -4,7 +4,7 @@ import { HttpError, cleanText, clamp, criteriaLines, fold, jsonParse } from '../
 import { rateLimit } from '../lib/auth.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
-import { access, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
+import { access, ideaSeen, requireGiver, tastes, publicPerson, ageOf, RELATIONS, daysUntil } from '../services/people.js';
 import { answerCard, undoCard } from '../services/cards.js';
 import { createPerson, ensureSelf, leavePerson, createInvite, createGuestLink, mergeProfiles, createPublicWishLink } from '../services/circle.js';
 import { listGroups, pendingGroupInvites, addPersonToGroup } from '../services/groups.js';
@@ -16,7 +16,7 @@ import { ownWishes, readWish, addWish, editWish, dropWish, wishImage, saveCriter
 import { cleanUrl, readLink } from '../services/links.js';
 import { inferLocally, readClues } from '../services/clues.js';
 import { findIdeas, swapIdea, draftCard, publicIdea, KINDS } from '../services/ideas.js';
-import { board, closeQuestion, findIdea, followUps, ideaSql, moveBirthday, overview, setBudget, setPersonBudget, setShare, setSharePaid, shoppingList, commentsOf, addComment, deleteComment, updateGift, weeklyQuestion } from '../services/gifts.js';
+import { board, closeQuestion, findIdea, followUps, ideaSql, moveBirthday, overview, setBudget, setPersonBudget, setShare, setSharePaid, setViewers, shoppingList, commentsOf, addComment, deleteComment, updateGift, weeklyQuestion } from '../services/gifts.js';
 
 export const router = Router();
 
@@ -59,7 +59,7 @@ function validBirthYear(v) {
 // ---------------------------------------------------------------- accueil
 
 router.get('/home', (req, res) => {
-  const people = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others' }));
+  const people = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others', viewer: req.user.id }));
   const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
   const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
   res.json({
@@ -410,8 +410,8 @@ router.delete('/people/:id/notes/:note', (req, res) => {
 const ideas = (req) => {
   const p = req.person;
   const rows = q.all(
-    `${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) ORDER BY i.created_at DESC, i.rowid`,
-    p.id, req.user.id
+    `${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) AND ${ideaSeen()} ORDER BY i.created_at DESC, i.rowid`,
+    p.id, req.user.id, req.user.id
   );
   if (!rows.length) return [];
   const photos = photosByOwner(p, 'idea');
@@ -498,13 +498,16 @@ router.post('/people/:id/ideas/own', giver, async (req, res) => {
   const title = cleanText(parsed.title, 140).replace(/\s+/g, ' ');
   if (title.length < 2) throw new HttpError(400, parsed.detail?.url ? 'Cette page n’a pas pu être lue : écris le nom de l’idée.' : 'Écris ton idée.');
   const id = ref && !twin ? ref : uuid();
-  q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", id, req.person.id, title, title, req.user.currency, req.user.id);
-  if (parsed.detail) {
-    const d = parsed.detail;
-    q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, id);
-    if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', id, uuid().slice(0, 8), d.image.type, d.image.data);
-  }
-  saveCriteria(req.person, id, parsed.criteria);
+  tx(() => {
+    q.run("INSERT INTO ideas (uuid, person_id, title, search, currency, engine, status, author_id) VALUES (?, ?, ?, ?, ?, 'own', 'kept', ?)", id, req.person.id, title, title, req.user.currency, req.user.id);
+    if (parsed.detail) {
+      const d = parsed.detail;
+      q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, id);
+      if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', id, uuid().slice(0, 8), d.image.type, d.image.data);
+    }
+    saveCriteria(req.person, id, parsed.criteria);
+    if (Array.isArray(req.body.viewers)) setViewers(req.person, req.user, id, req.body.viewers);
+  });
   return res.status(201).json({ id, ideas: ideas(req), person: publicPerson(req.person) });
 });
 
@@ -528,6 +531,12 @@ router.put('/people/:id/ideas/:idea/edit', giver, async (req, res) => {
     q.run('DELETE FROM wish_images WHERE idea = ?', before.uuid);
   }
   if (req.body.criteria !== undefined) saveCriteria(req.person, before.uuid, parsed.criteria);
+  res.json({ ideas: ideas(req), person: publicPerson(req.person) });
+});
+
+/** Choisit quels proches voient une idée qu'on a ajoutée. */
+router.put('/people/:id/ideas/:idea/viewers', giver, (req, res) => {
+  setViewers(req.person, req.user, req.params.idea, req.body.viewers ?? null);
   res.json({ ideas: ideas(req), person: publicPerson(req.person) });
 });
 
@@ -641,9 +650,10 @@ router.get('/search', (req, res) => {
      FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
      WHERE p.self_user_id IS NOT ?
        AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?))
+       AND ${ideaSeen()}
        AND (${has('i.title')} OR ${has('i.details')} OR ${has('i.criteria_others')} OR ${has('i.criteria_self')})
      ORDER BY i.updated_at DESC LIMIT 15`,
-    me, me, me, needle, needle, needle, needle
+    me, me, me, me, needle, needle, needle, needle
   )) {
     results.push({ kind: i.wished ? 'wish' : 'idea', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `${i.wished ? 'Demande' : 'Idée'} · ${i.person_name}`, href: `#/p/${i.person_id}/ideas` });
   }

@@ -1166,3 +1166,47 @@ test('pondération temporelle et revalidation : cartes et zones manuelles remett
   await remi.put(`${u}/tastes`, { topic: 'coffee', level: 1 });
   assert.equal((await camille.call('POST', `${u}/tastes/revalidate`, { topic: 'coffee', keep: false })).status, 404);
 });
+
+test('idée secrète : seuls les proches choisis la voient, partout', async () => {
+  const { person } = await camille.post('/people', { name: 'Mamie', relation: 'grand-parent' });
+  const u = `/people/${person.id}`;
+  const join = async (name) => {
+    const b = await account(name);
+    const { path: link } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+    await b.post(`/invites/${token(link)}/accept`, { relation: 'grand-parent' });
+    return b;
+  };
+  const alice = await join('Alice');
+  const bavard = await join('Bavard');
+  const circle = (await camille.get(u)).circle;
+  const idOf = (name) => circle.find((m) => m.name === name).id;
+
+  const made = await camille.post(`${u}/ideas/own`, { title: 'Broche secrète', criteria: 'argentée', viewers: [idOf('Alice')] });
+  const idea = made.id;
+  const list = async (b) => (await b.get(`${u}/ideas`)).ideas;
+  assert.deepEqual((await list(alice))[0].secret.names, ['Camille']);
+  assert.equal((await list(alice))[0].canHide, false);
+  assert.equal((await alice.call('PUT', `${u}/ideas/${idea}/viewers`, { viewers: null })).status, 403);
+  await camille.patch(`${u}/ideas/${idea}`, { status: 'reserved' });
+
+  const nothing = async (b) => {
+    const seen = JSON.stringify([await b.get(`${u}/ideas`), await b.get('/home'), await b.get('/board'), await b.get('/overview'), await b.get('/search?q=broche'), await b.get('/me/export')]);
+    assert.ok(!seen.includes('Broche') && !seen.includes(idea), 'l’idée secrète a fuité');
+    assert.equal((await b.get('/home')).people.find((p) => p.id === person.id).reserved, 0);
+    for (const [m, url, body] of [['PATCH', '', { status: 'reserved' }], ['GET', '/comments'], ['POST', '/comments', { text: 'vu' }], ['PUT', '/edit', { title: 'X' }], ['PUT', '/viewers', { viewers: null }]]) {
+      assert.equal((await b.call(m, `${u}/ideas/${idea}${url}`, body)).status, 404, `${m} ${url}`);
+    }
+    assert.equal((await b.call('PUT', `${u}/criteria/${idea}`, { criteria: 'x' })).status, 404);
+  };
+  await nothing(bavard);
+  // Qui rejoint plus tard ne la voit pas non plus.
+  await nothing(await join('Tardif'));
+
+  // Une liste refusée n'enregistre rien.
+  assert.equal((await camille.call('POST', `${u}/ideas/own`, { title: 'Ratée', viewers: ['inconnu'] })).status, 400);
+  assert.ok(!(await list(bavard)).some((i) => i.title === 'Ratée'));
+
+  await camille.put(`${u}/ideas/${idea}/viewers`, { viewers: null });
+  assert.equal((await list(bavard))[0].title, 'Broche secrète');
+  assert.equal((await list(bavard))[0].secret, null);
+});

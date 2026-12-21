@@ -200,6 +200,7 @@ CREATE INDEX IF NOT EXISTS notes_person ON notes (person_id, happened_on DESC);
 -- feedback_learned : goûts que cet accueil a changés, avec leur niveau d'avant, pour pouvoir revenir dessus.
 -- shared : cadeau commun, dont les parts sont dans gift_shares. card : brouillon du mot qui l'accompagne.
 -- quick : comment avoir ce cadeau à temps, sans livraison.
+-- restricted : idée gardée secrète, visible seulement de son auteur, de qui s'en occupe ou y participe, et d'idea_viewers.
 CREATE TABLE IF NOT EXISTS ideas (
   uuid       TEXT PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -235,10 +236,18 @@ CREATE TABLE IF NOT EXISTS ideas (
   card       TEXT,
   quick      TEXT,
   priority   INTEGER NOT NULL DEFAULT 0,
+  restricted INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ideas_person ON ideas (person_id, status);
+
+-- Proches à qui une idée secrète est confiée. Une liste d'autorisés : qui rejoint le profil plus tard ne la voit pas.
+CREATE TABLE IF NOT EXISTS idea_viewers (
+  idea    TEXT NOT NULL REFERENCES ideas(uuid) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (idea, user_id)
+);
 
 -- Image d'un cadeau demandé, copiée ici : le navigateur ne contacte jamais le site marchand.
 CREATE TABLE IF NOT EXISTS wish_images (

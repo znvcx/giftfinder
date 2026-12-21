@@ -5,11 +5,11 @@ import { q, uuid, tx } from '../db/index.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { CATALOGUE, ITEM_BY_ID } from '../data/catalogue.js';
 import { HttpError, ofThing, plainWords, cleanText, clamp, norm, promptText, jsonParse, criteriaLines } from '../lib/util.js';
-import { tastes, ageOf, eventsOf, RELATION_HINT } from './people.js';
+import { tastes, ageOf, eventsOf, RELATION_HINT, ideaSeen } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
 import { sameThing } from './match.js';
-import { FEEDBACK, REASONS, defaultEvent, sharesOf } from './gifts.js';
+import { FEEDBACK, REASONS, defaultEvent, sharesOf, secretOf } from './gifts.js';
 
 /** « Plutôt comme ça » : ce qu'on demande à la place d'une proposition. */
 const TWEAKS = {
@@ -61,7 +61,7 @@ export function dossier(p) {
   const titles = (...v) => [...answers].filter(([k, x]) => v.includes(x) && k.startsWith('i:') && ITEM_BY_ID.has(k.slice(2))).map(([k]) => ITEM_BY_ID.get(k.slice(2)).title);
   // Une réponse donnée depuis dans « Goûts » l'emporte sur celle de la carte.
   const topics = (v, ok) => [...answers].filter(([k, x]) => x === v && k.startsWith('t:') && TOPICS.has(k.slice(2)) && ok(t.get(k.slice(2))?.level ?? 0)).map(([k]) => k.slice(2));
-  const seen = q.all('SELECT title, status, reason, feedback FROM ideas WHERE person_id = ? ORDER BY created_at DESC LIMIT 200', p.id);
+  const seen = q.all(`SELECT title, status, reason, feedback FROM ideas i WHERE person_id = ? AND ${ideaSeen()} ORDER BY created_at DESC LIMIT 200`, p.id, p.viewer);
   const signals = new Map();
   for (const x of seen) for (const id of BY_TITLE.get(x.title)?.topics || []) signals.set(id, (signals.get(id) || 0) + (SIGNAL[x.feedback || x.reason] || 0));
   return {
@@ -376,6 +376,8 @@ export function publicIdea(row, userId, meta = null) {
     status: row.status,
     holder: row.holder_name || null,
     mine: row.holder_id === userId,
+    secret: row.restricted ? secretOf(row, userId) : null,
+    canHide: row.author_id === userId && !row.wished,
     wished: row.wished,
     priority: !!row.priority,
     withdrawn: !!row.withdrawn,

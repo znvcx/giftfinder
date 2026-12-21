@@ -41,6 +41,8 @@ export function leavePerson(personId, userId) {
     q.run("DELETE FROM gift_shares WHERE idea IN (SELECT uuid FROM ideas WHERE person_id = ? AND status = 'reserved') AND (user_id = ? OR idea IN (SELECT uuid FROM ideas WHERE holder_id = ?))", personId, userId, userId);
     // Ce qu'il ou elle comptait offrir redevient disponible pour les autres.
     q.run("UPDATE ideas SET status = 'kept', holder_id = NULL, event = NULL, progress = 'chosen', paid = NULL, shared = 0, card = NULL WHERE person_id = ? AND holder_id = ? AND status = 'reserved'", personId, userId);
+    // Les idées secrètes qu'on lui avait confiées : à confier de nouveau si elle revient.
+    q.run('DELETE FROM idea_viewers WHERE user_id = ? AND idea IN (SELECT uuid FROM ideas WHERE person_id = ?)', userId, personId);
     if (removeIfUnused(personId)) return true;
     if (!q.one("SELECT 1 FROM members WHERE person_id = ? AND role = 'owner'", personId)) {
       q.run("UPDATE members SET role = 'owner' WHERE person_id = ? AND user_id = (SELECT user_id FROM members WHERE person_id = ? ORDER BY created_at, user_id LIMIT 1)", personId, personId);
