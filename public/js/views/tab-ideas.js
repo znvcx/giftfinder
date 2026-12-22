@@ -54,28 +54,58 @@ export async function mount(root, ctx) {
     `<div class="seg" role="radiogroup" aria-label="${name === 'budget' ? 'Budget' : 'Genre de cadeau'}">${rows.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
 
   root.innerHTML = `
-    <section class="asked" data-asked></section>
-    <p class="jot-out" role="status" data-learned></p>
-    <form class="ask-form" data-ask>
-      <div class="ask-row">
-        <label class="field"><span>Pour quelle occasion ?</span><input name="occasion" list="occasions" maxlength="60" value="${esc(last.occasion)}" autocomplete="off"><datalist id="occasions"><option value="Noël"><option value="Anniversaire"><option value="Remerciement"><option value="Crémaillère"><option value="Sans raison"></datalist></label>
-        <label class="field field-wide"><span>Une précision ? (facultatif)</span><input name="wish" maxlength="300" value="${esc(last.wish)}" placeholder="Quelque chose à faire ensemble, pas trop encombrant…" autocomplete="off"></label>
-      </div>
-      <div class="ask-row">
-        <div class="field"><span>Budget en ${esc(state.me.user.currency)}</span>${choice('budget', BUDGETS, last.budget)}</div>
-        <div class="field"><span>Genre de cadeau</span>${choice('kind', KINDS, last.kind)}</div>
-      </div>
-      <label class="tick"><input type="checkbox" name="fast" ${last.fast ?? isLate(last.occasion) ? 'checked' : ''}><span>Sans livraison<small>À trouver en magasin, à imprimer ou à faire soi-même.</small></span></label>
-      <button class="btn btn-main btn-big">${icon('gift')}<span>Trouver des idées</span></button>
-    </form>
-    <div data-out aria-live="polite"></div>
-    <section class="block" data-saved></section>`;
+    <section class="ideas-section" aria-labelledby="kept-heading">
+      <h2 class="h2" id="kept-heading">Idées gardées</h2>
+      <div data-saved></div>
+      <form class="idea-entry" data-own>
+        <label class="field"><span>Ajouter une idée</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Un cours de poterie, ou colle un lien"></label>
+        <div class="idea-options">
+          ${wishFields()}
+          ${others.length ? `<details class="who-more"><summary>Choisir qui la voit</summary>${viewerFields(others, null)}</details>` : ''}
+        </div>
+        <button type="submit" class="btn">${icon('plus')}Garder cette idée</button>
+      </form>
+    </section>
+    <section class="ideas-section" aria-labelledby="requested-heading">
+      <h2 class="h2" id="requested-heading">Cadeaux demandés</h2>
+      <div data-asked></div>
+      <button type="button" class="link" data-write-wish>${icon('plus')}Noter un cadeau demandé</button>
+      <form class="idea-entry" data-wish hidden>
+        <label class="field"><span>Qu’est-ce que ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Une idée vague, un titre exact ou un lien"></label>
+        <div class="idea-options">${wishFields()}</div>
+        <button type="submit" class="btn">Ajouter</button>
+      </form>
+      <p class="jot-out" role="status" data-learned></p>
+    </section>
+    <section class="ideas-section" aria-labelledby="suggested-heading">
+      <h2 class="h2" id="suggested-heading">Idées suggérées</h2>
+      <form class="ask-form" data-ask>
+        <div class="ask-row">
+          <label class="field"><span>Pour quelle occasion ?</span><input name="occasion" list="occasions" maxlength="60" value="${esc(last.occasion)}" autocomplete="off"><datalist id="occasions"><option value="Noël"><option value="Anniversaire"><option value="Remerciement"><option value="Crémaillère"><option value="Sans raison"></datalist></label>
+          <label class="field field-wide"><span>Une précision ? (facultatif)</span><input name="wish" maxlength="300" value="${esc(last.wish)}" placeholder="Quelque chose à faire ensemble, pas trop encombrant…" autocomplete="off"></label>
+        </div>
+        <div class="ask-row">
+          <div class="field"><span>Budget en ${esc(state.me.user.currency)}</span>${choice('budget', BUDGETS, last.budget)}</div>
+          <div class="field"><span>Genre de cadeau</span>${choice('kind', KINDS, last.kind)}</div>
+        </div>
+        <label class="tick"><input type="checkbox" name="fast" ${last.fast ?? isLate(last.occasion) ? 'checked' : ''}><span>Sans livraison<small>À trouver en magasin, à imprimer ou à faire soi-même.</small></span></label>
+        <button class="btn btn-main btn-big">${icon('gift')}<span>Trouver des idées</span></button>
+      </form>
+      <div data-out aria-live="polite"></div>
+    </section>
+    <section class="ideas-section" aria-labelledby="given-heading" data-given hidden>
+      <h2 class="h2" id="given-heading">Cadeaux déjà offerts</h2>
+      <div data-history></div>
+    </section>`;
   const out = $('[data-out]', root);
   const saved = $('[data-saved]', root);
   const askedBox = $('[data-asked]', root);
-  let writing = false;
-  let wishForm = null;
-  let ownForm = null;
+  const given = $('[data-given]', root);
+  const own = $('[data-own]', root);
+  const requested = $('[data-wish]', root);
+  const ownForm = bindWish(own, 'title');
+  const wishForm = bindWish(requested, 'title');
+  let searching = false;
   let refusing = null; // idée en train d'être écartée : on demande pourquoi
 
   const links = (i) => `<a class="link" href="https://www.google.com/search?q=${encodeURIComponent(i.search || i.title)}" target="_blank" rel="noopener noreferrer">Chercher en ligne${icon('external')}</a>`;
@@ -88,16 +118,18 @@ export async function mount(root, ctx) {
         ${i.why ? `<p class="idea-why">${esc(i.why)}</p>` : ''}${basis(i)}
         ${i.quick ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}
         <p class="idea-facts">${facts(i)}${links(i)}</p>
-        <p class="tweaks"><span>Plutôt</span>${Object.entries(TWEAKS).filter(([k]) => k !== 'price' || i.priceMax).map(([k, l]) => `<button type="button" class="link" data-tweak="${k}">${l}</button>`).join('')}</p></div>
+      </div>
       ${
         refusing === i.id
           ? `<div class="idea-do" role="group" aria-label="Pourquoi écarter cette idée ?"><span>Pourquoi ?</span>${Object.entries(REASONS).map(([k, l]) => `<button type="button" class="btn btn-sm" data-to="dismissed" data-reason="${k}">${l}</button>`).join('')}<button type="button" class="link" data-to="dismissed">Sans raison</button></div>`
-          : `<div class="idea-do">
+          : `<div class="idea-do" role="group" aria-label="Actions sur la suggestion">
         <button type="button" class="btn btn-main btn-sm" data-to="kept">Garder</button>
         <button type="button" class="btn btn-sm" data-to="owned">L’a déjà</button>
         <button type="button" class="btn btn-sm" data-refuse>Écarter</button>
       </div>`
-      }</li>`;
+      }
+      ${refusing === i.id ? '' : `<p class="tweaks"><span>Plutôt</span>${Object.entries(TWEAKS).filter(([k]) => k !== 'price' || i.priceMax).map(([k, l]) => `<button type="button" class="link" data-tweak="${k}">${l}</button>`).join('')}</p>`}
+    </li>`;
 
   /** Fête, étape et prix d'un cadeau dont on s'occupe. */
   const plan = (i) => {
@@ -138,30 +170,46 @@ export async function mount(root, ctx) {
     const editBtn = i.status === 'given' || i.wished === 'self' ? '' : '<button type="button" class="btn btn-sm" data-edit-idea>Modifier</button>';
     const criteria = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-criteria>Critères</button>';
     const commentsBtn = i.status === 'given' ? '' : `<button type="button" class="btn btn-sm" data-comments>Notes${i.commentCount ? ` (${i.commentCount})` : ''}</button>`;
-    const photoBtn = i.status === 'given' ? '' : `<button type="button" class="icon-btn" data-idea-photo aria-label="Ajouter une photo" title="Ajouter une photo">${icon('plus')}</button>`;
-    const viewersBtn = i.canHide && others.length && i.status !== 'given' ? '<button type="button" class="btn btn-sm" data-viewers>Qui la voit</button>' : '';
+    const photoBtn = i.status === 'given' ? '' : '<button type="button" class="btn btn-sm" data-idea-photo>Ajouter une photo</button>';
+    const viewersBtn = i.canHide && others.length && i.status !== 'given' ? '<button type="button" class="btn btn-sm" data-viewers>Qui la voit ?</button>' : '';
     const secret = i.secret ? `<b class="badge-taken">${i.secret.names.length ? `Secrète, partagée avec ${esc(listWords(i.secret.names))}` : 'Secrète, visible par toi uniquement'}</b>` : '';
     const who = i.status === 'reserved' ? (i.mine ? 'Tu t’en occupes' : `${i.holder} s’en occupe`) : i.status === 'given' ? `Offert par ${i.mine ? 'toi' : i.holder || 'un proche'}, ${agoDate(i.date)}` : '';
     const pubBadge = i.publicClaim && i.status === 'kept' ? `<b class="badge-taken">Pris via la liste publique${i.publicClaim.name ? ` (${esc(i.publicClaim.name)})` : ''}</b>` : '';
     const prioBadge = i.priority ? `<b class="badge-prio">${icon('heart')}Coup de cœur</b> ` : '';
-    return `<li class="kept kept-${i.status} ${i.priority ? 'wish-prio-item' : ''}" data-id="${i.id}">${wishPicture(id, i)}<div class="kept-main"><h3>${prioBadge}${esc(i.title)}</h3><p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${pubBadge}${secret}${i.status === 'given' ? '' : (i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '') + facts(i) + wishLink(i) + links(i)}</p>${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}${photoStrip(id, i.photos, { removable: i.status !== 'given' })}${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}${i.status === 'reserved' && i.mine ? plan(i) : ''}${i.status === 'reserved' && i.shared ? pot(i) : ''}${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}</div><div class="idea-do">${photoBtn}${editBtn}${commentsBtn}${criteria}${viewersBtn}${actions}</div></li>`;
+    const requestedBy = i.wished === 'self' ? `<span>Demandé par ${esc(ctx.p.name)} en personne</span>` : '';
+    return `<li class="kept kept-${i.status} ${i.priority ? 'wish-prio-item' : ''}" data-id="${i.id}">
+      ${wishPicture(id, i)}
+      <div class="kept-main">
+        <h3>${prioBadge}${esc(i.title)}</h3>
+        <p class="idea-facts">${who ? `<b>${esc(who)}</b>` : ''}${pubBadge}${secret}${i.status === 'given' ? '' : requestedBy + facts(i)}</p>
+        ${i.status === 'given' ? '' : `<p class="idea-facts">${wishLink(i)}${links(i)}</p>`}
+        ${i.details && i.status !== 'given' ? `<p class="wish-details">${esc(i.details)}</p>` : ''}
+        ${photoStrip(id, i.photos, { removable: i.status !== 'given' })}
+        ${i.status === 'given' ? '' : criteriaList(i.criteriaSelf, `Critères écrits par ${ctx.p.name}`) + criteriaList(i.criteria)}
+        ${i.withdrawn && i.status !== 'given' ? `<p class="idea-from">${esc(ctx.p.name)} a retiré cette demande de sa liste.</p>` : ''}
+        ${i.quick && i.status !== 'given' ? `<p class="idea-quick">${esc(i.quick)}</p>` : ''}
+        ${i.status === 'reserved' && i.mine ? plan(i) : ''}
+        ${i.status === 'reserved' && i.shared ? pot(i) : ''}
+        ${i.status === 'given' && i.mine ? `<div class="liked"><span>Ça lui a plu ?</span>${feedbackButtons(i.feedback)}</div>` : ''}
+        ${actions ? `<div class="idea-do" role="group" aria-label="Suivi du cadeau">${actions}</div>` : ''}
+        ${i.status === 'given' ? '' : `<div class="idea-do idea-tools" role="group" aria-label="Options de l’idée">${editBtn}${criteria}${commentsBtn}${photoBtn}${viewersBtn}</div>`}
+      </div>
+    </li>`;
   };
 
   function paint() {
-    const news = ideas.filter((i) => i.status === 'new');
-    out.innerHTML = `${notice ? `<p class="notice">${notice}</p>` : ''}${news.length ? `<ul class="ideas ${fresh ? 'ideas-in' : ''}">${news.map(proposal).join('')}</ul><p class="after">Les prix sont des estimations. Rien ne te convient ? Change la précision ou le budget et relance : les idées déjà vues ne reviennent pas.</p>` : ''}`;
+    if (!searching) {
+      const news = ideas.filter((i) => i.status === 'new');
+      out.innerHTML = `${notice ? `<p class="notice">${notice}</p>` : ''}${news.length ? `<ul class="ideas ${fresh ? 'ideas-in' : ''}">${news.map(proposal).join('')}</ul><p class="after">Les prix sont des estimations. Rien ne te convient ? Change la précision ou le budget et relance : les idées déjà vues ne reviennent pas.</p>` : ''}`;
+    }
     const mine = (s) => ideas.filter((i) => i.status === s && (s === 'given' || !i.wished));
+    const list = (rows) => rows.length ? `<ul class="keeps">${rows.map(keeper).join('')}</ul>` : '';
+    saved.innerHTML = list([...mine('reserved'), ...mine('kept')]) || '<p class="hint-text">Tu n’as pas encore d’idée gardée.</p>';
+    const history = mine('given');
+    given.hidden = !history.length;
+    $('[data-history]', given).innerHTML = list(history);
     const wishes = ideas.filter((i) => i.wished && (i.status === 'kept' || i.status === 'reserved')).sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a.status === 'reserved') - (b.status === 'reserved') || (a.wished === 'others') - (b.wished === 'others'));
-    askedBox.innerHTML = `${wishes.length ? `<h2 class="h2">Cadeaux demandés</h2><ul class="keeps">${wishes.map(keeper).join('')}</ul>` : ''}${
-      writing
-        ? `<form class="inline-form wish-form" data-wish><label class="field"><span>Qu’est-ce que ${esc(ctx.p.name)} aimerait recevoir ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Une idée vague, un titre exact ou un lien"></label><button class="btn">Ajouter</button>${wishFields()}</form>`
-        : `<button type="button" class="link" data-write-wish>${icon('plus')}Noter un cadeau demandé</button>`
-    }`;
-    wishForm = writing ? bindWish($('[data-wish]', askedBox), 'title') : null;
-    const group = (t, rows) => (rows.length ? `<h2 class="h2">${t}</h2><ul class="keeps">${rows.map(keeper).join('')}</ul>` : '');
-    saved.innerHTML = `${group('Gardées', [...mine('reserved'), ...mine('kept')])}${group('Déjà offerts', mine('given'))}
-      <form class="inline-form wish-form" data-own><label class="field"><span>Tu as déjà une idée ?</span><input name="title" maxlength="2000" autocomplete="off" required placeholder="Un cours de poterie, ou colle un lien"></label><button class="btn">Garder cette idée</button>${wishFields()}${others.length ? `<details class="who-more"><summary>Choisir qui la voit</summary>${viewerFields(others, null)}</details>` : ''}</form>`;
-    ownForm = bindWish($('[data-own]', saved), 'title');
+    askedBox.innerHTML = list(wishes);
   }
   paint();
 
@@ -179,17 +227,20 @@ export async function mount(root, ctx) {
     refusing = null;
     const btn = $('.btn-main', f);
     busy(btn, async () => {
+      searching = true;
       out.innerHTML = `<div class="wait"><span class="wait-paper">${paper(ctx.p)}</span><p>${state.me.ai.available ? 'L’IA relit les goûts, le carnet et ce qui a déjà été offert. Compte une vingtaine de secondes.' : 'Recherche dans le catalogue…'}</p></div>`;
       let r;
       try {
         r = await api.post(`/people/${id}/ideas`, { occasion: f.occasion.value, wish: f.wish.value, kind: f.kind.value || null, min, max, fast: f.fast.checked });
       } catch (err) {
+        searching = false;
         paint();
         throw err;
       }
+      searching = false;
       ideas = r.ideas;
-      notice = r.found ? NOTICES[r.notice] || '' : ctx.p.likes ? 'Plus rien de neuf avec ces critères. Élargis le budget, ou précise d’autres goûts.' : `Il manque des goûts pour choisir. <a href="#/p/${id}/sort">Trie quelques cartes</a>, puis reviens ici.`;
-      if (['none', 'own_key', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a href="#/account">Régler mon moteur IA</a>';
+      notice = r.found ? NOTICES[r.notice] || '' : ctx.p.likes ? 'Plus rien de neuf avec ces critères. Élargis le budget, ou précise d’autres goûts.' : `Il manque des goûts pour choisir. <a class="link" href="#/p/${id}/sort">Trie quelques cartes</a>, puis reviens ici.`;
+      if (['none', 'own_key', 'error'].includes(r.notice) && state.me.instance.userKeys && r.found) notice += ' <a class="link" href="#/account">Régler mon moteur IA</a>';
       fresh = r.found > 0;
       paint();
       fresh = false;
@@ -217,10 +268,11 @@ export async function mount(root, ctx) {
     });
   };
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-write-wish]')) {
-      writing = true;
-      paint();
-      return $('[data-wish] input', root).focus();
+    const writeWish = e.target.closest('[data-write-wish]');
+    if (writeWish) {
+      writeWish.hidden = true;
+      requested.hidden = false;
+      return requested.elements.title.focus();
     }
     const phOpen = e.target.closest('[data-photo-open]');
     if (phOpen) return openPhoto(id, phOpen.dataset.photoOpen);
@@ -326,7 +378,7 @@ export async function mount(root, ctx) {
       busy(b, async () => {
         const same = gift.feedback === b.dataset.feedback;
         apply(await patch(gift.id, { feedback: same ? null : b.dataset.feedback }), same ? 'Réponse retirée.' : 'C’est noté : les prochaines idées en tiendront compte.');
-        $(`[data-id="${gift.id}"] [data-feedback="${b.dataset.feedback}"]`, saved)?.focus();
+        $(`[data-id="${gift.id}"] [data-feedback="${b.dataset.feedback}"]`, given)?.focus();
       });
     return undefined;
   });
@@ -383,15 +435,20 @@ export async function mount(root, ctx) {
     }
     const f = e.target.closest('[data-own], [data-wish]');
     if (!f) return;
-    const wish = f.matches('[data-wish]');
+    const wish = f === requested;
+    const fields = wish ? wishForm : ownForm;
     e.preventDefault();
-    busy($('button', f), async () => {
+    busy($('button[type="submit"]', f), async () => {
       const viewers = wish ? null : readViewers(f);
-      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, wish ? wishForm.body() : { ...ownForm.body(), ...(viewers && { viewers }) });
+      const r = await api.post(`/people/${id}/${wish ? 'wishes' : 'ideas/own'}`, { ...fields.body(), ...(viewers && { viewers }) });
       ideas = r.ideas;
       ctx.update(r.person);
+      f.reset();
+      fields.reset();
+      const visibility = $('.who-more', f);
+      if (visibility) visibility.open = false;
       paint();
-      $(`[data-${wish ? 'wish' : 'own'}] input[name="title"]`, root)?.focus();
+      f.elements.title.focus();
       if (wish) tellLearned($('[data-learned]', root), id, 'Ajouté aux cadeaux demandés.', r, ctx.update);
       else toast(DONE.kept);
     });

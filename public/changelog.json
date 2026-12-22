@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-22",
+    "changes": [
+      "Tes idées gardées passent en tête, avec un bouton d’ajout mis en évidence dès la saisie et des options mieux regroupées."
+    ]
+  },
+  {
     "version": "0.5.16",
     "date": "2026-12-22",
     "changes": [
