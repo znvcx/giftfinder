@@ -292,6 +292,7 @@ CREATE TABLE IF NOT EXISTS idea_comments (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS comments_idea ON idea_comments (idea, created_at);
+CREATE INDEX IF NOT EXISTS comments_person_idea ON idea_comments (person_id, idea);
 
 -- Fêtes personnalisées (Fête des Mères, mariage, départ en retraite...).
 CREATE TABLE IF NOT EXISTS custom_events (
