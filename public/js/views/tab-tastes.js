@@ -1,4 +1,4 @@
-// Onglet « Goûts » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
+// Les goûts en détail, sous « Ce que je sais » : l'arbre, d'une grande famille jusqu'au détail le plus fin.
 import { api } from '../api.js';
 import { state, loadTree } from '../state.js';
 import { esc, icon, $, $$, busy, dialog, toast, toastError, plural, treeOptions } from '../ui.js';
@@ -30,12 +30,14 @@ export async function mount(root, ctx) {
   let query = '';
 
   root.innerHTML = `
+    <div class="block-head"><a class="back" href="#/p/${id}/profile">${icon('back')}${self ? 'Mes goûts en bref' : 'Ce que je sais'}</a>
+      <h2 class="h2">${self ? 'Tous mes goûts' : 'Tous ses goûts'}</h2><p class="block-say">Écris un goût, ou ouvre une famille pour en choisir. Touche un goût déjà noté pour le changer.</p></div>
     <div class="tastes">
       <div class="cats-col">
         <label class="sr" for="find">Chercher ou ajouter un goût</label>
         <div class="find">${icon('search')}<input id="find" type="search" placeholder="Chercher ou ajouter" enterkeyhint="done" maxlength="60" autocomplete="off"></div>
-        <figure class="taste-profile" aria-label="Profil des goûts en deux dimensions"></figure>
         <nav class="cats" aria-label="Grandes familles"></nav>
+        <figure class="taste-profile" aria-label="Profil des goûts en deux dimensions"></figure>
       </div>
       <div class="branch"></div>
     </div>`;
@@ -46,7 +48,6 @@ export async function mount(root, ctx) {
   const level = (t) => tastes.get(t)?.level ?? null;
   const customs = (parent) => [...tastes.values()].filter((t) => t.custom && t.parent === parent);
   const hasBelow = (n) => customs(n.id).length > 0 || n.children.some((c) => level(c.id) != null || hasBelow(c));
-  const freshPct = (t) => Math.round((t?.freshness ?? 1) * 100);
   const ageLabel = (days) => {
     if (!days || days < 30) return 'moins d’un mois';
     if (days >= 365) {
@@ -59,17 +60,11 @@ export async function mount(root, ctx) {
     [...tastes.values()]
       .filter((t) => t.stale && t.level > 0 && (self || t.source !== 'self'))
       .sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0));
-  const freshBadge = (t) => {
-    if (!t || t.level < 0 || (!self && t.source === 'self')) return '';
-    const pct = freshPct(t);
-    if (!t.stale && pct >= 90) return '';
-    const info = `Pondération : ${pct} % (noté il y a ${ageLabel(t.ageDays)})`;
-    return `<span class="fresh-badge${t.stale ? ' is-stale' : ''}" title="${esc(info)}">${pct} %</span>`;
-  };
+  const freshBadge = (t) => (t?.stale && t.level > 0 && (self || t.source !== 'self') ? `<span class="fresh-badge is-stale">noté il y a ${ageLabel(t.ageDays)}</span>` : '');
 
   function paintCats() {
     const staleCount = staleItems().length;
-    const all = `<button type="button" class="cat" data-cat="${KNOWN}" ${cat === KNOWN && !query ? 'aria-current="true"' : ''}><span>Déjà notés</span>${tastes.size ? `<b${staleCount ? ` title="${plural(staleCount, 'goût à revalider', 'goûts à revalider')}"` : ''}>${tastes.size}${staleCount ? ' !' : ''}</b>` : ''}</button>`;
+    const all = `<button type="button" class="cat" data-cat="${KNOWN}" ${cat === KNOWN && !query ? 'aria-current="true"' : ''}><span>Déjà notés</span>${tastes.size ? `<b${staleCount ? ` title="${plural(staleCount, 'goût à vérifier', 'goûts à vérifier')}"` : ''}>${tastes.size}</b>` : ''}</button>`;
     cats.innerHTML = all + tree
       .map((r) => {
         const n = [...tastes.values()].filter((t) => t.root === r.id && t.level > 0).length;
@@ -112,18 +107,18 @@ export async function mount(root, ctx) {
   function revalSection() {
     const items = staleItems();
     if (!items.length) return '';
-    return `<section class="reval-box" aria-label="Centres d’intérêt à revalider">
+    return `<section class="reval-box" aria-label="Goûts à vérifier">
       <div class="reval-head">
-        <h2 class="h2">À revalider (${items.length})</h2>
-        <p>${self ? 'Ces centres d’intérêt datent un peu : est-ce qu’ils t’intéressent toujours ?' : `Ces centres d’intérêt datent un peu : est-ce qu’ils intéressent toujours ${esc(ctx.p.name)} ?`}</p>
+        <h2 class="h2">Toujours d’actualité ?</h2>
+        <p>${self ? 'Ces goûts datent un peu.' : 'Ces goûts datent un peu.'}</p>
       </div>
       <ul class="reval-list">
         ${items
           .map(
             (t) => `<li data-reval="${esc(t.id)}">
-              <div class="reval-meta"><strong>${esc(t.label)}</strong>${freshBadge(t)}<small>il y a ${ageLabel(t.ageDays)}</small></div>
+              <div class="reval-meta"><strong>${esc(t.label)}</strong><small>noté il y a ${ageLabel(t.ageDays)}</small></div>
               <div class="reval-actions">
-                <button type="button" class="btn btn-sm btn-main" data-revalidate-keep="${esc(t.id)}">${icon('check')}Toujours vrai (100 %)</button>
+                <button type="button" class="btn btn-sm" data-revalidate-keep="${esc(t.id)}">${icon('check')}Oui, toujours</button>
                 <button type="button" class="btn btn-sm" data-revalidate-drop="${esc(t.id)}">${icon('x')}Plus vraiment</button>
               </div>
             </li>`
@@ -143,8 +138,20 @@ export async function mount(root, ctx) {
     }
     const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
     if (cat === KNOWN) {
-      const known = [...tastes.values()].sort((a, b) => b.level - a.level || (b.freshness ?? 1) - (a.freshness ?? 1) || a.label.localeCompare(b.label, 'fr'));
-      branch.innerHTML = `${revalSection()}<h2 class="h2 known-title">Déjà notés</h2>${known.length ? `<ul class="topics">${known.map(customRow).join('')}</ul>` : '<p>Rien pour l’instant. Écris un goût dans le champ de recherche, ou ouvre une famille.</p>'}${roots}`;
+      // Une étiquette par goût ; la toucher ouvre de quoi le changer.
+      const known = (self ? LEVELS_SELF : LEVELS)
+        .toReversed()
+        .map(([v, label]) => {
+          const list = [...tastes.values()].filter((t) => t.level === v).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+          const chip = (t) => {
+            const said = !self && t.source === 'self';
+            const kind = { 2: 'love', 1: 'yes', '-1': 'no' }[v];
+            return `<li data-topic="${esc(t.id)}">${said ? `<span class="chip chip-${kind}">${esc(t.label)}<small>dit par ${esc(ctx.p.name)}</small></span>` : `<button type="button" class="chip chip-${kind}" data-edit aria-label="Modifier ${esc(t.label)}">${esc(t.label)}</button>`}</li>`;
+          };
+          return list.length ? `<h3 class="known-h">${v === 2 ? 'Coups de cœur' : v === 1 ? label : self ? 'Je n’aime pas' : 'N’aime pas'}</h3><ul class="chips">${list.map(chip).join('')}</ul>` : '';
+        })
+        .join('');
+      branch.innerHTML = `${revalSection()}<h2 class="h2 known-title">Déjà notés</h2>${known ? known : '<p>Rien pour l’instant. Écris un goût dans le champ de recherche, ou ouvre une famille.</p>'}${roots}`;
       return;
     }
     const r = state.nodes.get(cat);
@@ -188,14 +195,12 @@ export async function mount(root, ctx) {
     const t = tastes.get(topic);
     // Une grande famille n'est rangée nulle part : elle est sa propre catégorie.
     const parent = t.parent || topic;
-    const pct = freshPct(t);
-    const ageInfo = `<p class="muted">Pondération actuelle : <strong>${pct} %</strong> (noté il y a ${ageLabel(t.ageDays)}).</p>`;
-    const revalBtn = pct < 100 && t.level > 0 ? `<button type="button" class="btn" data-revalidate-dlg>${icon('check')}Remettre à 100 %</button>` : '';
+    const revalBtn = t.stale && t.level > 0 ? `<button type="button" class="btn" data-revalidate-dlg>${icon('check')}Toujours vrai</button>` : '';
     const d = dialog(
       `<h2 class="h2">Modifier ce goût</h2><form>
+ <div class="field"><span>${self ? 'Ton avis' : 'Son avis'}</span><div class="seg" role="radiogroup" aria-label="Avis">${(self ? LEVELS_SELF : LEVELS).map(([v, l]) => `<label><input type="radio" name="level" value="${v}" ${v === t.level ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
         <label class="field"><span>Nom</span><input name="label" maxlength="60" required autocomplete="off" value="${esc(t.label)}"></label>
         <label class="field"><span>Catégorie</span><select name="parent">${treeOptions(tree, parent)}</select></label>
-        ${ageInfo}
         <div class="row"><button class="btn btn-main">Enregistrer</button>${revalBtn}<button type="button" class="btn" data-remove>${icon('trash')}Supprimer</button></div></form>`,
       'Modifier ce goût'
     );
@@ -206,17 +211,20 @@ export async function mount(root, ctx) {
         d.close();
         take(r);
         paint();
-        toast(`« ${t.label} » est revalidé (100 %).`);
+        toast(`« ${t.label} » est confirmé.`);
       })
     );
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       busy($('.btn-main', form), async () => {
-        const r = await api.patch(`/people/${id}/tastes`, { topic, parent: form.parent.value, label: form.label.value });
+        const moved = form.parent.value !== parent || form.label.value.trim() !== t.label;
+        let r = moved ? await api.patch(`/people/${id}/tastes`, { topic, parent: form.parent.value, label: form.label.value }) : { id: topic };
+        const next = Number(form.elements.level.value);
+        if (next !== t.level) r = { ...(await api.put(`/people/${id}/tastes`, { topic: r.id, level: next })), id: r.id };
         d.close();
-        take(r);
+        if (r.tastes) take(r);
         keepFocus(`[data-topic="${CSS.escape(r.id)}"] [data-edit]`);
-        if (form.parent.value !== parent) toast(`Rangé dans « ${state.nodes.get(form.parent.value).label} ».`);
+        if (form.parent.value !== parent) toast(`Rangé dans « ${state.nodes.get(form.parent.value).label} ».`);
       });
     });
     $('[data-remove]', d).addEventListener('click', (e) =>
@@ -225,7 +233,7 @@ export async function mount(root, ctx) {
         d.close();
         take(r);
         paint();
-        toast(`« ${t.label} » est supprimé.`, {
+        toast(`« ${t.label} » est supprimé.`, {
           action: 'Annuler',
           onAction: () =>
             busy(null, async () => {
@@ -319,7 +327,7 @@ export async function mount(root, ctx) {
       busy(b, async () => {
         take(await api.post(`/people/${id}/tastes/revalidate`, { topic, keep: true }));
         paint();
-        toast(`« ${t?.label || 'Ce goût'} » est revalidé (100 %).`);
+        toast(`« ${t?.label || 'Ce goût'} » est confirmé.`);
       });
     } else if (b.dataset.revalidateDrop) {
       const topic = b.dataset.revalidateDrop;
@@ -328,7 +336,7 @@ export async function mount(root, ctx) {
         take(await api.post(`/people/${id}/tastes/revalidate`, { topic, keep: false }));
         paint();
         if (t) {
-          toast(`« ${t.label} » est retiré.`, {
+          toast(`« ${t.label} » est retiré.`, {
             action: 'Annuler',
             onAction: () =>
               busy(null, async () => {

@@ -44,6 +44,12 @@ const P = {
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  camera: '<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
+  chat: '<path d="M4 5h16v11H11l-4.500 4v-4H4z"/>',
+  pin: '<path d="M9 3.500h6l-1 6 3.500 4h-11l3.500-4zM12 13.500V21"/>',
+  calendar: '<rect x="3.500" y="5" width="17" height="15.500" rx="1.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
+  lock: '<rect x="5" y="11" width="14" height="9.500" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
   undo: '<path d="M4 9h11a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4"/>',
   gear: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
@@ -72,6 +78,24 @@ export function parcel(p) {
 }
 export const nameTag = (p, el = 'span', under = '') =>
   `<span class="tag"><${el} class="tag-name" style="--w:${stretch(p.name)}">${esc(p.name)}</${el}>${under ? `<span class="tag-sub">${esc(under)}</span>` : ''}</span>`;
+
+// ---------------------------------------------------------------- menus et volets
+
+/** Une entrée de menu : attr porte l'action (« data-edit »). */
+export const menuItem = (attr, name, label, danger = false) => `<button type="button" ${attr}${danger ? ' class="is-danger"' : ''}>${icon(name)}${esc(label)}</button>`;
+/** Les actions secondaires, rangées derrière un bouton. about : ce que le menu concerne, lu à voix haute. app.js ferme les menus ouverts. */
+export const menu = (items, about, label = 'Plus') => {
+  const list = items.filter(Boolean);
+  return list.length ? `<details class="drop"><summary class="btn btn-sm" aria-label="${esc(`${label} : ${about}`)}">${esc(label)}${icon('down')}</summary><div class="drop-pop">${list.join('')}</div></details>` : '';
+};
+/** Une ligne qui s'ouvre : titre, résumé, puis le contenu. open : ensemble des clés dépliées, tenu à jour par keepFolds. */
+export const fold = (key, title, sum, body, open = new Set()) => `<details class="fold" data-fold="${esc(key)}" ${open.has(key) ? 'open' : ''}><summary><span class="fold-title">${title}</span>${sum ? `<span class="fold-sum">${sum}</span>` : ''}${icon('down')}</summary><div class="fold-in">${body}</div></details>`;
+/** Retient les volets ouverts, pour les retrouver après un nouveau dessin. */
+export const keepFolds = (root, open) =>
+  root.addEventListener('toggle', (e) => {
+    const { fold: key } = e.target.dataset;
+    if (key) open[e.target.open ? 'add' : 'delete'](key);
+  }, true);
 
 // ---------------------------------------------------------------- notifications
 

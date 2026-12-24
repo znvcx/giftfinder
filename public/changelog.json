@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-24",
+    "changes": [
+      "Chaque fiche tient en trois onglets : les cadeaux, ce que tu sais de la personne, puis le partage et les réglages. Chaque cadeau montre sa prochaine étape, le reste est dans le menu « Plus »."
+    ]
+  },
+  {
     "version": "0.5.17",
     "date": "2026-12-22",
     "changes": [

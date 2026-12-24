@@ -1,6 +1,6 @@
-// Onglet « Partage » : qui complète ce profil, les invitations, et les réglages de la fiche.
+// « Partage et réglages » : qui complète ce profil, les invitations, et les réglages de la fiche.
 import { api } from '../api.js';
-import { esc, icon, $, agoDate, busy, de, listWords, toast, copyText, appUrl, confirmBox } from '../ui.js';
+import { esc, icon, $, agoDate, busy, de, fold, keepFolds, listWords, toast, copyText, appUrl, confirmBox } from '../ui.js';
 import { getCfg } from '../runtime-config.js';
 import { PALETTES } from '../paper.js';
 import { personForm, readPersonForm } from './person-form.js';
@@ -14,76 +14,92 @@ export async function mount(root, ctx) {
   let guestUrl = '';
   const n = esc(ctx.p.name);
 
-  root.innerHTML = '<div class="circle"></div>';
-  const box = $('.circle', root);
+  root.innerHTML = '<div class="share"></div>';
+  const box = $('.share', root);
+  const open = new Set();
+  keepFolds(box, open);
+  const LIVE = 'Un lien est actif';
 
   const inviteCard = (kind, title, text, action) => {
     const live = invites.find((i) => i.kind === kind);
     const shown = link?.kind === kind;
     const defaultShareSelf = live ? !!live.shareSelf : ctx.p.relation !== 'collegue';
     const inGroups = kind === 'claim' ? groups.filter((g) => g.included) : [];
-    return `<section class="card" data-kind="${kind}"><h2 class="h2">${title}</h2><p>${text}</p>
-      ${inGroups.length ? `<p class="after">En reliant son compte, ${n} recevra aussi une bannière sur son accueil pour rejoindre ${inGroups.map((g) => `« ${esc(g.name)} »`).join(', ')}.</p>` : ''}
+    return fold(kind, title, live || shown ? LIVE : '', `<div class="fold-body" data-kind="${kind}"><p>${text}</p>
+      ${inGroups.length ? `<p class="after">En reliant son compte, ${n} recevra aussi une bannière sur son accueil pour rejoindre ${inGroups.map((g) => `« ${esc(g.name)} »`).join(', ')}.</p>` : ''}
       ${kind === 'claim' && !shown ? `<label class="tick"><input type="checkbox" data-share-self ${defaultShareSelf ? 'checked' : ''}><span>Lui donner aussi accès à mon propre profil<small>${n} verra ma fiche sur son étagère dès son inscription.</small></span></label>` : ''}
       ${shown ? `<div class="linkbox"><input readonly value="${esc(link.url)}" aria-label="Lien d’invitation"><button type="button" class="btn btn-main btn-sm" data-copy>${icon('copy')}Copier</button></div><p class="after">Valable 14 jours${kind === 'claim' ? ', pour une seule personne' : ''}. Envoie-le par le moyen que tu veux.</p>` : ''}
-      <div class="row">${shown ? '' : `<button type="button" class="btn btn-main" data-invite>${live ? 'Créer un nouveau lien' : action}</button>`}${live || shown ? '<button type="button" class="link" data-cancel>Annuler l’invitation</button>' : ''}</div></section>`;
+      <div class="row">${shown ? '' : `<button type="button" class="btn btn-main" data-invite>${live ? 'Créer un nouveau lien' : action}</button>`}${live || shown ? '<button type="button" class="link" data-cancel>Annuler l’invitation</button>' : ''}</div></div>`, open);
   };
 
   const groupsCard = () => {
     const adminGroups = groups.filter((g) => g.isOwner);
     const memberGroups = groups.filter((g) => !g.isOwner && g.included);
     if (!adminGroups.length && !memberGroups.length) {
-      return `<section class="card"><h2 class="h2">Groupes partagés</h2>
-        <p>Réunis ta famille ou un cercle d’amis dans un groupe pour que chacun voie les fiches des autres sans tout recréer.</p>
-        <a class="btn" href="#/groups">${icon('users')}Créer un groupe</a></section>`;
+      return fold('groups', 'Partager avec tout un groupe', '', `<p>Réunis ta famille ou un cercle d’amis dans un groupe pour que chacun voie les fiches des autres sans tout recréer.</p>
+        <a class="btn" href="#/groups">${icon('users')}Créer un groupe</a>`, open);
     }
-    return `<section class="card"><h2 class="h2">Groupes partagés</h2>
+    return fold('groups', 'Partager avec tout un groupe', esc(listWords(groups.filter((g) => g.included).map((g) => g.name))), `
       ${
         adminGroups.length
           ? `<div class="group-toggles">${adminGroups
               .map(
                 (g) =>
-                  `<label class="tick"><input type="checkbox" data-toggle-group="${esc(g.id)}" ${g.included ? 'checked' : ''}><span>Inclure dans « ${esc(g.name)} »<small>${self ? 'Les membres du groupe verront ton profil.' : `Tous les membres du groupe verront la fiche ${esc(de(ctx.p.name))}.`}</small></span></label>`
+                  `<label class="tick"><input type="checkbox" data-toggle-group="${esc(g.id)}" ${g.included ? 'checked' : ''}><span>Inclure dans « ${esc(g.name)} »<small>${self ? 'Les membres du groupe verront ton profil.' : `Tous les membres du groupe verront la fiche ${esc(de(ctx.p.name))}.`}</small></span></label>`
               )
               .join('')}</div>`
           : ''
       }
-      ${memberGroups.length ? `<p class="after">Partagé via ${listWords(memberGroups.map((g) => `« ${esc(g.name)} »`))} (seul l’administrateur du groupe peut modifier ses membres).</p>` : ''}
-      <a class="btn btn-sm" href="#/groups">${icon('users')}Gérer les groupes</a></section>`;
+      ${memberGroups.length ? `<p class="after">Partagé via ${listWords(memberGroups.map((g) => `« ${esc(g.name)} »`))} (seul l’administrateur du groupe peut modifier ses membres).</p>` : ''}
+      <a class="btn btn-sm" href="#/groups">${icon('users')}Gérer les groupes</a>`, open);
   };
 
-  const guestCard = () => `<section class="card"><h2 class="h2">Demander à ${n}, sans compte</h2>
-      <p>Un lien ouvre une question et dix cartes à trier. Deux minutes, rien à installer, et ${n} ne voit aucune de tes idées.</p>
+  const guestCard = () => fold('guest', `Poser quelques questions à ${n}`, guestUrl || guest ? (guest?.usedAt ? 'Réponses reçues' : LIVE) : 'Sans compte', `<p>Un lien ouvre une question et dix cartes à trier. Deux minutes, rien à installer, et ${n} ne voit aucune de tes idées.</p>
       ${guestUrl ? `<div class="linkbox"><input readonly value="${esc(guestUrl)}" aria-label="Lien pour répondre sans compte"><button type="button" class="btn btn-main btn-sm" data-guest-copy>${icon('copy')}Copier</button></div><p class="after">Valable un mois. Envoie-le seulement à ${n} : les réponses seront notées comme venant de sa part.</p>` : guest ? `<p class="after">${guest.usedAt ? `Des réponses sont arrivées le ${esc(agoDate(guest.usedAt))}.` : 'Un lien est en attente de réponse.'}</p>` : ''}
-      <div class="row">${guestUrl ? '' : `<button type="button" class="btn btn-main" data-guest>${guest ? 'Créer un nouveau lien' : 'Créer le lien'}</button>`}${guest || guestUrl ? '<button type="button" class="link" data-guest-off>Désactiver le lien</button>' : ''}</div></section>`;
+      <div class="row">${guestUrl ? '' : `<button type="button" class="btn btn-main" data-guest>${guest ? 'Créer un nouveau lien' : 'Créer le lien'}</button>`}${guest || guestUrl ? '<button type="button" class="link" data-guest-off>Désactiver le lien</button>' : ''}</div>`, open);
 
   const paint = () => {
+    const alone = circle.length < 2 && !ctx.p.claimed;
     box.innerHTML = `
+      <section class="block"><h2 class="h2">${self ? 'Qui prépare tes cadeaux' : 'Qui voit cette fiche'}</h2>
+        <p class="block-say">${self ? 'Ces proches voient tes goûts et tes envies. Leurs idées te restent cachées.' : ctx.p.claimed ? `${n} a relié son compte et complète ses goûts, sans jamais voir tes idées ni tes notes.` : `Vous partagez notes, idées et réservations. ${n} n’y a pas accès.`}</p>
+        ${circle.length ? `<ul class="people">${circle.map((m) => `<li data-user="${m.id}"><span>${esc(m.name)}${m.me ? ' (toi)' : ''}${m.owner && !self ? '<small>a créé la fiche</small>' : ''}</span>${ctx.canManage && !m.me ? '<button type="button" class="link" data-remove>Retirer</button>' : ''}</li>`).join('')}</ul>` : '<p>Personne pour l’instant.</p>'}
+        <div class="folds">
+          ${inviteCard('contribute', self ? 'Inviter un proche' : 'Inviter un proche à t’aider', self ? 'La personne verra tes goûts et ce que tu as déjà, et préparera ses surprises avec les autres.' : `À plusieurs, on connaît mieux ${n} et on évite d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
+          ${groupsCard()}
+        </div></section>
       ${
-        self
+        self || ctx.p.claimed
           ? ''
-          : ctx.p.claimed
-            ? `<section class="card"><h2 class="h2">${n} a relié son compte</h2><p>${n} complète ses goûts de son côté. Ce que tu écris ici, tes idées et tes réservations lui restent invisibles.</p></section>`
-            : (getCfg('enableGuestLinks', true) ? guestCard() : '') + inviteCard('claim', `Inviter ${n}`, `${n} pourra dire ce qui lui plaît et ce qui existe déjà à la maison, depuis son propre compte, sans jamais voir tes idées ni tes notes. Si ${n} a déjà un profil ici, les deux seront réunis : les proches de chaque côté partageront leurs notes et leurs idées.`, `Créer le lien pour ${n}`)
+          : `<section class="block"><h2 class="h2">Demander directement à ${n}</h2><p class="block-say">${n} donne ses goûts, et ne voit rien de ce que tu prépares.</p><div class="folds">
+          ${getCfg('enableGuestLinks', true) ? guestCard() : ''}
+          ${inviteCard('claim', `Inviter ${n} à créer son compte`, `${n} pourra noter ses envies, ses goûts et ce qui existe déjà à la maison. Si ${n} a déjà un profil ici, les deux seront réunis.`, `Créer le lien pour ${n}`)}</div></section>`
       }
-      ${inviteCard('contribute', self ? 'Inviter tes proches' : 'Inviter un proche à t’aider', self ? 'Ils verront tes goûts et ce que tu as déjà, et pourront préparer leurs surprises entre eux.' : `Un frère, une amie, un grand-parent : à plusieurs, on connaît mieux ${n}. Vous partagerez notes, idées et réservations, ce qui évite aussi d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
-      ${groupsCard()}
-      <section class="card"><h2 class="h2">${self ? 'Qui prépare tes cadeaux' : 'Qui complète ce profil'}</h2>
-        ${circle.length ? `<ul class="people">${circle.map((m) => `<li data-user="${m.id}"><span>${esc(m.name)}${m.me ? ' (toi)' : ''}${m.owner && !self ? '<small>a créé le profil</small>' : ''}</span>${ctx.canManage && !m.me ? `<button type="button" class="link" data-remove>Retirer</button>` : ''}</li>`).join('')}</ul>` : '<p>Personne pour l’instant.</p>'}
-      </section>
-      <section class="card"><h2 class="h2">La fiche</h2>
-        <form data-edit>${personForm(ctx.p, { relation: !self })}
-          ${self ? '' : `<label class="tick"><input type="checkbox" name="pinned" ${ctx.p.pinned ? 'checked' : ''}><span>Épingler sur l’accueil<small>Place ce paquet en tête de ton étagère.</small></span></label>`}
-          <fieldset class="field"><legend>Papier</legend><div class="papers">${PALETTES.map((c, i) => `<label title="${c.name}"><input type="radio" name="palette" value="${i}" ${i === ctx.p.palette ? 'checked' : ''}><span style="--bg:${c.bg};--a:${c.a}"></span><span class="sr">${c.name}</span></label>`).join('')}</div></fieldset>
-          <button class="btn btn-main">Enregistrer</button></form>
-        ${self ? '' : `<p class="leave"><button type="button" class="link link-danger" data-leave>${circle.length > 1 || ctx.p.claimed ? 'Quitter ce profil' : `Supprimer le profil ${esc(de(ctx.p.name))}`}</button></p>`}
-      </section>
-      ${
-        !self && others.length
-          ? `<section class="card"><h2 class="h2">Fusionner un doublon</h2><p>Tu as créé deux fiches pour ${n} ? Regroupe les goûts, notes, objets et idées d’une autre fiche dans celle-ci.</p>
-          <form class="row" data-merge><label class="sr" for="merge-src">Fiche à absorber</label><select id="merge-src" name="sourceId"><option value="">Choisir une fiche…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Fusionner ici</button></form></section>`
-          : ''
-      }`;
+      <section class="block"><h2 class="h2">Réglages de la fiche</h2><div class="folds">
+        ${fold(
+          'form',
+          self ? 'Prénom, anniversaire et papier cadeau' : 'Prénom, lien, anniversaire et papier cadeau',
+          '',
+          `<form data-edit>${personForm(ctx.p, { relation: !self })}
+          <fieldset class="field"><legend>Papier cadeau</legend><div class="papers">${PALETTES.map((c, i) => `<label title="${c.name}"><input type="radio" name="palette" value="${i}" ${i === ctx.p.palette ? 'checked' : ''}><span style="--bg:${c.bg};--a:${c.a}"></span><span class="sr">${c.name}</span></label>`).join('')}</div></fieldset>
+          ${self ? '' : `<label class="tick"><input type="checkbox" name="pinned" ${ctx.p.pinned ? 'checked' : ''}><span>Toujours en premier sur l’accueil</span></label>`}
+          <button class="btn btn-main">Enregistrer</button></form>`,
+          open
+        )}
+        ${
+          !self && others.length
+            ? fold(
+                'merge',
+                'Réunir deux fiches de la même personne',
+                '',
+                `<p>Les goûts, notes, objets et idées de l’autre fiche rejoignent celle-ci. L’autre fiche est ensuite supprimée.</p>
+          <form class="row" data-merge><label class="sr" for="merge-src">Fiche à absorber</label><select id="merge-src" name="sourceId"><option value="">Choisir l’autre fiche…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Réunir ici</button></form>`,
+                open
+              )
+            : ''
+        }
+        ${self ? '' : fold('leave', alone ? 'Supprimer la fiche' : 'Quitter la fiche', '', `<p>${alone ? 'Goûts, notes et idées seront effacés pour de bon.' : 'Elle quitte ton accueil et reste accessible aux autres.'}</p><button type="button" class="btn btn-danger" data-leave>${alone ? `Supprimer la fiche ${esc(de(ctx.p.name))}` : 'Quitter cette fiche'}</button>`, open)}
+      </div></section>`;
   };
   paint();
 
@@ -151,7 +167,7 @@ export async function mount(root, ctx) {
       const srcId = f.sourceId.value;
       const src = others.find((x) => x.id === srcId);
       if (!src) return;
-      if (!(await confirmBox(`Fusionner « ${src.name} » dans « ${ctx.p.name} » ? Toutes ses données seront transférées ici et la fiche en double sera supprimée.`, 'Fusionner'))) return;
+      if (!(await confirmBox(`Fusionner « ${src.name} » dans « ${ctx.p.name} » ? Toutes ses données seront transférées ici et la fiche en double sera supprimée.`, 'Fusionner'))) return;
       return busy($('button', f), async () => {
         await api.post(`/people/${id}/merge`, { sourceId: srcId });
         toast('Fiches fusionnées.');
@@ -173,7 +189,7 @@ export async function mount(root, ctx) {
     if (!g) return;
     const add = cb.checked;
     if (!add && !self) {
-      const ok = await confirmBox(`Retirer ${ctx.p.name} du groupe « ${g.name} » ? Ses accès liés uniquement à ce groupe seront retirés.`, 'Retirer');
+      const ok = await confirmBox(`Retirer ${ctx.p.name} du groupe « ${g.name} » ? Ses accès liés uniquement à ce groupe seront retirés.`, 'Retirer');
       if (!ok) {
         cb.checked = true;
         return;
@@ -187,7 +203,7 @@ export async function mount(root, ctx) {
       ctx.circle = circle;
       ctx.groups = groups;
       paint();
-      toast(add ? `Ajouté au groupe « ${g.name} ».` : `Retiré du groupe « ${g.name} ».`);
+      toast(add ? `Ajouté au groupe « ${g.name} ».` : `Retiré du groupe « ${g.name} ».`);
     } catch (err) {
       cb.checked = !add;
       toast(err?.message || String(err), { kind: 'error' });

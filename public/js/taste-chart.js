@@ -35,7 +35,7 @@ function summarize(item, self) {
   if (item.hearts) parts.push(plural(item.hearts, 'coup de cœur', 'coups de cœur'));
   if (item.likes) parts.push(`${item.likes} ${self ? 'j’aime' : 'aime'}`);
   if (!parts.length && item.dislikes) parts.push(plural(item.dislikes, 'refus', 'refus'));
-  return parts.length ? parts.join(' · ') : 'aucun goût noté';
+  return parts.length ? parts.join(', ') : 'aucun goût noté';
 }
 
 /**
@@ -116,8 +116,8 @@ export function renderTasteChart(box, { tree, tastes, activeCat, self, onSelect 
     const a = x.hearts > 0 ? 'var(--coeur)' : x.score > 0 ? 'var(--encre)' : active ? 'var(--action)' : 'var(--encre-2)';
     const b = x.hearts > 0 ? 'var(--feuille)' : x.score > 0 ? 'var(--choix)' : active ? 'var(--feuille)' : 'var(--sol-2)';
     const dim = x.score > 0 || active ? '' : ' opacity="0.45"';
-    const info = `${x.label} · ${summarize(x, self)}`;
-    return `<g class="tp-axis" data-axis="${esc(x.id)}" data-info="${esc(info)}" tabindex="0" role="button" aria-label="${esc(info)}">
+    const info = `${x.label}|${summarize(x, self)}`;
+    return `<g class="tp-axis" data-axis="${esc(x.id)}" data-info="${esc(info)}" tabindex="0" role="button" aria-label="${esc(info.replace("|", " : "))}">
       <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="13" fill="transparent"/>
       ${active ? `<circle class="tp-ring" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="12" fill="var(--sol-2)" stroke="var(--action)" stroke-width="1.5"/>` : ''}
       <g transform="translate(${(mx - 8.5).toFixed(1)} ${(my - 8.5).toFixed(1)}) scale(0.425)"${dim}>${motifShape(x.id, a, b)}</g>
@@ -152,8 +152,8 @@ export function renderTasteChart(box, { tree, tastes, activeCat, self, onSelect 
   const showInfo = (el) => {
     const axis = el?.closest('[data-axis]');
     if (!axis) return;
-    const [name, ...rest] = axis.dataset.info.split(' · ');
-    note.innerHTML = `<b>${esc(name)}</b> · ${esc(rest.join(' · '))}`;
+    const [name, ...rest] = axis.dataset.info.split('|');
+    note.innerHTML = `<b>${esc(name)}</b> : ${esc(rest.join(' '))}`;
   };
   const resetInfo = () => {
     note.innerHTML = defaultNote;

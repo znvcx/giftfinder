@@ -1,4 +1,4 @@
-// Onglet « Déjà là » : ce que la personne possède, pour ne pas l'offrir deux fois.
+// Dans « Ce que je sais » : ce que la personne possède, pour ne pas l'offrir deux fois.
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
 import { tellLearned } from '../notes.js';
@@ -7,7 +7,7 @@ export async function mount(root, ctx) {
   const { id, self } = ctx;
   let { belongings } = await api.get(`/people/${id}/belongings`);
   root.innerHTML = `
-    <form class="inline-form"><label class="field"><span>${self ? 'Qu’est-ce que tu as déjà ?' : `Qu’est-ce que ${esc(ctx.p.name)} a déjà ?`}</span><input name="label" maxlength="120" required autocomplete="off" placeholder="Une platine vinyle"></label><button class="btn btn-main">Ajouter</button></form>
+    <form class="inline-form"><label class="field"><span>${self ? 'Un objet que tu possèdes' : `Un objet que ${esc(ctx.p.name)} possède`}</span><input name="label" maxlength="120" required autocomplete="off" placeholder="Une platine vinyle"></label><button class="btn">Ajouter</button></form>
     <p class="jot-out" role="status" data-learned></p>
     <div data-list></div>`;
   const list = $('[data-list]', root);
@@ -18,8 +18,8 @@ export async function mount(root, ctx) {
             const mine = self || !b.bySelf;
             return `<li data-id="${b.id}"><span>${esc(b.label)}${!self && b.bySelf ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}</span>${mine ? `<button type="button" class="icon-btn" aria-label="Retirer ${esc(b.label)}">${icon('x')}</button>` : ''}</li>`;
           })
-          .join('')}</ul><p class="after">Aucune idée ne ressemblera à ces objets.</p>`
-      : '<div class="empty-in"><p>Rien pour l’instant. Ce que tu ajoutes ici ne sera jamais proposé en cadeau. Les achats notés dans le carnet arrivent ici tout seuls.</p></div>';
+          .join('')}</ul>`
+      : '<p class="hint-text">Rien pour l’instant. Les achats écrits dans les notes arrivent ici tout seuls.</p>';
   };
   paint();
   $('form', root).addEventListener('submit', (e) => {
@@ -44,4 +44,10 @@ export async function mount(root, ctx) {
       toast('Retiré de la liste.');
     });
   });
+  return {
+    refresh: async () => {
+      ({ belongings } = await api.get(`/people/${id}/belongings`));
+      paint();
+    },
+  };
 }

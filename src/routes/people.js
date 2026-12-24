@@ -663,7 +663,7 @@ router.get('/search', (req, res) => {
      FROM notes n ${reach('n')} AND ${has('n.text')} ORDER BY n.happened_on DESC LIMIT 15`,
     me, me, me, needle
   )) {
-    results.push({ kind: 'note', personId: n.person_id, personName: n.person_name, title: n.text.slice(0, 100), snippet: `Carnet · ${n.person_name} · ${n.happened_on}`, href: `#/p/${n.person_id}/notebook` });
+    results.push({ kind: 'note', personId: n.person_id, personName: n.person_name, title: n.text.slice(0, 100), snippet: `Note · ${n.person_name} · ${n.happened_on}`, href: `#/p/${n.person_id}/notebook` });
   }
   // Objets possédés
   for (const b of q.all(
@@ -671,7 +671,7 @@ router.get('/search', (req, res) => {
      FROM belongings b ${reach('b')} AND ${has('b.label')} LIMIT 10`,
     me, me, me, needle
   )) {
-    results.push({ kind: 'belonging', personId: b.person_id, personName: b.person_name, title: b.label, snippet: `Déjà là · ${b.person_name}`, href: `#/p/${b.person_id}/belongings` });
+    results.push({ kind: 'belonging', personId: b.person_id, personName: b.person_name, title: b.label, snippet: `Déjà possédé · ${b.person_name}`, href: `#/p/${b.person_id}/belongings` });
   }
   res.json({ results });
 });

@@ -25,13 +25,13 @@ const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
   [/^#?\/?$/, home, 'home'],
   [new RegExp(`^#/p/${ID}/sort$`, 'i'), discover, ''],
-  [new RegExp(`^#/p/${ID}(?:/(ideas|wishes|tastes|notebook|belongings|circle))?$`, 'i'), person, ''],
+  [new RegExp(`^#/p/${ID}(?:/(ideas|wishes|profile|tastes|notebook|belongings|circle))?$`, 'i'), person, ''],
   [/^#\/invite\/([\w-]{10,60})$/, invite, ''],
   [/^#\/reset-password\/([\w-]{10,60})$/, reset, ''],
   [/^#\/reply\/([\w-]{10,60})$/, guest, ''],
   [/^#\/wishlist\/([\w-]{10,60})$/, wishlistPublic, ''],
   [/^#\/occasions$/, board, 'occasions'],
-  [/^#\/overview$/, overview, 'overview'],
+  [/^#\/overview$/, overview, 'occasions'],
   [/^#\/groups$/, groups, 'groups'],
   [/^#\/account$/, account, ''],
   [/^#\/admin(?:\/([a-z]+))?$/, admin, ''],
@@ -46,69 +46,11 @@ let last = '';
 const themeLabel = () => (document.documentElement.dataset.theme === 'clair' ? 'Passer en sombre' : 'Passer en clair');
 
 function footerLinks(me) {
-  const showGroups = getCfg('enableGroups', true);
-  const showOverview = getCfg('enableOverview', true);
   const repoUrl = String(getCfg('sourceRepoUrl', 'https://github.com/znvcx/giftfinder') || '').trim();
-  const links = me
-    ? [
-        ['#/', 'Mes proches'],
-        ['#/occasions', 'Fêtes'],
-        ...(showGroups ? [['#/groups', 'Groupes']] : []),
-        ...(showOverview ? [['#/overview', 'Vue d’ensemble']] : []),
-        ['#/me', 'Mes envies'],
-        ['#/account', 'Mon compte'],
-        ...(me.user.role === 'admin' ? [['#/admin', 'Administration']] : []),
-        ['#/about', 'À propos'],
-      ]
-    : [
-        ['#/', 'Se connecter'],
-        ['#/about', 'À propos'],
-      ];
-  return `${links.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}${repoUrl ? `<li><a href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">Code source${icon('external')}</a></li>` : ''}`;
-}
-
-const TAB_CONTEXT = {
-  ideas: ['Idées', 'Cherche des idées selon les goûts et le budget, trie-les et réserve celles que tu prépares.'],
-  wishes: ['Demandes', 'Liste ce que tu aimerais recevoir. Tes proches s’en inspirent, sans voir leurs préparatifs.'],
-  tastes: ['Goûts', 'Consulte et affine l’arbre des goûts qui guide les suggestions et dessine le papier cadeau.'],
-  notebook: ['Carnet', 'Note au fil du temps les remarques, tailles ou envies entendues au détour d’une conversation.'],
-  belongings: ['Déjà là', 'Note ce qui est déjà possédé pour éviter de le proposer ou de l’offrir à nouveau.'],
-  circle: ['Partage', 'Invite d’autres proches à enrichir la fiche en secret, ou envoie un lien pour poser quelques questions sans compte.'],
-};
-
-function pageContext(hash, box) {
-  if (/^#?\/?$/.test(hash)) {
-    return state.me
-      ? ['Mes proches', 'Retrouve tes proches, note une idée à la volée et garde un œil sur la prochaine fête.']
-      : ['Connexion', 'Connecte-toi ou crée un compte pour retrouver tes fiches et préparer tes cadeaux.'];
-  }
-  if (/^#\/occasions$/.test(hash)) return ['Fêtes', 'Suis l’avancement de chaque cadeau, les réservations et ton budget par fête.'];
-  if (/^#\/overview$/.test(hash)) return ['Vue d’ensemble', 'Retrouve en un coup d’œil les cadeaux prévus, le budget par enfant, par fête et le total général.'];
-  if (/^#\/groups$/.test(hash)) return ['Groupes', 'Réunis les fiches d’une famille ou d’un groupe d’amis pour éviter les doublons.'];
-  if (/^#\/p\/[^/]+\/sort$/i.test(hash)) return ['Trier des cartes', 'Réponds par oui, non ou peut-être pour préciser les goûts et voir le papier cadeau se remplir.'];
-  const pm = /^#\/p\/[^/]+(?:\/(ideas|wishes|tastes|notebook|belongings|circle))?$/i.exec(hash);
-  if (pm) {
-    const tab = (pm[1] || $('.tabs a[aria-current="page"]', box)?.getAttribute('href')?.split('/').pop() || 'ideas').toLowerCase();
-    return TAB_CONTEXT[tab] || TAB_CONTEXT.ideas;
-  }
-  if (/^#\/account$/.test(hash)) return ['Mon compte', 'Gère ton profil, ton moteur d’IA personnel, ton thème et tes données.'];
-  if (/^#\/admin(\/|$)/.test(hash)) return ['Administration', 'Gère les comptes, les moteurs d’IA, les goûts proposés et les réglages de l’instance.'];
-  if (/^#\/about$/.test(hash)) return ['À propos', 'Découvre comment fonctionne l’application, qui voit quoi et ce qui est envoyé à l’IA.'];
-  if (/^#\/changelog$/.test(hash)) return ['Nouveautés', 'Consulte l’historique des évolutions de l’application, version par version.'];
-  if (/^#\/invite\//.test(hash)) return ['Invitation', 'Rejoins une fiche partagée pour préparer des cadeaux à plusieurs, en secret.'];
-  if (/^#\/reply\//.test(hash)) return ['Répondre sans compte', 'Partage tes goûts en quelques cartes pour aider un proche à te faire plaisir.'];
-  if (/^#\/wishlist\//.test(hash)) return ['Liste partagée', 'Consulte cette liste d’envies et indique ce que tu prends pour éviter les doublons.'];
-  if (/^#\/reset-password\//.test(hash)) return ['Mot de passe', 'Choisis un nouveau mot de passe pour retrouver l’accès à ton compte.'];
-  return [state.about.name, 'Retiens ce que tes proches aiment et ce qu’ils ont déjà pour trouver des cadeaux qui tombent juste.'];
-}
-
-function updateFooter(hash, box) {
-  const titleEl = $('[data-foot-title]');
-  const descEl = $('[data-foot-desc]');
-  if (!titleEl || !descEl) return;
-  const [title, desc] = pageContext(hash, box);
-  titleEl.textContent = `Sur cette page · ${title}`;
-  descEl.textContent = desc;
+  const version = `Version ${esc(state.about.version)}`;
+  return `${me ? '' : '<li><a href="#/">Se connecter</a></li>'}<li><a href="#/about">Comment ça marche</a></li>
+    <li>${getCfg('enableChangelog', true) ? `<a href="#/changelog">Nouveautés, ${version.toLowerCase()}</a>` : version}</li>
+    ${repoUrl ? `<li><a href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">Code source${icon('external')}</a></li>` : ''}`;
 }
 
 function shell() {
@@ -116,8 +58,6 @@ function shell() {
   const appName = getCfg('instanceName', state.about.name);
   const showSearch = getCfg('enableGlobalSearch', true);
   const showGroups = getCfg('enableGroups', true);
-  const showOverview = getCfg('enableOverview', true);
-  const showChangelog = getCfg('enableChangelog', true);
   const footDesc = getCfg('footerDescription', 'Retenir ce que tes proches aiment et ce qu’ils ont déjà, pour trouver des cadeaux qui tombent juste — à plusieurs et sans doublon.');
   const footNotice = getCfg('footerNotice', 'Logiciel libre (MIT) · Sans publicité ni traceur');
   app.innerHTML = `
@@ -126,21 +66,20 @@ function shell() {
       <a class="brand" href="#/" aria-label="${esc(appName)}, accueil">${wordmark(appName)}</a>
       ${
         me
-          ? `<nav class="nav" aria-label="Navigation principale">
-        <a href="#/" data-nav="home">Mes proches</a>
-        <a href="#/occasions" data-nav="occasions">Fêtes</a>
+          ? `<nav class="nav nav-app" aria-label="Navigation principale">
+        <a href="#/" data-nav="home">${icon('users')}Mes proches</a>
+        <a href="#/occasions" data-nav="occasions">${icon('calendar')}Fêtes</a>
+        <a href="#/me" data-nav="me">${icon('heart')}Mes envies</a>
       </nav>
       <div class="top-actions">
         ${showSearch ? `<button type="button" class="icon-btn nav-search" data-open-search aria-label="Rechercher partout (Ctrl+K)" title="Rechercher (Ctrl+K)">${icon('search')}</button>` : ''}
         <details class="menu"><summary>${icon('user')}<span>${esc(me.user.name)}</span></summary>
           <div class="menu-pop">
-            ${showGroups ? `<a href="#/groups" data-nav="groups">${icon('users')}Groupes</a>` : ''}
-            ${showOverview ? `<a href="#/overview" data-nav="overview">${icon('cards')}Vue d’ensemble</a>` : ''}
-            <a href="#/me">${icon('heart')}Mes envies</a>
-            <hr class="menu-sep">
             <a href="#/account">${icon('gear')}Mon compte</a>
+            ${showGroups ? `<a href="#/groups" data-nav="groups">${icon('users')}Groupes</a>` : ''}
             ${me.user.role === 'admin' ? `<a href="#/admin">${icon('shield')}Administration</a>` : ''}
-            <a href="#/about">${icon('info')}À propos</a>
+            <hr class="menu-sep">
+            <a href="#/about">${icon('info')}Comment ça marche</a>
             ${isInstalled() ? '' : `<button type="button" data-install>${icon('phone')}Installer l’application</button>`}
             <button type="button" data-theme-switch>${icon('moon')}<span>${themeLabel()}</span></button>
             <button type="button" data-logout>${icon('logout')}Se déconnecter</button>
@@ -152,28 +91,14 @@ function shell() {
     </header>
     <main id="view" tabindex="-1"></main>
     <footer class="foot">
-      <div class="foot-grid">
-        <div class="foot-about">
-          <a class="foot-brand" href="#/" aria-label="${esc(appName)}, accueil">${wordmark(appName)}</a>
-          <p>${esc(footDesc)}</p>
-        </div>
-        <div class="foot-page">
-          <h2 class="foot-h" data-foot-title>Sur cette page</h2>
-          <p data-foot-desc></p>
-        </div>
-        <nav class="foot-nav" aria-label="Liens du pied de page">
-          <h2 class="foot-h">Liens utiles</h2>
-          <ul class="foot-links">${footerLinks(me)}</ul>
-        </nav>
+      <div>
+        <p>${esc(footDesc)}</p>
+        ${footNotice ? `<p>${esc(footNotice)}</p>` : ''}
       </div>
-      <div class="foot-base">
-        <span>${esc(footNotice)}</span>
-        ${showChangelog ? `<a class="foot-ver" href="#/changelog">Version ${esc(state.about.version)}</a>` : `<span class="foot-ver">Version ${esc(state.about.version)}</span>`}
-      </div>
+      <ul class="foot-links">${footerLinks(me)}</ul>
     </footer>`;
   applyRuntimeConfig();
   const menu = $('.menu');
-  menu?.addEventListener('click', (e) => e.target.closest('a') && (menu.open = false));
   $('[data-open-search]')?.addEventListener('click', openSearch);
   $('[data-install]')?.addEventListener('click', () => {
     menu.open = false;
@@ -195,8 +120,8 @@ function shell() {
   });
 }
 document.addEventListener('click', (e) => {
-  const menu = $('.menu[open]');
-  if (menu && !menu.contains(e.target)) menu.open = false;
+  // Un menu se ferme dès qu'on clique ailleurs, ou qu'on y a choisi quelque chose.
+  for (const menu of $$('.menu[open], .drop[open]')) if (!menu.contains(e.target) || e.target.closest('.menu-pop a, .drop-pop button, .drop-pop a')) menu.open = false;
   // Le lien d'évitement ne doit pas passer pour une page.
   if (e.target.closest?.('.skip')) {
     e.preventDefault();
@@ -204,7 +129,7 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  const menu = $('.menu[open]');
+  const menu = $('.menu[open], .drop[open]');
   if (e.key === 'Escape' && menu) {
     menu.open = false;
     $('summary', menu).focus();
@@ -300,8 +225,11 @@ async function show(view, args, hash, nav) {
   cleanup = typeof done === 'function' ? done : null;
   $('#view').replaceChildren(box);
   box.dispatchEvent(new CustomEvent('gf:shown'));
-  $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', a.dataset.nav === nav));
-  updateFooter(hash, box);
+  // Une fiche dit elle-même si c'est celle d'un proche ou la sienne.
+  for (const a of $$('[data-nav]')) {
+    if (a.dataset.nav === (box.dataset.nav || nav)) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
   const page = hash.split('/').slice(0, 3).join('/');
   if (page !== last) {
     window.scrollTo(0, 0);

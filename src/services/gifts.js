@@ -254,6 +254,8 @@ export function board(user) {
     gifts: (held.get(`${p.id} ${e.event}`) || []).map((i) => ({
       id: i.uuid,
       title: i.title,
+      kind: i.kind,
+      event: i.event,
       status: i.status,
       progress: i.progress,
       mine: i.holder_id === user.id,

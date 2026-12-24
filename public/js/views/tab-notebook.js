@@ -1,10 +1,11 @@
-// Onglet « Carnet » : ce qu'on remarque au fil du temps.
+// Les notes, dans « Ce que je sais » : ce qu'on remarque au fil du temps.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { verbAnd, esc, icon, $, busy, confirmBox, dialog, toast } from '../ui.js';
+import { verbAnd, esc, icon, $, busy, confirmBox, dialog, menu, menuItem, plural, toast } from '../ui.js';
 import { NOTE_LABELS, readAgain } from '../notes.js';
 import { photoStrip, openPhoto, pickPhoto, uploadPhoto } from '../photos.js';
 
+const SHOWN = 5; // les plus récentes ; les autres s'ouvrent à la demande
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 export async function mount(root, ctx) {
@@ -15,6 +16,7 @@ export async function mount(root, ctx) {
   /** Début de la phrase, selon qui parle et de qui. */
   const opening = (n) => (self ? MINE[n.kind] : `${ctx.p.name} ${n.bySelf ? THEIRS[n.kind] : NOTE_LABELS[n.kind].verb}`);
   let reading = null;
+  let all = false;
 
   root.innerHTML = `
     <form class="note-form">
@@ -23,11 +25,11 @@ export async function mount(root, ctx) {
         <select id="n-kind" name="kind">${Object.keys(NOTE_LABELS).map((k) => `<option value="${k}">${esc(self ? MINE[k] : NOTE_LABELS[k].verb)}</option>`).join('')}</select></p>
       <label class="sr" for="n-text">La note</label>
       <textarea id="n-text" name="text" rows="2" maxlength="600" required></textarea>
-      <div class="row"><label class="field field-date"><span>Le</span><input type="date" name="on" value="${today()}" max="${today()}"></label><button class="btn btn-main">Noter</button></div>
+      <div class="row"><details class="note-date"><summary>C’était un autre jour</summary><input type="date" name="on" aria-label="Date de la note" value="${today()}" max="${today()}"></details><button class="btn">Noter</button></div>
     </form>
-    <div class="log"></div>`;
+    <div class="note-log"></div>`;
   const form = $('.note-form', root);
-  const log = $('.log', root);
+  const log = $('.note-log', root);
   const hint = () => (form.text.placeholder = NOTE_LABELS[form.kind.value].hint);
   form.kind.addEventListener('change', hint);
   hint();
@@ -37,23 +39,26 @@ export async function mount(root, ctx) {
     const [verb, text] = verbAnd(opening(n), n.text);
     const learned = n.learned.map((l) => `<span class="chip chip-${l.type === 'own' ? 'own' : l.level < 0 ? 'no' : 'yes'}">${l.type === 'own' ? 'Possède : ' : l.level < 0 ? 'N’aime pas : ' : 'Goût : '}${esc(l.label)}${n.mine ? `<button type="button" data-unlearn="${esc(l.id)}" aria-label="Retirer ${esc(l.label)} du profil">${icon('x')}</button>` : ''}</span>`).join('');
     return `<li class="entry ${n.pinned ? 'entry-pinned' : ''}" data-note="${n.id}">
-      <time datetime="${n.on}"><b>${d.getDate()}</b>${d.toLocaleDateString('fr-FR', { month: 'short' })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}${n.pinned ? '<span class="pin-label" title="Épinglée">★</span>' : ''}</time>
-      <div><p class="entry-text"><span>${esc(verb)}</span> ${esc(text)}</p>
+      <time datetime="${n.on}"><b>${d.getDate()}</b>${d.toLocaleDateString('fr-FR', { month: 'short' })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}</time>
+      <div>${n.pinned ? `<p class="pin-label">${icon('pin')}Épinglée</p>` : ''}<p class="entry-text"><span>${esc(verb)}</span> ${esc(text)}</p>
         ${reading === n.id ? '<p class="entry-wait">L’IA relit la note…</p>' : ''}
         ${photoStrip(id, n.photos, { removable: n.mine || !self })}
         ${learned ? `<p class="chips">${learned}</p>` : ''}
         ${n.mine ? '' : `<p class="entry-by">${n.bySelf ? `Écrit par ${esc(ctx.p.name)} en personne` : `Noté par ${esc(n.author)}`}</p>`}</div>
-      <div class="entry-do">
-        <button type="button" class="icon-btn" data-pin aria-label="${n.pinned ? 'Détacher la note' : 'Épingler la note'}" title="${n.pinned ? 'Détacher' : 'Épingler'}">${n.pinned ? '★' : '☆'}</button>
-        <button type="button" class="icon-btn" data-add-photo aria-label="Ajouter une photo" title="Ajouter une photo">${icon('plus')}</button>
-        ${n.mine ? `<button type="button" class="icon-btn" data-edit aria-label="Modifier cette note" title="Modifier">${icon('pencil')}</button>` : ''}
-        ${n.mine ? `<button type="button" class="icon-btn" data-del aria-label="Supprimer cette note" title="Supprimer">${icon('trash')}</button>` : ''}
-      </div></li>`;
+      ${menu(
+        [
+          n.mine && menuItem('data-edit', 'pencil', 'Modifier'),
+          menuItem('data-add-photo', 'camera', 'Ajouter une photo'),
+          menuItem('data-pin', 'pin', n.pinned ? 'Ne plus épingler' : 'Épingler en haut'),
+          n.mine && menuItem('data-del', 'trash', 'Supprimer', true),
+        ],
+        n.text
+      )}</li>`;
   };
   const paint = () => {
     log.innerHTML = notes.length
-      ? `<ol class="entries">${notes.map(entry).join('')}</ol>`
-      : `<div class="empty-in"><p>Le carnet est vide. Une phrase suffit : un achat, une envie lancée en passant, un livre laissé de côté. Au moment de choisir un cadeau, tout sera là.</p></div>`;
+      ? `<ol class="entries">${(all ? notes : notes.slice(0, SHOWN)).map(entry).join('')}</ol>${!all && notes.length > SHOWN ? `<button type="button" class="btn btn-sm" data-all>Voir les ${plural(notes.length - SHOWN, 'autre note', 'autres notes')}</button>` : ''}`
+      : `<p class="hint-text">Aucune note. Une phrase suffit : un achat, une envie lancée en passant, un livre laissé de côté.</p>`;
   };
   paint();
   const sortNotes = () => notes.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.on.localeCompare(a.on));
@@ -66,7 +71,7 @@ export async function mount(root, ctx) {
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    busy($('.btn-main', form), async () => {
+    busy($('.btn', form), async () => {
       const r = await api.post(`/people/${id}/notes`, { kind: form.kind.value, text: form.text.value, on: form.on.value });
       form.text.value = '';
       notes = [r.note, ...notes];
@@ -83,6 +88,10 @@ export async function mount(root, ctx) {
   });
   log.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
+    if (b?.hasAttribute('data-all')) {
+      all = true;
+      return paint();
+    }
     if (b?.dataset.photoOpen) return openPhoto(id, b.dataset.photoOpen);
     const note = b?.closest('[data-note]')?.dataset.note;
     if (!note) return;
@@ -109,7 +118,7 @@ export async function mount(root, ctx) {
       const n = notes.find((x) => x.id === note);
       return busy(b, async () => {
         swap(await api.patch(`/people/${id}/notes/${note}`, { pinned: !n.pinned }));
-        toast(n.pinned ? 'Note détachée.' : 'Note épinglée en haut du carnet.');
+        toast(n.pinned ? 'Note détachée.' : 'Note épinglée en haut de la liste.');
       });
     }
     if (b.hasAttribute('data-edit')) {
