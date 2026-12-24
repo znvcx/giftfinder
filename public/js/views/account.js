@@ -1,7 +1,7 @@
 // Mon compte : identité, moteur IA personnel, sécurité, données.
 import { api } from '../api.js';
 import { state, reboot } from '../state.js';
-import { esc, $, busy, toast, dialog, agoDate } from '../ui.js';
+import { esc, $, busy, toast, dialog, agoDate, fold } from '../ui.js';
 import { mountEngines } from '../engines.js';
 
 export async function render(root) {
@@ -35,19 +35,19 @@ export async function render(root) {
           </select></label>
         <p class="after" data-mail-note></p>
         <button class="btn btn-main">Enregistrer</button></form></section>
-    <section class="card" id="ia"><h2 class="h2">Moteur IA</h2><p>${esc(aiLine)}</p>
-      ${own ? '<p>Avec ta propre clé, tes demandes ne comptent pas dans la limite de l’instance. Elle est chiffrée sur le serveur.</p><div data-engines></div>' : ''}</section>
-    <section class="card"><h2 class="h2">Mot de passe</h2>
+    <div class="folds">${fold('ia', 'Intelligence artificielle', ai.available ? (ai.own ? 'Ta propre clé' : 'Fournie par cette instance') : 'Aucune, catalogue intégré', `<p>${esc(aiLine)}</p>
+      ${own ? '<p>Avec ta propre clé, tes demandes ne comptent pas dans la limite de l’instance. Elle est chiffrée sur le serveur.</p><div data-engines></div>' : ''}`)}
+    ${fold('pw', 'Mot de passe', '', `
       <form data-pw><input type="email" value="${esc(user.email)}" autocomplete="username" hidden>
         <label class="field"><span>Mot de passe actuel</span><input name="password" type="password" required autocomplete="current-password"></label>
         <label class="field"><span>Nouveau mot de passe</span><input name="next" type="password" minlength="10" required autocomplete="new-password"></label>
-        <button class="btn btn-main">Changer le mot de passe</button></form></section>
-    <section class="card"><h2 class="h2">Appareils connectés</h2>
+        <button class="btn btn-main">Changer le mot de passe</button></form>`)}
+    ${fold('devices', 'Appareils connectés', String(sessions.length), `
       <ul class="people">${sessions.map((s) => `<li><span>${esc(s.device)}${s.here ? '<small>cet appareil</small>' : `<small>vu le ${agoDate(s.usedAt)}</small>`}</span></li>`).join('')}</ul>
-      ${sessions.length > 1 ? '<button type="button" class="btn" data-others>Déconnecter les autres</button>' : ''}</section>
-    <section class="card"><h2 class="h2">Mes données</h2>
+      ${sessions.length > 1 ? '<button type="button" class="btn" data-others>Déconnecter les autres</button>' : ''}`)}
+    ${fold('data', 'Mes données', 'Télécharger ou tout supprimer', `
       <p>Tu peux télécharger tout ce que tu as écrit ici. Si tu supprimes ton compte, tes notes, tes réponses et tes idées partent avec lui ; les profils partagés restent aux autres.</p>
-      <div class="row"><a class="btn" href="api/me/export" download>Télécharger mes données</a><button type="button" class="link link-danger" data-delete>Supprimer mon compte</button></div></section>
+      <div class="row"><a class="btn" href="api/me/export" download>Télécharger mes données</a><button type="button" class="link link-danger" data-delete>Supprimer mon compte</button></div>`)}</div>
   </div>`;
 
   if (own) mountEngines($('[data-engines]', root), { base: '/me/engines', engines: own.engines, onChange: async () => (state.me = await api.get('/auth/me')) });

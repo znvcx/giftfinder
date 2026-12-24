@@ -1,6 +1,6 @@
 // Groupes partagés (ex. « Famille ») : réunir les fiches d'un cercle sans doublon, et bannière d'invitation.
 import { api } from '../api.js';
-import { esc, icon, $, $$, busy, listWords, toast, dialog, confirmBox } from '../ui.js';
+import { esc, icon, $, $$, busy, fold, listWords, toast, dialog, confirmBox } from '../ui.js';
 
 const FAMILY_RELATIONS = new Set(['conjoint', 'enfant', 'parent', 'fratrie', 'petit-enfant', 'grand-parent', 'famille']);
 
@@ -20,7 +20,7 @@ export function mountGroupInvites(box, invites, onJoined) {
     .map(
       (inv) => `<section class="group-banner" data-group-invite="${esc(inv.id)}" aria-label="Invitation au groupe ${esc(inv.name)}">
         <div class="group-banner-body">
-          <p class="group-banner-title">${icon('users')}<span><b>${esc(inv.from)}</b> partage le groupe <b>« ${esc(inv.name)} »</b> avec toi</span></p>
+          <p class="group-banner-title">${icon('users')}<span><b>${esc(inv.from)}</b> partage le groupe <b>« ${esc(inv.name)} »</b> avec toi</span></p>
           <p class="group-banner-sub">${
             inv.people.length
               ? `Tu retrouveras ${esc(listWords(inv.people))} sur ton étagère pour préparer vos cadeaux sans doublon (ce que l’on prépare pour toi reste secret).`
@@ -31,7 +31,7 @@ export function mountGroupInvites(box, invites, onJoined) {
               ? `<div class="group-dups">${inv.duplicates
                   .map(
                     (d) =>
-                      `<label class="tick"><input type="checkbox" data-merge-from="${esc(d.fromId)}" data-merge-into="${esc(d.intoId)}" checked><span>Fusionner ma fiche « ${esc(d.fromName)} » existante avec celle du groupe<small>Conserve tes notes et tes idées sur une seule fiche commune.</small></span></label>`
+                      `<label class="tick"><input type="checkbox" data-merge-from="${esc(d.fromId)}" data-merge-into="${esc(d.intoId)}" checked><span>Fusionner ma fiche « ${esc(d.fromName)} » existante avec celle du groupe<small>Conserve tes notes et tes idées sur une seule fiche commune.</small></span></label>`
                   )
                   .join('')}</div>`
               : ''
@@ -59,7 +59,7 @@ export function mountGroupInvites(box, invites, onJoined) {
       }));
       busy(joinBtn, async () => {
         await api.post(`/groups/${id}/join`, { merges });
-        toast(`Tu as rejoint le groupe « ${inv?.name || ''} ».`);
+        toast(`Tu as rejoint le groupe « ${inv?.name || ''} ».`);
         await onJoined();
       });
     } else if (declineBtn) {
@@ -77,11 +77,11 @@ export async function render(root) {
   let data = await api.get('/groups');
 
   root.innerHTML = `<div class="narrow">
-    <h1 class="h1">Groupes partagés</h1>
-    <p class="lede">Réunis les fiches d’une famille ou d’un cercle d’amis : chaque personne qui relie son compte retrouve automatiquement les autres sur son étagère, sans doublon et sans jamais voir ses propres surprises.</p>
+    <h1 class="h1">Groupes</h1>
+    <p class="lede">Partage d’un coup les fiches de ta famille ou de tes amis. Chacun retrouve les autres, sans jamais voir ses propres surprises.</p>
     <div data-invites></div>
     <div data-list></div>
-    <section class="card" data-create-box></section>
+    <section class="folds" data-create-box></section>
   </div>`;
 
   const invitesBox = $('[data-invites]', root);
@@ -140,8 +140,8 @@ export async function render(root) {
               <p class="leave">
                 ${
                   g.isOwner
-                    ? `<button type="button" class="link link-danger" data-delete-group>Supprimer le groupe « ${esc(g.name)} »</button>`
-                    : `<button type="button" class="link link-danger" data-leave-group>Quitter le groupe « ${esc(g.name)} »</button>`
+                    ? `<button type="button" class="link link-danger" data-delete-group>Supprimer le groupe « ${esc(g.name)} »</button>`
+                    : `<button type="button" class="link link-danger" data-leave-group>Quitter le groupe « ${esc(g.name)} »</button>`
                 }
               </p>
             </section>`;
@@ -150,20 +150,19 @@ export async function render(root) {
       : '';
 
     const precheckFamily = !data.groups.length;
-    createBox.innerHTML = `<h2 class="h2">${data.groups.length ? 'Créer un autre groupe' : 'Créer un premier groupe'}</h2>
-      <form data-new-group>
+    createBox.innerHTML = fold('new', data.groups.length ? 'Créer un autre groupe' : 'Créer un premier groupe', '', `<form data-new-group>
         <label class="field"><span>Nom du groupe</span><input name="name" maxlength="50" required autocomplete="off" placeholder="Famille"></label>
         <fieldset class="field"><legend>Fiches à inclure</legend>
           <label class="tick"><input type="checkbox" name="includeSelf" checked><span>Mon propre profil (${esc(data.self.name)})<small>Permet aux membres du groupe de voir tes envies et de préparer tes cadeaux en secret.</small></span></label>
           ${data.people
             .map(
               (p) =>
-                `<label class="tick"><input type="checkbox" name="personId" value="${esc(p.id)}" ${precheckFamily && FAMILY_RELATIONS.has(p.relation) ? 'checked' : ''}><span>${esc(p.name)}<small>${esc(p.relationLabel || 'Proche')}${p.claimed ? ' · recevra une bannière sur son accueil' : ' · fiche partagée avec le groupe'}</small></span></label>`
+                `<label class="tick"><input type="checkbox" name="personId" value="${esc(p.id)}" ${precheckFamily && FAMILY_RELATIONS.has(p.relation) ? 'checked' : ''}><span>${esc(p.name)}${p.claimed ? '<small>Recevra une invitation sur son accueil</small>' : ''}</span></label>`
             )
             .join('')}
         </fieldset>
         <button class="btn btn-main">Créer le groupe</button>
-      </form>`;
+      </form>`, new Set(data.groups.length ? [] : ['new']));
   };
 
   paint();
@@ -197,7 +196,7 @@ export async function render(root) {
       if (!p) return;
       if (
         await confirmBox(
-          `Retirer ${p.name} du groupe « ${g.name} » ? Ses accès liés uniquement à ce groupe seront retirés.`,
+          `Retirer ${p.name} du groupe « ${g.name} » ? Ses accès liés uniquement à ce groupe seront retirés.`,
           'Retirer'
         )
       ) {
@@ -209,7 +208,7 @@ export async function render(root) {
     } else if (b.hasAttribute('data-delete-group')) {
       if (
         await confirmBox(
-          `Supprimer le groupe « ${g.name} » ? Aucune fiche ni idée de cadeau ne sera effacée ; seules les futures fiches ne seront plus partagées automatiquement.`,
+          `Supprimer le groupe « ${g.name} » ? Aucune fiche ni idée de cadeau ne sera effacée ; seules les futures fiches ne seront plus partagées automatiquement.`,
           'Supprimer'
         )
       ) {
@@ -221,13 +220,13 @@ export async function render(root) {
     } else if (b.hasAttribute('data-leave-group')) {
       if (
         await confirmBox(
-          `Quitter le groupe « ${g.name} » ? Les fiches auxquelles tu accédais uniquement par ce groupe quitteront ton étagère.`,
+          `Quitter le groupe « ${g.name} » ? Les fiches auxquelles tu accédais uniquement par ce groupe quitteront ton étagère.`,
           'Quitter'
         )
       ) {
         busy(b, async () => {
           refresh(await api.post(`/groups/${gid}/leave`));
-          toast(`Tu as quitté le groupe « ${g.name} ».`);
+          toast(`Tu as quitté le groupe « ${g.name} ».`);
         });
       }
     }
@@ -257,7 +256,7 @@ export async function render(root) {
     busy($('button.btn-main', f), async () => {
       const next = await api.post('/groups', { name, includeSelf, personIds });
       refresh(next);
-      toast(`Le groupe « ${next.group.name} » est créé.`);
+      toast(`Le groupe « ${next.group.name} » est créé.`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });

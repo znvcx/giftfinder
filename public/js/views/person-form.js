@@ -13,16 +13,16 @@ export function personForm(p = null, { relation = true, adminGroups = [] } = {})
       <div class="row row-tight">
         <select name="day" aria-label="Jour"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((x) => `<option value="${x}" ${x === d ? 'selected' : ''}>${Number(x)}</option>`).join('')}</select>
         <select name="month" aria-label="Mois"><option value="">Mois</option>${MONTHS.map((x, i) => [String(i + 1).padStart(2, '0'), x]).map(([k, x]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
-        <input name="birthYear" type="number" min="1900" max="${new Date().getFullYear()}" placeholder="Année (opt.)" aria-label="Année de naissance (facultatif)" value="${esc(p?.birthYear ?? '')}" style="max-width:7.5rem">
+        <input name="birthYear" type="number" min="1900" max="${new Date().getFullYear()}" placeholder="Année" aria-label="Année de naissance (facultatif)" value="${esc(p?.birthYear ?? '')}" style="max-width:7.5rem">
       </div>
-      <small>L’année reste facultative (utile surtout pour un enfant afin d’éviter les idées trop jeunes ou trop ardues).</small>
+      <small>L’année est facultative. Pour un enfant, elle évite les idées trop jeunes ou trop difficiles.</small>
     </fieldset>
     ${
       adminGroups.length
         ? `<fieldset class="field"><legend>Partager dans un groupe</legend>${adminGroups
             .map(
               (g) =>
-                `<label class="tick"><input type="checkbox" name="groupId" value="${esc(g.id)}"><span>Ajouter au groupe « ${esc(g.name)} »<small>Visible par tous les membres de ce groupe.</small></span></label>`
+                `<label class="tick"><input type="checkbox" name="groupId" value="${esc(g.id)}"><span>Ajouter au groupe « ${esc(g.name)} »<small>Visible par tous les membres de ce groupe.</small></span></label>`
             )
             .join('')}</fieldset>`
         : ''

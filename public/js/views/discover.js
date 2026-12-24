@@ -4,7 +4,7 @@ import { esc, icon, $, nameTag, toastError, plural } from '../ui.js';
 import { paper, motif, palette } from '../paper.js';
 
 // Les mêmes réponses, à la même place, sur toutes les cartes : on répond sans relire les boutons.
-const ANSWERS = [['no', 'Non'], ['skip', 'Bof'], ['depends', 'Ça dépend'], ['yes', 'Oui'], ['love', 'Avec plaisir'], ['have', 'L’a déjà', 'Je l’ai déjà']];
+const ANSWERS = [['no', 'Non'], ['skip', 'Je ne sais pas', 'Bof'], ['depends', 'Ça dépend'], ['yes', 'Oui'], ['love', 'Avec plaisir'], ['have', 'L’a déjà', 'Je l’ai déjà']];
 
 export async function render(root, id) {
   const base = `/people/${id}`;
@@ -15,9 +15,9 @@ export async function render(root, id) {
     cards: first.cards,
     base,
     self,
-    title: self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${person.name} ?`,
-    alt: `<p class="sort-alt"><a href="#/p/${id}/tastes">${self ? 'Écrire ce que j’aime' : 'Écrire ses goûts directement'}</a></p>`,
-    foot: `<a class="btn" href="#/p/${id}${self ? '/tastes' : ''}">${self ? 'J’ai fini' : 'Voir le profil'}</a>`,
+    title: self ? 'Est-ce que ça te plaît ?' : `Ça plairait à ${person.name} ?`,
+    alt: '<p class="sort-alt">Réponds à autant de cartes que tu veux, tout est enregistré au fur et à mesure.</p>',
+    foot: `<a class="btn" href="#/p/${id}/profile">J’ai fini</a>`,
   });
 }
 
@@ -39,8 +39,7 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
         ${alt}
         <div class="deck"></div>
         <div class="answers"></div>
-        ${self ? '' : '<button type="button" class="link" data-pass>Je ne sais pas</button>'}
-        <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Revenir à la carte précédente</button>${foot}</div>
+        <div class="sort-foot"><button type="button" class="link" data-undo disabled>${icon('undo')}Carte précédente</button>${foot}</div>
       </section>
     </div>`;
   const deck = $('.deck', root);
@@ -48,7 +47,7 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
 
   const side = () => {
     $('.sort-paper', root).innerHTML = paper(p, { scale: 1.1 });
-    $('.sort-count', root).textContent = limit < Infinity ? `Carte ${Math.min(past.length + 1, limit)} sur ${limit}` : p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Le papier est encore uni';
+    $('.sort-count', root).textContent = limit < Infinity ? `Carte ${Math.min(past.length + 1, limit)} sur ${limit}` : p.likes ? plural(p.likes, 'goût connu', 'goûts connus') : 'Aucun goût noté';
   };
   const ageText = (days) => {
     if (days >= 365) {
@@ -60,7 +59,7 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
   };
   const face = (c) => {
     const col = palette(p.palette);
-    const reval = c.revalidate ? `<p class="face-reval">Déjà noté il y a ${ageText(c.ageDays)} · Toujours d’actualité ?</p>` : '';
+    const reval = c.revalidate ? `<p class="face-reval">Déjà noté il y a ${ageText(c.ageDays)}. Toujours d’actualité ?</p>` : '';
     return `<article class="face${c.revalidate ? ' face-is-reval' : ''}" style="--bg:${col.bg};--a:${col.a}">
       <div class="face-art">${motif(c.root, col.a, col.b)}</div>
       <div class="face-text">${reval}<p class="face-path">${c.type === 'item' ? `Idée liée à : ${esc(c.path[0])}` : c.path.length ? esc(c.path.join(', ')) : 'Pour commencer large'}</p>
@@ -75,10 +74,8 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
     if (!c) {
       deck.innerHTML = `<div class="face face-end"><h2 class="face-title">Plus de cartes</h2><p>${self ? 'Tu as fait le tour. ' : ''}Le détail se règle dans les goûts, et de nouvelles cartes arriveront avec eux.</p></div>`;
       answers.innerHTML = '';
-      $('[data-pass]', root)?.setAttribute('hidden', '');
       return;
     }
-    $('[data-pass]', root)?.removeAttribute('hidden');
     deck.innerHTML = `${queue[1] ? '<div class="face face-under" aria-hidden="true"></div>' : ''}${face(c)}`;
     if (from) $('article', deck).classList.add(from);
     answers.innerHTML = ANSWERS.map(([v, other, mine = other], i) => `<button type="button" class="ans ans-${v}" data-a="${v}"><span>${self ? mine : other}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`).join('');
@@ -152,7 +149,6 @@ export function mountCards(root, { p, cards, base, self, title, alt = '', foot, 
     const i = [...answers.children].indexOf(b);
     answer(b.dataset.a).then(() => answers.children[i]?.focus({ preventScroll: true }));
   });
-  $('[data-pass]', root)?.addEventListener('click', () => answer('skip'));
   $('[data-undo]', root).addEventListener('click', undo);
 
   // Glisser la carte : à droite pour oui, à gauche pour non.
