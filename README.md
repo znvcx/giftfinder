@@ -12,16 +12,16 @@ Application web auto-hébergeable et multi-utilisateurs. Elle marche avec la cl�
 
 - **Un profil par personne**, rempli par toi, par d'autres proches, ou par la personne elle-même avec son compte. Pas besoin qu'elle s'inscrive.
 - **Des goûts écrits à la main** : dès l'ajout d'un proche, tape « parfum, jardinage » et c'est noté. Les mots connus se rangent dans la bonne famille, les autres sont gardés tels quels.
-- **Des cartes à trier, si tu veux** : un thème ou un objet apparaît, tu réponds « non », « bof », « ça dépend », « oui », « avec plaisir » ou « l'a déjà ». « Ça dépend » amène des cartes plus précises sur la même branche. On commence large, puis les cartes se précisent selon les réponses.
+- **Des cartes à trier, si tu veux** : un thème ou un objet apparaît, tu réponds « non », « je ne sais pas », « ça dépend », « oui », « avec plaisir » ou « l'a déjà ». « Ça dépend » amène des cartes plus précises sur la même branche. On commence large, puis les cartes se précisent selon les réponses.
 - **Des goûts du plus large au plus fin** : 14 familles, plus de 300 goûts, et tes propres précisions en dessous (un auteur, une marque, un style). Un goût noté se renomme, change de catégorie ou se supprime.
-- **Un carnet** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
+- **Des notes** : « a acheté… », « a parlé de… », « s'intéresse à… ». Chaque note complète le profil, et un achat rejoint ce que la personne possède.
 - **Des cadeaux demandés** : depuis l'accueil, chacun note ce qu'il aimerait recevoir, ou tu le notes pour lui. Une idée vague suffit. Pour un objet précis, on ajoute un lien et un prix : le nom, le prix et l'image sont lus sur la page quand le site le permet. Chaque demande se modifie ensuite en entier. Ces demandes s'affichent en tête des idées. La personne ne sait pas si quelqu'un s'en occupe.
 - **Des critères pour un cadeau réussi** : sur une demande ou une idée gardée, note ce qui compte (« accoudoirs réglables », « moins de 60 cm de large »). Les proches les ont sous les yeux au moment d'acheter. Ceux que tu ajoutes pour quelqu'un ne lui sont jamais montrés.
 - **Un profil qui se remplit tout seul** : demandes, objets possédés, cartes et notes révèlent des goûts. L'IA reconnaît la catégorie, le genre, la marque ou la série ; sans IA, les mots courants sont reconnus. Une déduction ne contredit jamais un « non ».
 - **Un âge estimé, jamais demandé** : il est déduit des goûts, pour éviter le trop enfantin et le trop ardu. Il se corrige d'un clic.
 - **Des idées sans doublon** : occasion, budget, genre de cadeau, précision libre. Les objets possédés, les idées déjà vues et les cadeaux déjà offerts sont retirés par le serveur, sans compter sur la mémoire de l'IA.
 - **Des idées qui s'ajustent** : sur une idée, demande « moins cher », « plus original » ou « à faire ensemble », ou écarte-la en disant pourquoi. À cinq jours ou moins d'une fête, « Sans livraison » se coche tout seul : magasin, bon à imprimer ou fait maison.
-- **Les fêtes d'un coup d'œil** : une page montre qui a son cadeau pour Noël et les anniversaires, à quelle étape (choisi, acheté, emballé, offert), et ce que tu as dépensé sur ton budget.
+- **Les fêtes d'un coup d'œil** : une page montre qui a son cadeau pour Noël et les anniversaires, à quelle étape (choisi, acheté, emballé, offert), et ce que tu as dépensé. La vue « Budget » donne le détail par fête et par proche.
 - **« Ça lui a plu ? »** : après la fête, ta réponse confirme des goûts et guide les idées suivantes.
 - **Le mot qui va avec** : un brouillon de carte à reprendre, copier ou imprimer, avec un « Bon pour » si besoin.
 - **À plusieurs** : les proches partagent notes et idées, et voient qui s'occupe de quel cadeau. Un gros cadeau peut s'offrir en commun, chacun indiquant sa part.
