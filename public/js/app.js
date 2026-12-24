@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
-import { esc, icon, $, $$, confirmBox, dialog, plural, toast, toastError, wordmark } from './ui.js';
+import { esc, icon, $, $$, busy, confirmBox, dialog, plural, toast, toastError, wordmark } from './ui.js';
 import { applyRuntimeConfig, getCfg } from './runtime-config.js';
 import { install, isInstalled } from './pwa.js';
 import { clearDevice, flush, knownPeople, pending } from './outbox.js';
@@ -108,16 +108,16 @@ function shell() {
     window.gfTheme();
     $('span', e.currentTarget).textContent = themeLabel();
   });
-  $('[data-logout]')?.addEventListener('click', async () => {
+  $('[data-logout]')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     await flush().catch(() => {});
     const n = pending().length;
     if (n && !(await confirmBox(`${plural(n, 'ajout attend', 'ajouts attendent')} encore le réseau sur cet appareil. Se déconnecter les efface.`, 'Se déconnecter'))) return;
-    await api.post('/auth/logout').catch(() => {});
+    await api.post('/auth/logout');
     clearDevice();
     state.me = null;
     location.hash = '#/';
-    boot();
-  });
+    await boot();
+  }));
 }
 document.addEventListener('click', (e) => {
   // Un menu se ferme dès qu'on clique ailleurs, ou qu'on y a choisi quelque chose.

@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-24",
+    "changes": [
+      "Tu es prévenu si la déconnexion échoue et tes notes en attente restent disponibles."
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-24",
     "changes": [
