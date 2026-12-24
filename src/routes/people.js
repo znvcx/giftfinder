@@ -158,7 +158,7 @@ function tastePayload(p) {
   // Un goût « ça dépend » n'a pas de niveau : il se relit et se retire avec les « oui ».
   const label = ({ key }) => (key.startsWith('i:') ? ITEM_BY_ID.get(key.slice(2))?.title : t.has(key.slice(2)) ? null : TOPICS.get(key.slice(2))?.label);
   const wants = new Map(items.filter(label).map((a) => [a.key, { key: a.key, label: `${label(a)}${a.nuance === 'depends' ? ' (ça dépend)' : ''}`, source: a.source }]));
-  return { tastes: [...t.values()].map(({ age, ...x }) => x), wants: [...wants.values()], person: publicPerson(p) };
+  return { tastes: [...t.values()].map(({ age, ...x }) => x), wants: [...wants.values()], person: publicPerson(p, t) };
 }
 
 router.get('/people/:id/tastes', (req, res) => res.json(tastePayload(req.person)));

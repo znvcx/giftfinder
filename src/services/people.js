@@ -273,8 +273,7 @@ export function eventsOf(p, { past = false, today = new Date() } = {}) {
 }
 
 /** Ce que l'interface affiche d'une personne. */
-export function publicPerson(p) {
-  const t = tastes(p);
+export function publicPerson(p, t = tastes(p)) {
   const likes = [...t.values()].filter((x) => x.level > 0);
   const out = {
     id: p.uuid,
