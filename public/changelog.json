@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-24",
+    "changes": [
+      "Les fiches sont plus aérées : touche un cadeau pour ouvrir son détail et toutes ses actions. La recherche d’idées a sa propre page, et « Ce que je sais » devient un sommaire en quatre rubriques."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-24",
     "changes": [

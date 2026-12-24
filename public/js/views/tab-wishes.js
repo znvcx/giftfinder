@@ -13,10 +13,10 @@ export async function mount(root, ctx) {
   const open = new Set();
   const alone = !ctx.circle.length;
   root.innerHTML = `
-    <div class="block-head"><h2 class="h2">Ce que j’aimerais recevoir</h2><p class="block-say">Tes proches voient cette liste. Pour garder la surprise, rien ne te dit si l’un d’eux s’en occupe.</p></div>
+    <div class="block-head"><h2 class="h2">Ce que j’aimerais recevoir</h2><p class="block-say">Tes proches voient cette liste. Ils ne te diront pas qui s’en occupe.</p></div>
     <form class="inline-form wish-form"><label class="field"><span>Ajouter une envie</span><input name="title" maxlength="2000" required autocomplete="off" placeholder="Une idée vague, un titre exact ou un lien"></label><button class="btn btn-main">Ajouter</button>${wishFields({ priority: true })}</form>
     <p class="jot-out" role="status" data-learned></p>
-    ${alone ? `<p class="notice">Personne ne complète encore ton profil : tes envies ne sont vues de personne. <a href="#/p/${id}/circle">Inviter un proche</a></p>` : ''}
+    ${alone ? `<p class="notice">Personne ne voit encore ta liste. <a href="#/p/${id}/circle">Inviter un proche</a></p>` : ''}
     <div data-list></div>
     <section class="folds" data-share-box ${getCfg('enablePublicWishlists', true) ? '' : 'hidden'}></section>`;
   const list = $('[data-list]', root);
@@ -33,10 +33,10 @@ export async function mount(root, ctx) {
     list.innerHTML = wishes.length
       ? `<ul class="things">${wishes
           .map(
-            (w) => `<li class="wish ${w.priority ? 'wish-prio-item' : ''}" data-id="${w.id}">${wishPicture(id, w)}<div class="kept-main"><span>${w.priority ? `<b class="badge-prio">${icon('heart')}Coup de cœur</b> ` : ''}${esc(w.title)}</span>${precise(w) ? `<p class="idea-facts">${wishPrice(w)}${wishLink(w)}</p>` : ''}${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}${criteriaList(w.criteria)}</div><span class="things-do"><button type="button" class="btn btn-sm" data-edit aria-label="Modifier ${esc(w.title)}">Modifier</button>${menu([menuItem('data-have', 'check', 'Je l’ai maintenant'), menuItem('data-drop', 'trash', 'Retirer de ma liste', true)], w.title)}</span></li>`
+            (w) => `<li class="wish ${w.priority ? 'wish-prio-item' : ''}" data-id="${w.id}">${wishPicture(id, w)}<div class="kept-main"><span>${w.priority ? `<b class="badge-prio">${icon('heart')}Coup de cœur</b> ` : ''}${esc(w.title)}</span>${precise(w) ? `<p class="idea-facts">${wishPrice(w)}${wishLink(w)}</p>` : ''}${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}${criteriaList(w.criteria)}</div><span class="things-do">${menu([menuItem('data-edit', 'pencil', 'Modifier'), menuItem('data-have', 'check', 'Je l’ai maintenant'), menuItem('data-drop', 'trash', 'Retirer de ma liste', true)], w.title)}</span></li>`
           )
           .join('')}</ul>`
-      : '<div class="empty-in"><p>Ta liste est vide. Une idée vague suffit ; pour un objet précis, colle son lien.</p></div>';
+      : '<p class="hint-text">Ta liste est vide pour l’instant.</p>';
   };
   paint();
   const form = $('form', root);
@@ -63,7 +63,7 @@ export async function mount(root, ctx) {
         wishes = r.wishes;
         ctx.update(r.person);
         paint();
-        $(`[data-id="${w.id}"] [data-edit]`, list)?.focus({ preventScroll: true });
+        $(`[data-id="${w.id}"] summary`, list)?.focus({ preventScroll: true });
         if (r.wishes.find((x) => x.id === w.id)?.title === w.title) toast('Envie modifiée.');
         else tellLearned($('[data-learned]', root), id, 'Envie modifiée.', r, ctx.update);
       });

@@ -44,6 +44,7 @@ const P = {
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
+  dots: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>',
   down: '<path d="m6 9 6 6 6-6"/>',
   camera: '<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
   chat: '<path d="M4 5h16v11H11l-4.500 4v-4H4z"/>',
@@ -84,9 +85,9 @@ export const nameTag = (p, el = 'span', under = '') =>
 /** Une entrée de menu : attr porte l'action (« data-edit »). */
 export const menuItem = (attr, name, label, danger = false) => `<button type="button" ${attr}${danger ? ' class="is-danger"' : ''}>${icon(name)}${esc(label)}</button>`;
 /** Les actions secondaires, rangées derrière un bouton. about : ce que le menu concerne, lu à voix haute. app.js ferme les menus ouverts. */
-export const menu = (items, about, label = 'Plus') => {
+export const menu = (items, about, label = 'Plus d’actions') => {
   const list = items.filter(Boolean);
-  return list.length ? `<details class="drop"><summary class="btn btn-sm" aria-label="${esc(`${label} : ${about}`)}">${esc(label)}${icon('down')}</summary><div class="drop-pop">${list.join('')}</div></details>` : '';
+  return list.length ? `<details class="drop"><summary class="icon-btn" title="${esc(label)}" aria-label="${esc(`${label} : ${about}`)}">${icon('dots')}</summary><div class="drop-pop">${list.join('')}</div></details>` : '';
 };
 /** Une ligne qui s'ouvre : titre, résumé, puis le contenu. open : ensemble des clés dépliées, tenu à jour par keepFolds. */
 export const fold = (key, title, sum, body, open = new Set()) => `<details class="fold" data-fold="${esc(key)}" ${open.has(key) ? 'open' : ''}><summary><span class="fold-title">${title}</span>${sum ? `<span class="fold-sum">${sum}</span>` : ''}${icon('down')}</summary><div class="fold-in">${body}</div></details>`;
@@ -101,6 +102,8 @@ export const keepFolds = (root, open) =>
 
 export function toast(message, { kind = 'info', action, onAction, ms = getCfg('toastDurationMs', 4500) } = {}) {
   const box = document.getElementById('toasts');
+  // Sous une fenêtre ouverte, le message serait caché et son bouton inerte : il s'affiche dedans.
+  ([...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(box);
   const el = document.createElement('div');
   el.className = `toast toast-${kind}`;
   el.innerHTML = `<span>${esc(message)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
@@ -147,7 +150,11 @@ export function dialog(html, label) {
   d.setAttribute('aria-label', label);
   d.innerHTML = `<button type="button" class="icon-btn dialog-x" data-close aria-label="Fermer">${icon('x')}</button>${html}`;
   d.addEventListener('click', (e) => (e.target === d || e.target.closest('[data-close]')) && d.close());
-  d.addEventListener('close', () => d.remove());
+  d.addEventListener('close', () => {
+    const box = d.querySelector('#toasts');
+    if (box) (document.querySelector('dialog[open]') || document.body).append(box);
+    d.remove();
+  });
   document.body.append(d);
   d.showModal();
   return d;
@@ -170,3 +177,26 @@ export function confirmBox(question, yes) {
     d.addEventListener('close', () => resolve(false));
   });
 }
+
+/** Le détail d'une ligne, dans un panneau : à droite sur ordinateur, en bas sur téléphone. Rend { box, draw, close }. */
+export function sheet(label, onClose = () => {}) {
+  const d = dialog('<div class="sheet-in"></div>', label);
+  d.classList.add('sheet');
+  const box = $('.sheet-in', d);
+  d.addEventListener('click', (e) => e.target.closest('a[href^="#"]') && d.close());
+  d.addEventListener('close', onClose);
+  return {
+    box,
+    close: () => d.close(),
+    draw: (html) => {
+      const had = box.contains(document.activeElement);
+      box.innerHTML = html;
+      if (had) (box.querySelector('.btn, button') || d).focus({ preventScroll: true });
+    },
+  };
+}
+/** Une ligne à toucher : un titre, une précision au plus, un état. attr dit ce qu'elle ouvre ; href en fait un lien. */
+export const line = ({ attr = '', href = '', pic = '', title, note = '', state = '', on = false }) => {
+  const inner = `${pic}<span class="line-text"><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span>${state ? `<span class="line-state ${on ? 'is-on' : ''}">${state}</span>` : ''}${icon('right')}`;
+  return href ? `<a class="line" href="${href}" ${attr}>${inner}</a>` : `<button type="button" class="line" ${attr}>${inner}</button>`;
+};

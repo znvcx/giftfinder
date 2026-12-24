@@ -31,7 +31,7 @@ export async function mount(root, ctx) {
 
   root.innerHTML = `
     <div class="block-head"><a class="back" href="#/p/${id}/profile">${icon('back')}${self ? 'Mes goûts en bref' : 'Ce que je sais'}</a>
-      <h2 class="h2">${self ? 'Tous mes goûts' : 'Tous ses goûts'}</h2><p class="block-say">Écris un goût, ou ouvre une famille pour en choisir. Touche un goût déjà noté pour le changer.</p></div>
+      <h2 class="h2">${self ? 'Tous mes goûts' : 'Tous ses goûts'}</h2><p class="block-say">Touche un goût pour le changer, ou une famille pour en ajouter.</p></div>
     <div class="tastes">
       <div class="cats-col">
         <label class="sr" for="find">Chercher ou ajouter un goût</label>

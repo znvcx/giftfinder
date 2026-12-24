@@ -6,11 +6,13 @@ import * as ideas from './tab-ideas.js';
 import * as wishes from './tab-wishes.js';
 import * as profile from './tab-profile.js';
 import * as tastes from './tab-tastes.js';
+import * as notebook from './tab-notebook.js';
+import * as belongings from './tab-belongings.js';
 import * as circle from './tab-circle.js';
 
-const VIEWS = { ideas, wishes, profile, tastes, notebook: profile, belongings: profile, circle };
-// Les goûts en détail, les notes et les objets font partie de « Ce que je sais ».
-const PARENT = { tastes: 'profile', notebook: 'profile', belongings: 'profile' };
+const VIEWS = { ideas, find: ideas, wishes, profile, tastes, notebook, belongings, sizes: { mount: profile.mountSizes }, circle };
+// Les pages qui s'ouvrent depuis une rubrique, avec un lien de retour.
+const PARENT = { find: 'ideas', tastes: 'profile', notebook: 'profile', belongings: 'profile', sizes: 'profile' };
 const SHARE = 'Partage<span class="wide"> et réglages</span>';
 
 // Le papier se déroule à l'arrivée sur la fiche, pas à chaque changement de rubrique.
@@ -22,7 +24,7 @@ export async function render(root, id, wanted) {
   const ctx = { id, p: data.person, circle: data.circle, groups: data.groups || [], canManage: data.canManage, self, page: root };
   const tabs = self ? { wishes: 'Mes envies', profile: 'Mes goûts', circle: SHARE } : { ideas: 'Cadeaux', profile: 'Ce que je sais', circle: SHARE };
   const tab = wanted?.toLowerCase();
-  const current = tabs[tab] || PARENT[tab] ? tab : Object.keys(tabs)[0];
+  const current = tabs[tab] || tabs[PARENT[tab]] ? tab : Object.keys(tabs)[0];
   root.dataset.nav = self ? 'me' : 'home';
 
   root.innerHTML = `

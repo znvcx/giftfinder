@@ -2,11 +2,12 @@
 import { api } from '../api.js';
 import { esc, icon, $, busy, toast } from '../ui.js';
 import { tellLearned } from '../notes.js';
+import { subHead } from './tab-profile.js';
 
 export async function mount(root, ctx) {
   const { id, self } = ctx;
   let { belongings } = await api.get(`/people/${id}/belongings`);
-  root.innerHTML = `
+  root.innerHTML = `${subHead(ctx, self ? 'Ce que j’ai déjà' : 'Déjà à la maison', 'Ces objets ne seront jamais proposés en cadeau.')}
     <form class="inline-form"><label class="field"><span>${self ? 'Un objet que tu possèdes' : `Un objet que ${esc(ctx.p.name)} possède`}</span><input name="label" maxlength="120" required autocomplete="off" placeholder="Une platine vinyle"></label><button class="btn">Ajouter</button></form>
     <p class="jot-out" role="status" data-learned></p>
     <div data-list></div>`;
@@ -19,7 +20,7 @@ export async function mount(root, ctx) {
             return `<li data-id="${b.id}"><span>${esc(b.label)}${!self && b.bySelf ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}</span>${mine ? `<button type="button" class="icon-btn" aria-label="Retirer ${esc(b.label)}">${icon('x')}</button>` : ''}</li>`;
           })
           .join('')}</ul>`
-      : '<p class="hint-text">Rien pour l’instant. Les achats écrits dans les notes arrivent ici tout seuls.</p>';
+      : '<p class="hint-text">Rien pour l’instant.</p>';
   };
   paint();
   $('form', root).addEventListener('submit', (e) => {
@@ -44,10 +45,4 @@ export async function mount(root, ctx) {
       toast('Retiré de la liste.');
     });
   });
-  return {
-    refresh: async () => {
-      ({ belongings } = await api.get(`/people/${id}/belongings`));
-      paint();
-    },
-  };
 }

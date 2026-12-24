@@ -1,106 +1,72 @@
-// « Ce que je sais » : tout ce qui aide à bien choisir. Les goûts, les notes, ce que la personne a déjà, ses tailles et son âge.
+// « Ce que je sais » : un sommaire. Quatre rubriques, un aperçu de chacune, et chacune s'ouvre sur sa page.
 import { api } from '../api.js';
-import { esc, icon, $, busy, de, dialog, listWords, plural, toast } from '../ui.js';
-import * as notebook from './tab-notebook.js';
-import * as belongings from './tab-belongings.js';
+import { esc, icon, $, busy, listWords, plural, toast, verbAnd } from '../ui.js';
+import { NOTE_LABELS } from '../notes.js';
 
-const SHOWN = 14; // au-delà, la page des goûts prend le relais
+const PREVIEW = 3;
+/** Les premiers, puis combien il en reste. */
+const some = (labels) => `${esc(labels.slice(0, PREVIEW).join(', '))}${labels.length > PREVIEW ? ` et ${labels.length - PREVIEW} de plus` : ''}`;
+/** Le haut d'une page ouverte depuis le sommaire : retour, titre, une phrase. */
+export const subHead = (ctx, title, say) => `<a class="back" href="#/p/${ctx.id}/profile">${icon('back')}${ctx.self ? 'Mes goûts' : 'Ce que je sais'}</a>
+    <div class="block-head"><h2 class="h2">${title}</h2><p class="block-say">${say}</p></div>`;
 
-export async function mount(root, ctx, wanted) {
+export async function mount(root, ctx) {
+  const { id, self, p } = ctx;
+  const [{ tastes }, { notes }, { belongings }] = await Promise.all(['tastes', 'notes', 'belongings'].map((x) => api.get(`/people/${id}/${x}`)));
+  const byName = (level) => tastes.filter((t) => t.level === level).map((t) => t.label).sort((a, b) => a.localeCompare(b, 'fr'));
+  const loves = byName(2);
+  const likes = byName(1);
+  const stale = tastes.filter((t) => t.stale && t.level > 0 && (self || t.source !== 'self')).length;
+  const specs = [!self && p.specsSelf, p.specs].filter(Boolean).join('\n').split('\n').map((x) => x.trim()).filter(Boolean);
+  const age = !self && p.age.known ? p.age.label : '';
+  const card = (to, name, title, text, extra = '') => `<li><a class="topic" href="#/p/${id}/${to}">${icon(name)}<b>${title}</b><span>${text}</span>${extra ? `<small>${extra}</small>` : ''}</a></li>`;
+  root.innerHTML = `
+    <ul class="topics">
+      ${card('tastes', 'heart', 'Goûts', loves.length + likes.length ? some([...loves, ...likes]) : 'Aucun goût noté', stale ? `${stale} à vérifier` : '')}
+      ${card('notebook', 'pencil', 'Notes', notes.length ? esc(self ? notes[0].text : verbAnd(NOTE_LABELS[notes[0].kind].verb, notes[0].text).join(' ')) : 'Aucune note', notes.length > 1 ? `et ${plural(notes.length - 1, 'autre note', 'autres notes')}` : '')}
+      ${card('belongings', 'check', self ? 'Ce que j’ai déjà' : 'Déjà à la maison', belongings.length ? some(belongings.map((b) => b.label)) : 'Rien de noté')}
+      ${card('sizes', 'user', self ? 'Mes tailles' : 'Tailles et âge', specs.length ? some(specs) : age ? esc(age) : 'Rien de noté', specs.length && age ? esc(age) : '')}
+    </ul>
+    <div class="row row-tight"><a class="btn btn-main" href="#/p/${id}/sort">${icon('cards')}Trier des cartes</a><span class="block-say">Oui ou non à quelques idées, et les goûts se remplissent.</span></div>`;
+}
+
+/** Tailles, allergies, couleurs, et l'âge estimé. */
+export async function mountSizes(root, ctx) {
   const { id, self } = ctx;
   const n = esc(ctx.p.name);
-  root.innerHTML = `<div class="know">
-      <section class="block" data-tastes aria-labelledby="k-tastes"></section>
-      <section class="block" data-notes aria-labelledby="k-notes"><h2 class="h2" id="k-notes">Notes</h2>
-        <p class="block-say">${self ? 'Ce que tu veux garder en tête, ou dire à tes proches.' : `Ce que tu remarques toute l’année. Chaque note complète les goûts ${esc(de(ctx.p.name))}.`}</p><div></div></section>
-      <div class="know-side"><section class="block" data-owned aria-labelledby="k-owned"><h2 class="h2" id="k-owned">${self ? 'Ce que j’ai déjà' : `Ce que ${n} a déjà`}</h2>
-        <p class="block-say">Ces objets ne seront jamais proposés en cadeau.</p><div></div></section>
-      <section class="block" data-marks aria-labelledby="k-marks"></section></div>
-    </div>`;
-  const tasteBox = $('[data-tastes]', root);
-  const marks = $('[data-marks]', root);
-
-  // ---- goûts, en résumé
-  function paintTastes({ tastes }) {
-    const stale = tastes.filter((t) => t.stale && t.level > 0 && (self || t.source !== 'self')).length;
-    const rows = [[2, 'Coups de cœur', 'love'], [1, self ? 'J’aime' : 'Aime', 'yes'], [-1, self ? 'Je n’aime pas' : 'N’aime pas', 'no']]
-      .map(([level, label, kind]) => {
-        const list = tastes.filter((t) => t.level === level).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
-        const more = list.length - SHOWN;
-        return list.length
-          ? `<div><dt>${label}</dt><dd class="chips">${list.slice(0, SHOWN).map((t) => `<span class="chip chip-${kind}">${esc(t.label)}</span>`).join('')}${more > 0 ? `<a href="#/p/${id}/tastes">et ${plural(more, 'autre')}</a>` : ''}</dd></div>`
-          : '';
-      })
-      .join('');
-    tasteBox.innerHTML = `<h2 class="h2" id="k-tastes">Goûts</h2>
-      ${rows ? `<dl class="taste-sum">${rows}</dl>` : `<p class="block-say">${self ? 'Aucun goût noté. Trie quelques cartes : tes proches auront de meilleures idées.' : `Aucun goût noté. Trie quelques cartes : deux minutes suffisent pour de meilleures idées.`}</p>`}
-      ${stale ? `<p class="notice">${plural(stale, 'goût date', 'goûts datent')} un peu. <a href="#/p/${id}/tastes">Vérifier</a></p>` : ''}
-      <div class="row row-tight"><a class="btn btn-main" href="#/p/${id}/sort">${icon('cards')}Trier des cartes</a><a class="btn" href="#/p/${id}/tastes">${rows ? 'Modifier les goûts' : 'Écrire les goûts'}</a></div>`;
-  }
-  paintTastes(await api.get(`/people/${id}/tastes`));
-
-  // ---- tailles et âge
-  const ageHtml = (p) => {
-    const a = p.age;
-    if (a.exact) return `<p><b>${esc(a.label)}</b></p>`;
-    return `<p>${a.known ? `<b>${esc(a.label)}</b>, estimé d’après ${a.clues.length ? esc(listWords(a.clues.slice(0, 3))) : 'ses goûts'}.` : 'Encore flou : il se précisera avec les goûts.'}</p>
-      <p class="mark-do"><button type="button" class="link" data-age="-1">Plus jeune</button><button type="button" class="link" data-age="1">Plus âgé</button>${p.ageShift ? '<button type="button" class="link" data-age="0">Annuler la correction</button>' : ''}</p>`;
+  const theirs = !self && (ctx.p.specsSelf || '').trim();
+  root.innerHTML = `${subHead(ctx, self ? 'Mes tailles' : 'Tailles et âge', self ? 'Tes proches les voient, pour éviter les erreurs.' : `De quoi éviter les erreurs. ${n} ne voit pas ce que tu écris ici.`)}
+    ${theirs ? `<section class="block"><h3>Donné par ${n}</h3><p class="specs">${esc(theirs)}</p></section>` : ''}
+    <form class="block sizes"><label class="field"><span>Tailles, allergies, couleurs</span><textarea name="specs" rows="5" maxlength="1200" placeholder="Pointure : 42&#10;T-shirt : M&#10;Allergie : noisettes">${esc(ctx.p.specs || '')}</textarea></label><button class="btn btn-main">Enregistrer</button></form>
+    ${self ? '' : '<section class="block" data-age-box></section>'}`;
+  const ageBox = $('[data-age-box]', root);
+  const paintAge = () => {
+    if (!ageBox) return;
+    const a = ctx.p.age;
+    ageBox.innerHTML = `<h2 class="h2">Âge</h2>${
+      a.exact
+        ? `<p>${esc(a.label)}</p>`
+        : `<p>${a.known ? `<b>${esc(a.label)}</b>, estimé d’après ${a.clues.length ? esc(listWords(a.clues.slice(0, 3))) : 'ses goûts'}.` : 'Encore flou : il se précisera avec les goûts.'}</p>
+      <div class="row row-tight"><button type="button" class="btn btn-sm" data-age="-1">Plus jeune</button><button type="button" class="btn btn-sm" data-age="1">Plus âgé</button>${ctx.p.ageShift ? '<button type="button" class="link" data-age="0">Annuler la correction</button>' : ''}</div>`
+    }`;
   };
-  function paintMarks() {
-    const { p } = ctx;
-    const own = (p.specs || '').trim();
-    const theirs = !self && (p.specsSelf || '').trim();
-    marks.innerHTML = `<h2 class="h2" id="k-marks">${self ? 'Mes tailles' : 'Tailles et âge'}</h2>
-      ${theirs ? `<div><h3>Donné par ${n}</h3><p class="specs">${esc(theirs)}</p></div>` : ''}
-      <div>${self ? '' : '<h3>Tailles, allergies, couleurs</h3>'}${own ? `<p class="specs">${esc(own)}</p>` : `<p class="block-say">${self ? 'Pointure, vêtements, allergies : de quoi éviter les erreurs.' : 'Rien de noté.'}</p>`}
-        <p class="mark-do"><button type="button" class="link" data-specs>${own ? 'Modifier' : 'Noter des tailles'}</button></p></div>
-      ${self ? '' : `<div><h3>Âge</h3>${ageHtml(p)}</div>`}`;
-  }
-  paintMarks();
-
-  // Une note ou un objet peut changer les goûts et les objets affichés à côté.
-  let owned;
-  const inner = Object.create(ctx, {
-    update: {
-      value: (p) => {
-        ctx.update(p);
-        paintMarks();
-        api.get(`/people/${id}/tastes`).then((d) => root.isConnected && paintTastes(d)).catch(() => {});
-        owned?.refresh().catch(() => {});
-      },
-    },
-  });
-  [, owned] = await Promise.all([notebook.mount($('[data-notes] > div', root), inner), belongings.mount($('[data-owned] > div', root), inner)]);
-
-  marks.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-age]');
-    if (b) {
-      const step = Number(b.dataset.age);
-      return busy(b, async () => {
-        ctx.update((await api.patch(`/people/${id}`, { ageShift: step ? ctx.p.ageShift + step : 0 })).person);
-        paintMarks();
-      });
-    }
-    if (!e.target.closest('[data-specs]')) return undefined;
-    const d = dialog(
-      `<h2 class="h2">Tailles et repères</h2><form><label class="field"><span>Une information par ligne</span><textarea name="specs" rows="5" maxlength="1200" placeholder="Pointure : 42&#10;T-shirt : M&#10;Allergie : noisettes&#10;Couleurs : vert sauge, marine">${esc(ctx.p.specs || '')}</textarea></label><p class="hint-text">${self ? 'Tes proches les verront, pour éviter les erreurs de taille.' : `Seuls les proches qui complètent cette fiche les voient, jamais ${n}.`}</p><button class="btn btn-main">Enregistrer</button></form>`,
-      'Tailles et repères'
-    );
-    $('textarea', d).focus();
-    $('form', d).addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      busy($('.btn-main', d), async () => {
-        const { person } = await api.patch(`/people/${id}`, { specs: $('textarea', d).value });
-        d.close();
-        ctx.update(person);
-        paintMarks();
-        toast('Tailles et repères enregistrés.');
-      });
+  paintAge();
+  $('form', root).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    busy($('.btn', f), async () => {
+      ctx.update((await api.patch(`/people/${id}`, { specs: f.elements.specs.value })).person);
+      toast('Tailles enregistrées.');
     });
-    return undefined;
   });
-
-  // Arrivée par un lien vers les notes ou les objets : droit à la bonne section.
-  const target = { notebook: '[data-notes]', belongings: '[data-owned]' }[wanted];
-  if (target) ctx.page.addEventListener('gf:shown', () => setTimeout(() => $(target, root)?.scrollIntoView()), { once: true });
+  ageBox?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-age]');
+    if (!b) return;
+    const step = Number(b.dataset.age);
+    busy(b, async () => {
+      ctx.update((await api.patch(`/people/${id}`, { ageShift: step ? ctx.p.ageShift + step : 0 })).person);
+      paintAge();
+      $(`[data-age="${step}"]`, ageBox)?.focus();
+    });
+  });
 }

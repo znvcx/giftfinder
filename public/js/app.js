@@ -25,7 +25,7 @@ const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
   [/^#?\/?$/, home, 'home'],
   [new RegExp(`^#/p/${ID}/sort$`, 'i'), discover, ''],
-  [new RegExp(`^#/p/${ID}(?:/(ideas|wishes|profile|tastes|notebook|belongings|circle))?$`, 'i'), person, ''],
+  [new RegExp(`^#/p/${ID}(?:/(ideas|find|wishes|profile|tastes|notebook|belongings|sizes|circle))?$`, 'i'), person, ''],
   [/^#\/invite\/([\w-]{10,60})$/, invite, ''],
   [/^#\/reset-password\/([\w-]{10,60})$/, reset, ''],
   [/^#\/reply\/([\w-]{10,60})$/, guest, ''],
@@ -92,7 +92,7 @@ function shell() {
     <main id="view" tabindex="-1"></main>
     <footer class="foot">
       <div>
-        <p>${esc(footDesc)}</p>
+        ${me ? '' : `<p>${esc(footDesc)}</p>`}
         ${footNotice ? `<p>${esc(footNotice)}</p>` : ''}
       </div>
       <ul class="foot-links">${footerLinks(me)}</ul>
@@ -189,6 +189,7 @@ const LEGACY_HASH = [
 ];
 
 async function navigate() {
+  for (const d of $$('dialog.sheet[open]')) d.close();
   const hash = location.hash || '#/';
   for (const [re, to] of LEGACY_HASH) {
     if (re.test(hash)) return location.replace(hash.replace(re, to));

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { verbAnd, esc, icon, $, busy, confirmBox, dialog, menu, menuItem, plural, toast } from '../ui.js';
 import { NOTE_LABELS, readAgain } from '../notes.js';
+import { subHead } from './tab-profile.js';
 import { photoStrip, openPhoto, pickPhoto, uploadPhoto } from '../photos.js';
 
 const SHOWN = 5; // les plus récentes ; les autres s'ouvrent à la demande
@@ -18,7 +19,7 @@ export async function mount(root, ctx) {
   let reading = null;
   let all = false;
 
-  root.innerHTML = `
+  root.innerHTML = `${subHead(ctx, self ? 'Mes notes' : 'Notes', self ? 'Ce que tu veux garder en tête, ou dire à tes proches.' : 'Un achat, une envie lancée en passant : une phrase suffit.')}
     <form class="note-form">
       <p class="note-say">${self ? '' : `<b>${esc(ctx.p.name)}</b>`}
         <label class="sr" for="n-kind">Ce qui s’est passé</label>
@@ -37,19 +38,20 @@ export async function mount(root, ctx) {
   const entry = (n) => {
     const d = new Date(`${n.on}T12:00:00`);
     const [verb, text] = verbAnd(opening(n), n.text);
-    const learned = n.learned.map((l) => `<span class="chip chip-${l.type === 'own' ? 'own' : l.level < 0 ? 'no' : 'yes'}">${l.type === 'own' ? 'Possède : ' : l.level < 0 ? 'N’aime pas : ' : 'Goût : '}${esc(l.label)}${n.mine ? `<button type="button" data-unlearn="${esc(l.id)}" aria-label="Retirer ${esc(l.label)} du profil">${icon('x')}</button>` : ''}</span>`).join('');
+    const learned = esc(n.learned.map((l) => `${l.type === 'own' ? 'Possède' : l.level < 0 ? 'N’aime pas' : 'Goût'} : ${l.label}`).join(', '));
     return `<li class="entry ${n.pinned ? 'entry-pinned' : ''}" data-note="${n.id}">
       <time datetime="${n.on}"><b>${d.getDate()}</b>${d.toLocaleDateString('fr-FR', { month: 'short' })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}</time>
       <div>${n.pinned ? `<p class="pin-label">${icon('pin')}Épinglée</p>` : ''}<p class="entry-text"><span>${esc(verb)}</span> ${esc(text)}</p>
         ${reading === n.id ? '<p class="entry-wait">L’IA relit la note…</p>' : ''}
         ${photoStrip(id, n.photos, { removable: n.mine || !self })}
-        ${learned ? `<p class="chips">${learned}</p>` : ''}
+        ${learned ? `<p class="entry-by">${learned}</p>` : ''}
         ${n.mine ? '' : `<p class="entry-by">${n.bySelf ? `Écrit par ${esc(ctx.p.name)} en personne` : `Noté par ${esc(n.author)}`}</p>`}</div>
       ${menu(
         [
           n.mine && menuItem('data-edit', 'pencil', 'Modifier'),
           menuItem('data-add-photo', 'camera', 'Ajouter une photo'),
           menuItem('data-pin', 'pin', n.pinned ? 'Ne plus épingler' : 'Épingler en haut'),
+          ...(n.mine ? n.learned.map((l) => menuItem(`data-unlearn="${esc(l.id)}"`, 'x', `Retirer « ${l.label} » du profil`)) : []),
           n.mine && menuItem('data-del', 'trash', 'Supprimer', true),
         ],
         n.text
@@ -58,7 +60,7 @@ export async function mount(root, ctx) {
   const paint = () => {
     log.innerHTML = notes.length
       ? `<ol class="entries">${(all ? notes : notes.slice(0, SHOWN)).map(entry).join('')}</ol>${!all && notes.length > SHOWN ? `<button type="button" class="btn btn-sm" data-all>Voir les ${plural(notes.length - SHOWN, 'autre note', 'autres notes')}</button>` : ''}`
-      : `<p class="hint-text">Aucune note. Une phrase suffit : un achat, une envie lancée en passant, un livre laissé de côté.</p>`;
+      : `<p class="hint-text">Aucune note pour l’instant.</p>`;
   };
   paint();
   const sortNotes = () => notes.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.on.localeCompare(a.on));

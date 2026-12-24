@@ -62,19 +62,14 @@ export async function mount(root, ctx) {
     const alone = circle.length < 2 && !ctx.p.claimed;
     box.innerHTML = `
       <section class="block"><h2 class="h2">${self ? 'Qui prépare tes cadeaux' : 'Qui voit cette fiche'}</h2>
-        <p class="block-say">${self ? 'Ces proches voient tes goûts et tes envies. Leurs idées te restent cachées.' : ctx.p.claimed ? `${n} a relié son compte et complète ses goûts, sans jamais voir tes idées ni tes notes.` : `Vous partagez notes, idées et réservations. ${n} n’y a pas accès.`}</p>
+        <p class="block-say">${self ? 'Ces proches voient tes goûts et tes envies. Leurs idées te restent cachées.' : ctx.p.claimed ? `${n} a relié son compte et complète ses goûts, sans jamais voir tes idées ni tes notes.` : `${n} n’y a pas accès.`}</p>
         ${circle.length ? `<ul class="people">${circle.map((m) => `<li data-user="${m.id}"><span>${esc(m.name)}${m.me ? ' (toi)' : ''}${m.owner && !self ? '<small>a créé la fiche</small>' : ''}</span>${ctx.canManage && !m.me ? '<button type="button" class="link" data-remove>Retirer</button>' : ''}</li>`).join('')}</ul>` : '<p>Personne pour l’instant.</p>'}
         <div class="folds">
           ${inviteCard('contribute', self ? 'Inviter un proche' : 'Inviter un proche à t’aider', self ? 'La personne verra tes goûts et ce que tu as déjà, et préparera ses surprises avec les autres.' : `À plusieurs, on connaît mieux ${n} et on évite d’offrir deux fois la même chose.`, 'Créer un lien à partager')}
           ${groupsCard()}
+          ${self || ctx.p.claimed ? '' : `${getCfg('enableGuestLinks', true) ? guestCard() : ''}
+          ${inviteCard('claim', `Inviter ${n} à créer son compte`, `${n} pourra noter ses envies et ses goûts, sans rien voir de ce que tu prépares. Si ${n} a déjà un profil ici, les deux seront réunis.`, `Créer le lien pour ${n}`)}`}
         </div></section>
-      ${
-        self || ctx.p.claimed
-          ? ''
-          : `<section class="block"><h2 class="h2">Demander directement à ${n}</h2><p class="block-say">${n} donne ses goûts, et ne voit rien de ce que tu prépares.</p><div class="folds">
-          ${getCfg('enableGuestLinks', true) ? guestCard() : ''}
-          ${inviteCard('claim', `Inviter ${n} à créer son compte`, `${n} pourra noter ses envies, ses goûts et ce qui existe déjà à la maison. Si ${n} a déjà un profil ici, les deux seront réunis.`, `Créer le lien pour ${n}`)}</div></section>`
-      }
       <section class="block"><h2 class="h2">Réglages de la fiche</h2><div class="folds">
         ${fold(
           'form',
