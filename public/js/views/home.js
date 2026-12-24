@@ -9,7 +9,6 @@ import { rememberPeople } from '../outbox.js';
 import { feedbackButtons } from '../gifts.js';
 import { mountGroupInvites } from './groups.js';
 
-const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const to = (p) => `<a href="#/p/${p.id}/ideas">${esc(p.name)}</a>`;
 
 /** La prochaine fête : Noël ou l'anniversaire le plus proche. text est du HTML. */
@@ -24,20 +23,19 @@ function occasion(people, christmasIn, customEvents = []) {
   const best = candidates[0];
   const left = best.in;
   if (left > 90) return { title: 'Rien ne presse', text: 'C’est le bon moment pour noter ce que tes proches aiment.' };
-  const late = left <= LATE ? ' Les idées proposées se passent de livraison.' : '';
   if (best.kind === 'custom') {
     const ev = best.item;
-    return { title: `${ev.title} ${inDays(ev.in)}`, text: `${ev.person ? `Pour ${to(ev.person)}.` : 'Retrouve cette fête dans le tableau des fêtes.'}${late}` };
+    return { title: `${ev.title} ${inDays(ev.in)}`, text: `${ev.person ? `Pour ${to(ev.person)}.` : '<a href="#/occasions">Voir les cadeaux</a>'}` };
   }
   if (best.kind === 'anniversaire') {
     const next = best.item;
-    return { title: `Anniversaire ${de(next.p.name)} ${inDays(next.in)}`, text: next.gifts ? `Un cadeau est déjà prévu pour ${to(next.p)}.` : `Aucun cadeau n’est encore prévu pour ${to(next.p)}.${late}` };
+    return { title: `Anniversaire ${de(next.p.name)} ${inDays(next.in)}`, text: next.gifts ? `Le cadeau pour ${to(next.p)} est prévu.` : `Il manque un cadeau pour ${to(next.p)}.` };
   }
   const todo = people.filter((p) => !p.events.find((e) => e.kind === 'noel').gifts);
   const title = `Noël ${inDays(christmasIn)}`;
   if (!todo.length) return { title, text: 'Chacun a son cadeau. Bravo.' };
   const names = todo.length > 4 ? `${todo.slice(0, 3).map(to).join(', ')} et <a href="#/occasions">${todo.length - 3} autres</a>` : listWords(todo.map(to));
-  return { title, text: `Pas encore de cadeau prévu pour ${names}.${late}` };
+  return { title, text: `Il manque un cadeau pour ${names}.` };
 }
 
 /** Taille du paquet : il grandit avec ce qu'on sait de la personne. */
@@ -47,15 +45,17 @@ function size(p, i) {
 }
 
 /** Sous chaque paquet, toujours dans le même ordre : où en est le cadeau, puis pour quelle fête. */
-function shelfLabel(p) {
+function shelfLabel(p, soonest) {
   const e = p.events[0];
   const party = `${e.kind === 'noel' ? 'Noël' : 'Anniversaire'} ${inDays(e.in)}`;
-  if (e.gifts) return { ready: true, bits: ['Cadeau prévu', party] };
+  // La fête annoncée en haut de page ne se répète pas sous chaque paquet.
+  const when = e.in === soonest ? [] : [party];
+  if (e.gifts) return { ready: true, bits: ['Cadeau prévu', ...when] };
   const ideas = (p.kept || 0) + (p.wishes || 0);
-  return { ready: false, bits: [ideas ? plural(ideas, 'idée en réserve', 'idées en réserve') : 'Cadeau à trouver', party] };
+  return { ready: false, bits: [ideas ? plural(ideas, 'idée en réserve', 'idées en réserve') : 'À trouver', ...when] };
 }
-const shelfHtml = (p) => {
-  const { ready, bits } = shelfLabel(p);
+const shelfHtml = (p, soonest) => {
+  const { ready, bits } = shelfLabel(p, soonest);
   return bits.map((b, i) => `<span>${i === 0 && ready ? icon('check') : ''}${esc(b)}</span>`).join('');
 };
 
@@ -169,13 +169,14 @@ function mountShelf(box, people) {
       : ''
   }<ul class="pile"></ul><p class="shelf-none" role="status" hidden>Personne dans ce filtre.</p>`;
   const pile = $('.pile', box);
+  const soonest = Math.min(...people.map((p) => p.events[0].in));
   const paint = () => {
     pile.innerHTML = `${[...people]
       .sort(ORDER[sort])
       .map(
         (p) => `<li class="spot ${p.pinned ? 'spot-pinned' : ''}" style="${sized.get(p.id)}" data-id="${p.id}"><a class="parcel-link" href="#/p/${p.id}" aria-label="${esc(p.name)}. ${esc(shelfLabel(p).bits.join('. '))}">
           <span class="parcel">${parcel(p)}</span>
-          <span class="edge">${shelfHtml(p)}</span></a></li>`
+          <span class="edge">${shelfHtml(p, soonest)}</span></a></li>`
       )
       .join('')}`;
   };
@@ -213,7 +214,7 @@ function mountShelf(box, people) {
     const spot = $(`[data-id="${p.id}"] .parcel`, pile);
     if (!spot) return;
     spot.innerHTML = parcel(p);
-    spot.nextElementSibling.innerHTML = shelfHtml(p);
+    spot.nextElementSibling.innerHTML = shelfHtml(p, soonest);
   };
 }
 
@@ -256,7 +257,7 @@ export async function render(root) {
     root.innerHTML = `<div data-group-invites></div>${self.followed ? capture : ''}<section class="first">
       <div class="first-text">
         <h1 class="h1">À qui veux-tu faire plaisir ?</h1>
-        <p class="lede">Commence par une personne. Son papier cadeau est uni : il se remplira de motifs à mesure que tu notes ce qu’elle aime.</p>
+        <p class="lede">Commence par une personne. Son papier cadeau se remplira avec ses goûts.</p>
         <form class="panel" data-new>${personForm(null, { adminGroups })}<div data-interests></div><button class="btn btn-main btn-big">Créer son profil</button></form>
       </div>
       <div class="first-art" aria-hidden="true"><div class="parcel" style="--pw:min(340px,70vw);--ph:min(380px,80vw)" data-blank></div></div>
@@ -281,7 +282,6 @@ export async function render(root) {
     ${capture}
     <section class="shelf" aria-labelledby="shelf-h"></section>
     <section class="learn" aria-labelledby="learn-h"><h2 class="h2" id="learn-h">Mieux connaître tes proches</h2>
-      <p class="block-say">Plus tu en sais sur eux, plus les idées tombent juste.</p>
       <div data-asks></div>
       <div data-question></div>
       <button type="button" class="btn" data-sort>${icon('cards')}Trier des cartes</button></section>`;
