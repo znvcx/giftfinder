@@ -1,6 +1,6 @@
 {
   "name": "giftfinder",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "Des idées de cadeaux qui tombent juste : un profil de goûts par personne, enrichi au fil du temps, et une IA qui évite les doublons.",
   "type": "module",
