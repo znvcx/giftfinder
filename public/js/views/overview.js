@@ -1,12 +1,12 @@
 // « Fêtes », vue « Budget » : le total d'abord, puis par fête et par proche. Le tableau complet s'ouvre à la demande.
 import { api } from '../api.js';
-import { esc, $, amount, fold, keepFolds, plural } from '../ui.js';
+import { esc, $, amount, fold, keepFolds, line, plural } from '../ui.js';
 import { STAGES, askBudget, budgetBar, partyTabs } from '../gifts.js';
 
 export async function render(root) {
   let data = await api.get('/overview');
   let onlyChildren = false;
-  const open = new Set();
+  const open = new Set(['events']);
 
   const paint = () => {
     const cur = data.currency;
@@ -15,15 +15,12 @@ export async function render(root) {
     const mixed = t.childrenCount > 0 && t.childrenCount < t.peopleCount;
     const people = onlyChildren ? data.people.filter((p) => p.isChild) : data.people;
 
-    /** Une ligne : un nom, ce qui est engagé, ce qui reste, et le budget à régler. */
-    const line = (name, x, attr) => {
+    /** Une ligne : un nom, ce qui est engagé. La toucher règle son budget. */
+    const row = (name, x, attr) => {
       const total = x.spent + x.planned;
-      const left = x.budget != null ? x.budget - total : null;
-      return `<li class="money">
-        <div class="money-who">${name}</div>
-        <p>${total ? `<b>${money(total)}</b>${x.planned ? ` <small>${x.spent ? `dont ${money(x.planned)} à dépenser` : 'à dépenser'}</small>` : ''}` : '<small>Rien pour l’instant</small>'}</p>
-        <div class="money-left">${budgetBar(x.spent, x.planned, x.budget)}${left == null ? '' : `<small class="${left < 0 ? 'is-over' : ''}">${left < 0 ? `Dépassé de ${money(-left)}` : `Reste ${money(left)}`} sur ${money(x.budget)}</small>`}</div>
-        ${attr ? `<button type="button" class="link" ${attr}>${x.budget != null ? 'Modifier' : 'Fixer un budget'}</button>` : '<span></span>'}</li>`;
+      const over = x.budget != null && total > x.budget;
+      const parts = { title: esc(name), note: x.budget != null ? `${over ? 'Dépassé : ' : ''}${money(total)} sur ${money(x.budget)}` : '', state: x.budget != null ? '' : total ? money(total) : attr ? 'Fixer un budget' : 'Rien' };
+      return `<li>${attr ? line({ ...parts, attr }) : `<div class="line"><span class="line-text"><b>${parts.title}</b></span><span class="line-state">${parts.state}</span></div>`}${budgetBar(x.spent, x.planned, x.budget)}</li>`;
     };
     const left = t.budgetEvents != null ? t.budgetEvents - t.total : null;
 
@@ -49,14 +46,21 @@ export async function render(root) {
       ${
         data.people.length
           ? `<section class="money-sum">
-              <p class="lede">${t.total ? `Tu as dépensé <b>${money(t.spent)}</b>${t.planned ? ` et prévu encore <b>${money(t.planned)}</b>` : ''}.${left == null ? '' : left < 0 ? ` Ton budget est dépassé de <b>${money(-left)}</b>.` : ` Il reste <b>${money(left)}</b> sur ${money(t.budgetEvents)}.`}` : 'Aucune dépense pour l’instant. Elles apparaîtront dès que tu t’occupes d’un cadeau.'}</p>
+              ${
+                t.total
+                  ? `<p class="money-big">${left == null ? money(t.total) : money(Math.abs(left))}</p><p class="block-say">${left == null ? `${money(t.spent)} dépensés${t.planned ? `, ${money(t.planned)} à venir` : ''}` : `${left < 0 ? 'de dépassement' : 'restants'} sur ${money(t.budgetEvents)}`}</p>`
+                  : '<p class="lede">Aucune dépense pour l’instant.</p>'
+              }
               ${budgetBar(t.spent, t.planned, t.budgetEvents)}
+              ${left != null && t.total ? `<p class="legend"><span>${money(t.spent)} dépensés</span>${t.planned ? `<span>${money(t.planned)} à venir</span>` : ''}</p>` : ''}
               ${t.foreign ? `<p class="hint-text">${plural(t.foreign, 'prix dans une autre devise n’est pas compté', 'prix dans une autre devise ne sont pas comptés')}.</p>` : ''}
             </section>
-            <section class="block"><h2 class="h2">Par fête</h2><ul>${data.events.map((ev) => line(`<b>${esc(ev.title)}</b>`, ev, ev.kind === 'noel' || ev.kind === 'custom' ? `data-event-budget="${esc(ev.key)}"` : '')).join('')}</ul></section>
-            <section class="block"><div class="block-top"><h2 class="h2">Par proche</h2>${mixed ? `<label class="tick"><input type="checkbox" data-children ${onlyChildren ? 'checked' : ''}><span>Enfants seulement</span></label>` : ''}</div><ul>${people.map((p) => line(`<a href="#/p/${esc(p.id)}/ideas">${esc(p.name)}</a>`, p, `data-person-budget="${esc(p.id)}"`)).join('')}</ul></section>
-            <section class="folds">${data.events.length ? fold('table', 'Tableau de tous les cadeaux', plural(t.giftsCount, 'cadeau', 'cadeaux'), table(), open) : ''}</section>
-            <p class="after">Seuls tes cadeaux et tes parts sont comptés, et personne d’autre ne voit ces montants. Sans prix payé, c’est l’estimation qui compte. Le budget d’un anniversaire se fixe dans « Cadeaux ».</p>`
+            <div class="folds">
+              ${fold('events', 'Par fête', '', `<ul class="lines">${data.events.map((ev) => row(ev.title, ev, ev.kind === 'noel' || ev.kind === 'custom' ? `data-event-budget="${esc(ev.key)}"` : '')).join('')}</ul>`, open)}
+              ${fold('people', 'Par proche', '', `${mixed ? `<label class="tick"><input type="checkbox" data-children ${onlyChildren ? 'checked' : ''}><span>Enfants seulement</span></label>` : ''}<ul class="lines">${people.map((p) => row(p.name, p, `data-person-budget="${esc(p.id)}"`)).join('')}</ul>`, open)}
+              ${data.events.length ? fold('table', 'Tableau complet', '', table(), open) : ''}
+            </div>
+            <p class="after">Personne d’autre ne voit ces montants.</p>`
           : '<p class="lede">Ajoute d’abord quelqu’un à qui offrir.</p><p><a class="btn btn-main" href="#/">Ajouter quelqu’un</a></p>'
       }</div>`;
   };

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-24",
     "changes": [
+      "Dans « Fêtes », une ligne par cadeau te dit où il en est, et « Budget » affiche en grand ce qu’il te reste.",
       "Les fiches sont plus aérées : touche un cadeau pour ouvrir son détail et toutes ses actions. La recherche d’idées a sa propre page, et « Ce que je sais » devient un sommaire en quatre rubriques."
     ]
   },

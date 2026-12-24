@@ -1,7 +1,7 @@
-// « Fêtes » : dans l'ordre du calendrier, qui a son cadeau et où il en est. La plus proche est ouverte.
+// « Fêtes » : dans l'ordre du calendrier, qui a son cadeau. La plus proche est ouverte ; toucher une ligne ouvre le cadeau.
 import { api } from '../api.js';
-import { esc, icon, $, busy, amount, dayMonth, de, fold, inDays, keepFolds, plural, toast, dialog, confirmBox } from '../ui.js';
-import { STAGES, FEEDBACK, askBudget, budgetBar, eventLabel, nextStep, openFollow, partyTabs } from '../gifts.js';
+import { esc, icon, $, busy, amount, dayMonth, de, fold, inDays, keepFolds, line, plural, sheet, toast, dialog, confirmBox } from '../ui.js';
+import { STAGES, FEEDBACK, askBudget, budgetBar, eventLabel, nextStep, openFollow, partyTabs, track } from '../gifts.js';
 
 const when = (n) => (n < 0 ? (n === -1 ? 'hier' : `il y a ${-n} jours`) : inDays(n));
 
@@ -26,47 +26,47 @@ export async function render(root) {
   if (first) open.add(first.key);
   const money = (n) => esc(amount(n, data.currency));
 
-  const gift = (p, g) => {
-    const cost = g.spent != null ? money(g.spent) : g.planned != null ? `environ ${money(g.planned)}` : '';
-    const state = g.status === 'given' ? (g.mine ? 'Offert' : `Offert par ${esc(g.holder || 'un proche')}`) : g.mine ? STAGES[g.progress] : `${esc(g.holder)} s’en occupe`;
-    const facts = [state, g.shared && 'cadeau commun', cost, g.feedback && FEEDBACK[g.feedback] && `accueil : ${FEEDBACK[g.feedback].toLowerCase()}`].filter(Boolean).join(', ');
-    return `<li class="fest-gift" data-person="${p.id}" data-id="${g.id}"><div><b>${esc(g.title)}</b><small>${facts}</small></div>${
-      g.mine
-        ? `<div class="fest-do">${g.status === 'given' ? '' : `<button type="button" class="btn btn-sm" data-step>${nextStep(g).label}</button>`}<button type="button" class="icon-btn" data-follow aria-label="Modifier le suivi : ${esc(g.title)}" title="Fête, étape et prix">${icon('pencil')}</button></div>`
-        : ''
-    }</li>`;
-  };
-  const line = (r) => `<li class="fest-row"><a class="fest-who" href="#/p/${r.person.id}/ideas">${esc(r.person.name)}</a>${
-    r.gifts.length
-      ? `<ul class="fest-gifts">${r.gifts.map((g) => gift(r.person, g)).join('')}</ul>`
-      : `<p class="fest-find"><span>Pas encore de cadeau</span><a class="btn btn-sm" href="#/p/${r.person.id}/ideas">${r.kept > 1 ? `Choisir parmi ${r.kept} idées` : r.kept ? 'Voir l’idée en réserve' : 'Trouver une idée'}</a></p>`
-  }</li>`;
+  const stateOf = (g) => (g.status === 'given' ? 'Offert' : g.mine ? STAGES[g.progress] : `${g.holder} s’en occupe`);
+  /** Une ligne par cadeau ; une seule, sans cadeau, qui mène à la recherche. */
+  const rowOf = ({ person: p, gifts, kept }) =>
+    gifts.length
+      ? gifts
+          .map((g) => `<li data-id="${g.id}">${line({ ...(g.mine ? { attr: 'data-open' } : { href: `#/p/${p.id}/ideas` }), title: esc(p.name), note: esc(g.title), state: esc(stateOf(g)), on: g.mine })}</li>`)
+          .join('')
+      : `<li>${line({ href: `#/p/${p.id}/${kept ? 'ideas' : 'find'}`, title: esc(p.name), state: kept ? plural(kept, 'idée') : 'À trouver' })}</li>`;
+
+  /** Le cadeau, en détail : son étape, son prix, et la suite. */
+  const detail = (p, g) => `<div class="detail">
+      <h2 class="h2">${esc(g.title)}</h2>
+      <p class="is-soft">Pour ${esc(p.name)}${g.shared ? ', cadeau commun' : ''}</p>
+      ${g.status === 'given' ? `<p>Offert${g.feedback && FEEDBACK[g.feedback] ? `. Accueil : ${FEEDBACK[g.feedback].toLowerCase()}` : ''}</p>` : `${track(g)}<button type="button" class="btn btn-main" data-step>${nextStep(g).label}</button>`}
+      ${g.spent != null ? `<p>${g.shared ? 'Ta part' : 'Payé'} : <b>${money(g.spent)}</b></p>` : g.planned != null ? `<p>Environ <b>${money(g.planned)}</b></p>` : ''}
+      <div class="acts"><button type="button" data-follow>${icon('pencil')}Fête, étape et prix</button><a href="#/p/${p.id}/ideas">${icon('user')}Voir la fiche ${esc(de(p.name))}</a></div></div>`;
 
   const sums = (s) => {
-    const bits = [];
-    if (s.spent) bits.push(`<b>${money(s.spent)}</b> dépensés`);
-    if (s.planned) bits.push(`${bits.length ? 'encore ' : ''}<b>${money(s.planned)}</b> à dépenser`);
-    const left = s.budget ? s.budget - s.spent - s.planned : null;
-    if (left != null) bits.push(left < 0 ? `budget dépassé de <b>${money(-left)}</b>` : `il reste <b>${money(left)}</b> sur ${money(s.budget)}`);
-    return `<div class="fest-sums">${budgetBar(s.spent, s.planned, s.budget)}<p>${bits.length ? `${bits.join(', ')}. ` : ''}${s.kind === 'autre' || s.in < 0 ? '' : `<button type="button" class="link" data-budget="${esc(s.key)}">${s.budget ? 'Modifier le budget' : 'Fixer un budget'}</button>`}</p>
+    const total = s.spent + s.planned;
+    const left = s.budget ? s.budget - total : null;
+    const say = left == null ? (total ? `<b>${money(total)}</b> pour cette fête` : '') : left < 0 ? `Budget dépassé de <b>${money(-left)}</b>` : `Il reste <b>${money(left)}</b> sur ${money(s.budget)}`;
+    const editable = s.kind !== 'autre' && !(s.in < 0);
+    return `<div class="fest-sums">${budgetBar(s.spent, s.planned, s.budget)}<p>${say ? `<span>${say}</span>` : ''}${editable ? `<button type="button" class="link" data-budget="${esc(s.key)}">${s.budget ? 'Modifier' : 'Fixer un budget'}</button>` : ''}</p>
       ${s.foreign ? `<p class="hint-text">${plural(s.foreign, 'prix dans une autre devise n’est pas compté', 'prix dans une autre devise ne sont pas comptés')}.</p>` : ''}</div>`;
   };
   const status = (s) => {
     const done = s.rows.filter((r) => r.gifts.length).length;
     if (!s.rows.length) return 'Aucun cadeau';
     if (s.kind === 'autre') return plural(s.rows.reduce((n, r) => n + r.gifts.length, 0), 'cadeau', 'cadeaux');
-    if (done === s.rows.length) return `${icon('check')}${done > 1 ? 'Tous les cadeaux sont prévus' : 'Cadeau prévu'}`;
-    return s.rows.length > 1 ? `${done} sur ${s.rows.length} ont leur cadeau` : 'Cadeau à trouver';
+    if (done === s.rows.length) return `${icon('check')}Prévu`;
+    return done ? `${done} sur ${s.rows.length}<span class="sr"> ont leur cadeau</span>` : 'À trouver';
   };
   const party = (s) => {
     // Ce qui reste à faire passe devant.
     const rows = [...s.rows].sort((a, b) => !!a.gifts.length - !!b.gifts.length);
-    const title = `${esc(s.title)}${s.in != null ? ` <small>${esc(dayMonth(s.on.slice(5)))}, ${esc(when(s.in))}</small>` : ''}`;
+    const title = `${esc(s.title)}${s.in != null ? ` <small>${esc(Math.abs(s.in) <= 30 ? when(s.in) : dayMonth(s.on.slice(5)))}</small>` : ''}`;
     return fold(
       s.key,
       title,
       status(s),
-      `${rows.length ? `<ul class="fest-rows">${rows.map(line).join('')}</ul>` : '<p class="block-say">Pour y rattacher un cadeau, ouvre « Fête, étape et prix » dans le menu d’un cadeau prévu.</p>'}${sums(s)}${s.kind === 'custom' ? `<p><button type="button" class="link link-danger" data-del-event="${esc(s.key.slice(7))}">Supprimer cette fête</button></p>` : ''}`,
+      `${rows.length ? `<ul class="lines">${rows.map(rowOf).join('')}</ul>` : '<p class="block-say">Pour y ajouter un cadeau prévu, ouvre-le et choisis « Fête, étape et prix ».</p>'}${sums(s)}${s.kind === 'custom' ? `<p><button type="button" class="link link-danger" data-del-event="${esc(s.key.slice(7))}">Supprimer cette fête</button></p>` : ''}`,
       open
     );
   };
@@ -77,8 +77,7 @@ export async function render(root) {
       ${
         list.length
           ? `<div class="folds">${list.map(party).join('')}</div>
-            <div class="row row-tight"><button type="button" class="btn" data-shopping>${icon('check')}Liste de courses</button><button type="button" class="btn" data-add-event>${icon('plus')}Ajouter une fête</button><a class="btn" href="api/calendar.ics" download="giftfinder-fetes.ics">${icon('calendar')}Mettre dans mon agenda</a></div>
-            <p class="after">Les montants ne comptent que tes cadeaux et tes parts. Personne d’autre ne les voit.</p>`
+            <div class="acts acts-row"><button type="button" data-shopping>${icon('check')}Liste de courses</button><button type="button" data-add-event>${icon('plus')}Ajouter une fête</button><a href="api/calendar.ics" download="giftfinder-fetes.ics">${icon('calendar')}Mettre dans mon agenda</a></div>`
           : '<p class="lede">Ajoute d’abord quelqu’un à qui offrir. Ses fêtes apparaîtront ici.</p><p><a class="btn btn-main" href="#/">Ajouter quelqu’un</a></p>'
       }</div>`;
   };
@@ -92,20 +91,7 @@ export async function render(root) {
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const li = b.closest('[data-id]');
-    const row = li && data.sections.flatMap((s) => s.rows).find((r) => r.gifts.some((g) => g.id === li.dataset.id));
-    const g = row?.gifts.find((x) => x.id === li.dataset.id);
-    if (g && 'follow' in b.dataset) busy(b, () => openFollow(row.person.id, g, 'stage', reload));
-    else if (g && 'step' in b.dataset)
-      busy(b, async () => {
-        const { to, body } = nextStep(g);
-        await api.patch(`/people/${row.person.id}/ideas/${g.id}`, body);
-        await reload();
-        const price = to === 'bought' && !g.shared && g.paid == null;
-        if (to === 'given') toast('Offert. On te demandera dans quelques jours si ça a plu.');
-        else toast(to === 'bought' ? 'Noté comme acheté.' : 'Noté comme emballé.', price ? { action: 'Noter le prix', onAction: () => openFollow(row.person.id, { ...g, progress: to }, 'paid', reload) } : {});
-        $(`[data-id="${g.id}"] button`, root)?.focus({ preventScroll: true });
-      });
+    if ('open' in b.dataset) openGift(b.closest('[data-id]').dataset.id);
     else if (b.dataset.budget) {
       const s = parties(data.sections).find((x) => x.key === b.dataset.budget);
       askBudget(s.title, s.budget, data.currency, async (value) => {
@@ -122,6 +108,39 @@ export async function render(root) {
       });
     } else if ('shopping' in b.dataset) busy(b, shopping);
   });
+
+  function openGift(id) {
+    const find = () => {
+      const row = data.sections.flatMap((s) => s.rows).find((r) => r.gifts.some((g) => g.id === id));
+      return row && { p: row.person, g: row.gifts.find((x) => x.id === id) };
+    };
+    const s = sheet(find().g.title, () => $(`[data-id="${id}"] [data-open]`, root)?.focus({ preventScroll: true }));
+    const draw = () => {
+      const now = find();
+      if (now) s.draw(detail(now.p, now.g));
+      else s.close();
+    };
+    draw();
+    const refresh = async () => {
+      await reload();
+      draw();
+    };
+    s.box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const { p, g } = find();
+      if ('follow' in b.dataset) busy(b, () => openFollow(p.id, g, 'stage', refresh));
+      else if ('step' in b.dataset)
+        busy(b, async () => {
+          const { to, body } = nextStep(g);
+          await api.patch(`/people/${p.id}/ideas/${g.id}`, body);
+          await refresh();
+          const price = to === 'bought' && !g.shared && g.paid == null;
+          if (to === 'given') toast('Offert. On te demandera dans quelques jours si ça a plu.');
+          else toast(to === 'bought' ? 'Noté comme acheté.' : 'Noté comme emballé.', price ? { action: 'Noter le prix', onAction: () => openFollow(p.id, { ...g, progress: to }, 'paid', refresh) } : {});
+        });
+    });
+  }
 
   const addEvent = (b) =>
     busy(b, async () => {
