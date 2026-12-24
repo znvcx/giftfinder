@@ -26,9 +26,9 @@ export function mountAuth(box, { invite = '', start } = {}) {
       <label class="field"><span>Mot de passe</span><input name="password" type="password" required autocomplete="${reg ? 'new-password' : 'current-password'}" ${reg ? 'minlength="10"' : ''}>${reg ? '<small>Dix caractères au moins. Trois mots sans rapport font très bien l’affaire.</small>' : ''}</label>
       ${reg ? `<label class="field"><span>Devise des budgets</span><select name="currency">${state.about.currencies.map((c) => `<option ${c === guessCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></label>` : ''}
       ${reg && setup?.codeRequired ? '<label class="field"><span>Code d’installation (pour l’administrateur)</span><input name="setupCode" autocomplete="off"></label>' : ''}
-      ${reg && state.about.ownKeys && !setup ? '<p class="after">Ici, les fonctions IA demandent ta propre clé, à ajouter ensuite dans « Mon compte ». Sans clé, les idées viennent du catalogue intégré.</p>' : ''}
+      ${reg && state.about.ownKeys && !setup ? '<p class="after">Ici, les fonctions IA demandent ta propre clé, à ajouter ensuite dans « Mon compte ». Sans clé, les idées viennent du catalogue intégré.</p>' : ''}
       <button class="btn btn-main btn-big">${reg ? 'Créer mon compte' : 'Se connecter'}</button>
-      ${canRegister ? `<p>${reg ? 'Déjà un compte ?' : 'Pas encore de compte ?'} <button type="button" class="link" data-switch>${reg ? 'Se connecter' : 'En créer un'}</button></p>` : '<p class="after">Les inscriptions sont fermées ici : il faut une invitation.</p>'}
+      ${canRegister ? `<p>${reg ? 'Déjà un compte ?' : 'Pas encore de compte ?'} <button type="button" class="link" data-switch>${reg ? 'Se connecter' : 'En créer un'}</button></p>` : '<p class="after">Les inscriptions sont fermées ici : il faut une invitation.</p>'}
       ${reg ? '' : '<p class="after">Mot de passe oublié ? Demande un lien à la personne qui gère cette instance.</p>'}
     </form>`;
   };

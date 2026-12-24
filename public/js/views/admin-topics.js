@@ -37,7 +37,7 @@ export async function mountTopics(root) {
 
   /** Fenêtre commune à l'ajout (n absent) et à la modification. */
   function form(n, parent) {
-    const title = n ? 'Modifier' : parent ? `Ajouter dans « ${nodes.get(parent).label} »` : 'Ajouter une grande famille';
+    const title = n ? 'Modifier' : parent ? `Ajouter dans « ${nodes.get(parent).label} »` : 'Ajouter une grande famille';
     const fixed = n?.id === 'autres';
     const d = dialog(
       `<h2 class="h2">${esc(title)}</h2><form>
@@ -63,10 +63,10 @@ export async function mountTopics(root) {
       d.close();
       const under = count(n);
       const home = n.parent ? nodes.get(n.parent).label : nodes.get('autres').label;
-      if (!(await confirmBox(`Supprimer « ${n.label} »${under ? ` et ${under > 1 ? `les ${under} goûts` : 'le goût'} en dessous` : ''} ? Ce qui est déjà noté dans les profils est gardé, sous « ${home} ».`, 'Supprimer'))) return;
+      if (!(await confirmBox(`Supprimer « ${n.label} »${under ? ` et ${under > 1 ? `les ${under} goûts` : 'le goût'} en dessous` : ''} ? Ce qui est déjà noté dans les profils est gardé, sous « ${home} ».`, 'Supprimer'))) return;
       busy(null, async () => {
         take(await api.del(`/admin/topics/${n.id}`));
-        toast(`« ${n.label} » est supprimé.`);
+        toast(`« ${n.label} » est supprimé.`);
       });
     });
   }
@@ -97,7 +97,7 @@ export async function mountTopics(root) {
         const home = up.get(r.parent)?.label;
         for (let id = r.parent; id; id = up.get(id)?.parent) open.add(id);
         take(r, at(r.id, 'edit'));
-        toast(r.category ? `Ajouté dans « ${home} » (catégorie créée).` : `Ajouté dans « ${home} ».`);
+        toast(r.category ? `Ajouté dans « ${home} » (catégorie créée).` : `Ajouté dans « ${home} ».`);
       });
     });
   }

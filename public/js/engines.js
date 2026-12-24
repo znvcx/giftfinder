@@ -249,7 +249,7 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
         def.disabled = false;
         toastError(err);
       }
-    } else if (del && confirm('Supprimer ce moteur et sa clé ?')) {
+    } else if (del && confirm('Supprimer ce moteur et sa clé ?')) {
       del.disabled = true;
       try {
         await api.del(`${base}/${id}`);

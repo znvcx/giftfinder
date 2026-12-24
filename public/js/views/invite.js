@@ -27,7 +27,7 @@ export async function render(root, token) {
   const box = $('.door-form', root);
   if (!state.me) return mountAuth(box, { invite: token });
 
-  box.innerHTML = `<form class="panel"><h2 class="h2">${claim ? `C’est toi, ${esc(i.person)} ?` : `Rejoindre le profil ${esc(de(i.person))}`}</h2>
+  box.innerHTML = `<form class="panel"><h2 class="h2">${claim ? `C’est toi, ${esc(i.person)} ?` : `Rejoindre le profil ${esc(de(i.person))}`}</h2>
     <p>Compte utilisé : ${esc(state.me.user.name)} (${esc(state.me.user.email)}).</p>
     ${claim ? '' : `<label class="field"><span>Pour toi, c’est</span><select name="relation">${Object.entries(state.about.relations).map(([k, v]) => `<option value="${k}" ${k === getCfg('defaultRelation', 'autre') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`}
     <button class="btn btn-main btn-big">${claim ? 'Oui, c’est mon profil' : 'Rejoindre'}</button>

@@ -242,7 +242,7 @@ export function mountConfig(root, payload, { onSearch }) {
       </div>
       <div class="cfg-ctrl">${renderControl(f)}</div>
       <p class="cfg-err" data-err role="alert" ${err ? '' : 'hidden'}>${esc(err)}</p>
-      ${f.secret ? '' : `<p class="cfg-default" data-default-line ${equalVal(currentVal(f.key), f.default) ? 'hidden' : ''}><span>Par défaut : ${esc(formatVal(f.default, f))}</span> <button type="button" class="link" data-reset-field="${f.key}" aria-label="Rétablir « ${esc(f.label)} »">Rétablir</button></p>`}
+      ${f.secret ? '' : `<p class="cfg-default" data-default-line ${equalVal(currentVal(f.key), f.default) ? 'hidden' : ''}><span>Par défaut : ${esc(formatVal(f.default, f))}</span> <button type="button" class="link" data-reset-field="${f.key}" aria-label="Rétablir « ${esc(f.label)} »">Rétablir</button></p>`}
     </div>`;
   }
 
@@ -302,7 +302,7 @@ export function mountConfig(root, payload, { onSearch }) {
         .map((d) => [d, schema.fields.filter((f) => f.domain === d.id && words.every((w) => plain(`${f.label} ${f.key} ${f.help} ${d.label}`).includes(w)))])
         .filter(([, fields]) => fields.length);
       const total = found.reduce((n, [, fields]) => n + fields.length, 0);
-      box.innerHTML = `<header class="adm-head"><div><h2 class="h2">Recherche</h2><p role="status">${total ? `${plural(total, 'réglage trouvé', 'réglages trouvés')} pour « ${esc(query.trim())} ».` : `Aucun réglage ne correspond à « ${esc(query.trim())} ».`}</p></div></header>
+      box.innerHTML = `<header class="adm-head"><div><h2 class="h2">Recherche</h2><p role="status">${total ? `${plural(total, 'réglage trouvé', 'réglages trouvés')} pour « ${esc(query.trim())} ».` : `Aucun réglage ne correspond à « ${esc(query.trim())} ».`}</p></div></header>
         ${found.map(([d, fields]) => `<h3 class="cfg-sec-title">${esc(d.label)}</h3>${rows(fields)}`).join('')}`;
       return;
     }
@@ -561,7 +561,7 @@ export function mountConfig(root, payload, { onSearch }) {
       busy(guideBtn, async () => {
         try {
           const res = await api.post(action.endpoint, {});
-          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}${res.publicUrl === false ? ' Pour les notifications, renseigne aussi l’adresse publique de l’application.' : ''}`;
+          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}${res.publicUrl === false ? ' Pour les notifications, renseigne aussi l’adresse publique de l’application.' : ''}`;
         } catch (err) {
           out.className = 'cfg-guide-result is-err';
           out.textContent = err.message;
@@ -584,7 +584,7 @@ export function mountConfig(root, payload, { onSearch }) {
     const clearSec = e.target.closest('[data-clear-secret]');
     if (clearSec) {
       const key = clearSec.dataset.clearSecret;
-      if (!(await confirmBox('Supprimer définitivement ce secret enregistré ?', 'Supprimer'))) return;
+      if (!(await confirmBox('Supprimer définitivement ce secret enregistré ?', 'Supprimer'))) return;
       busy(clearSec, async () => {
         const res = await api.del(`/admin/config/secret/${encodeURIComponent(key)}`);
         applyServerResult(res, (k) => k === key);
@@ -626,17 +626,17 @@ export function mountConfig(root, payload, { onSearch }) {
     if (resetSec) {
       const domId = resetSec.dataset.resetSection;
       const domLabel = schema.domains.find((d) => d.id === domId)?.label || domId;
-      if (!(await confirmBox(`Rétablir les valeurs par défaut pour « ${domLabel} » ?`, 'Rétablir'))) return;
+      if (!(await confirmBox(`Rétablir les valeurs par défaut pour « ${domLabel} » ?`, 'Rétablir'))) return;
       busy(resetSec, async () => {
         const res = await api.post('/admin/config/reset', { section: domId });
         applyServerResult(res, (k) => fieldMap.get(k)?.domain === domId);
-        toast(`Section « ${domLabel} » rétablie.`);
+        toast(`Section « ${domLabel} » rétablie.`);
       });
       return;
     }
 
     if (e.target.closest('[data-reset-all]')) {
-      if (!(await confirmBox('Rétablir tous les paramètres par défaut (hors secrets) ?', 'Tout rétablir'))) return;
+      if (!(await confirmBox('Rétablir tous les paramètres par défaut (hors secrets) ?', 'Tout rétablir'))) return;
       busy(e.target.closest('[data-reset-all]'), async () => {
         const res = await api.post('/admin/config/reset', {});
         applyServerResult(res);
@@ -664,7 +664,7 @@ export function mountConfig(root, payload, { onSearch }) {
 
     const rb = e.target.closest('[data-rollback]');
     if (rb) {
-      if (!(await confirmBox('Revenir à cet état antérieur de la configuration ?', 'Revenir'))) return;
+      if (!(await confirmBox('Revenir à cet état antérieur de la configuration ?', 'Revenir'))) return;
       busy(rb, async () => {
         const res = await api.post(`/admin/config/history/${encodeURIComponent(rb.dataset.rollback)}/rollback`);
         applyServerResult(res);

@@ -38,9 +38,9 @@ export async function render(root, wanted) {
         <ul class="adm-users" data-users></ul></section>
       <section data-panel="engines">${head(
         'Moteurs IA',
-        `Ils servent à toutes les personnes qui n’ont pas leur propre clé, sauf celles à qui tu retires ce droit dans « Comptes ». Ce mois-ci : ${plural(data.month.calls, 'appel')}, environ ${data.month.cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $.`
+        `Ils servent à toutes les personnes qui n’ont pas leur propre clé, sauf celles à qui tu retires ce droit dans « Comptes ». Ce mois-ci : ${plural(data.month.calls, 'appel')}, environ ${data.month.cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $.`
       )}<div data-engines></div></section>
-      <section data-panel="topics">${head('Catégories et goûts', 'La liste proposée à tout le monde, dans « Goûts » et dans les cartes à trier.')}
+      <section data-panel="topics">${head('Catégories et goûts', 'La liste proposée à tout le monde, dans « Goûts » et dans les cartes à trier.')}
         <div data-topics></div></section>
       <section data-panel="config" data-fields></section>
       <section data-panel="history">${head('Historique et sauvegarde', 'Reviens sur un changement de réglage, ou garde une copie de tous les réglages.')}
@@ -109,7 +109,7 @@ function mountUsers(list, users) {
     if (!b) return;
     const u = users.find((x) => x.id === b.closest('[data-id]').dataset.id);
     const what = b.dataset.do;
-    if (what === 'delete' && !(await confirmBox(`Supprimer le compte de ${u.name} et tout ce qu’il contient ?`, 'Supprimer'))) return;
+    if (what === 'delete' && !(await confirmBox(`Supprimer le compte de ${u.name} et tout ce qu’il contient ?`, 'Supprimer'))) return;
     busy(b, async () => {
       if (what === 'reset') {
         const url = appUrl((await api.post(`/admin/users/${u.id}/reset-link`)).path);

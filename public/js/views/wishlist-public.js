@@ -57,7 +57,7 @@ export async function render(root, token) {
           data = await api.post(`${base}/${id}/claim`, { claim: true, name: $('input', d).value });
           d.close();
           paint();
-          toast('Merci, c’est réservé !');
+          toast('Merci, c’est réservé !');
         });
       });
     } else if (unclaim) {

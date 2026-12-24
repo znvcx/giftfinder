@@ -25,7 +25,7 @@ export async function render(root, token) {
     show(`<section class="guest">
       <h1 class="h1">Bonjour ${esc(person.name)}</h1>
       <p class="lede">${esc(from)} aimerait t’offrir un cadeau qui te plaise vraiment. Deux minutes suffisent, sans créer de compte.</p>
-      <form class="panel"><label class="field"><span>Qu’est-ce qui te ferait plaisir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Une idée vague suffit"></label><button class="btn">Ajouter</button></form>
+      <form class="panel"><label class="field"><span>Qu’est-ce qui te ferait plaisir ?</span><input name="title" maxlength="140" autocomplete="off" required placeholder="Une idée vague suffit"></label><button class="btn">Ajouter</button></form>
       <ul class="things" data-list></ul>
       <div class="row"><button type="button" class="btn btn-main btn-big" data-next>Continuer avec ${COUNT} cartes</button></div>
       <p class="after">Tes réponses sont visibles des proches qui préparent tes cadeaux. Leurs idées te restent cachées, pour garder la surprise.</p>
@@ -69,7 +69,7 @@ export async function render(root, token) {
       base,
       self: true,
       limit: COUNT,
-      title: 'Est-ce que ça te plaît ?',
+      title: 'Est-ce que ça te plaît ?',
       foot: '<button type="button" class="btn" data-end>J’ai fini</button>',
       onEnd: thanks,
     });
