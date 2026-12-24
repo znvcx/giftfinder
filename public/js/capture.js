@@ -1,6 +1,6 @@
 // La barre de saisie de l'accueil : une phrase, et l'application comprend de qui et de quoi il s'agit.
 import { state } from './state.js';
-import { esc, icon, $, busy, de, listWords, verbAnd } from './ui.js';
+import { esc, icon, $, busy, listWords, verbAnd } from './ui.js';
 import { learnedLine, readAgain, tellLearned } from './notes.js';
 import { wishFields, bindWish } from './wish.js';
 import { parsePhrase } from './parse.js';
@@ -10,21 +10,20 @@ const THEIRS = { talked: 'a parlé de', wish: 'voudrait recevoir', likes: 's’i
 const MINE = { wish: 'j’aimerais recevoir', likes: 'je m’intéresse à', bought: 'j’ai acheté ou reçu', dislikes: 'je n’aime pas, ou plus' };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
-/** people : proches, self : son propre profil. onPerson, onWishes : appelés quand un profil ou ses demandes changent. onSort : bouton de tri des cartes à côté du champ. */
-export function mountCapture(box, { people, self, onPerson = () => {}, onWishes = () => {}, onSort = null }) {
+/** people : proches, self : son propre profil. onPerson : appelé quand un profil change. */
+export function mountCapture(box, { people, self, onPerson = () => {} }) {
   const only = 'me';
   box.innerHTML = `<form class="jot" autocomplete="off">
-      <label class="jot-ask" for="jot-text">${people.length ? 'Quelque chose à retenir ?' : 'Et toi, qu’est-ce qui te ferait plaisir ?'}</label>
+      <label class="jot-ask" for="jot-text">${people.length ? 'Qu’as-tu appris sur un proche ?' : 'Et toi, qu’est-ce qui te ferait plaisir ?'}</label>
       <div class="jot-row">
         <div class="jot-line">
-          <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `airsoft, ou : ${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
+          <input id="jot-text" name="text" maxlength="600" enterkeyhint="send" required placeholder="${esc(people.length ? `${people[0].name} a parlé d’un couteau japonais` : 'J’aimerais recevoir un vélo')}">
           <button class="btn btn-main">Noter</button>
         </div>
-        ${onSort ? `<button type="button" class="btn jot-sort" data-sort>${icon('cards')}Trier des cartes</button>` : ''}
       </div>
       <div class="jot-read" hidden>
-        <label class="sr" for="jot-who">De qui parles-tu ?</label>
-        <select id="jot-who" name="who"><option value="">De qui parles-tu ?</option>${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="me">Moi</option></select>
+        <label class="sr" for="jot-who">De qui parles-tu ?</label>
+        <select id="jot-who" name="who"><option value="">De qui parles-tu ?</option>${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="me">Moi</option></select>
         <label class="sr" for="jot-kind">Ce que tu veux noter</label>
         <select id="jot-kind" name="kind"></select>
         <b class="jot-what"></b>
@@ -67,10 +66,6 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
   kind.addEventListener('change', () => {
     fixed.kind = true;
     understand();
-  });
-  // Un clic : ce qui est tapé est un centre d'intérêt de soi-même, rangé tout seul dans l'arbre des goûts.
-  $('[data-sort]', form)?.addEventListener('click', () => {
-    onSort(text.value.trim() || fixed.who ? who.value : '');
   });
 
   const waiting = () => {
@@ -124,8 +119,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
       }
       if (r.person && !me) onPerson(r.person);
       if (k === 'wish' && me) {
-        onWishes(r.wishes);
-        const base = self.followed ? 'Ajouté. Tes proches le verront en tête de leurs idées.' : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${id}/circle">invite un proche</a> pour qu’il le voie.`;
+        const base = self.followed ? `Ajouté à <a href="#/p/${id}/wishes">tes envies</a>. Tes proches le verront.` : `Ajouté. Personne ne complète encore ton profil : <a href="#/p/${id}/circle">invite un proche</a> pour qu’il le voie.`;
         return tellLearned(out, id, base, r);
       }
       if (k === 'wish') return tellLearned(out, id, `Ajouté aux cadeaux demandés. <a href="#/p/${id}/ideas">Voir les idées pour ${esc(p.name)}</a>.`, r, onPerson);
@@ -136,7 +130,7 @@ export function mountCapture(box, { people, self, onPerson = () => {}, onWishes 
         // Déjà dans l'arbre : rien de plus à comprendre.
         return r.added.some((x) => x.startsWith('c:')) ? tellLearned(out, id, base, {}) : tell(base);
       }
-      const where = `Noté dans ${me ? 'ton carnet' : `le carnet ${esc(de(p.name))}`}.`;
+      const where = `Noté dans <a href="#/p/${id}/notebook">${me ? 'tes notes' : `les notes sur ${esc(p.name)}`}</a>.`;
       const ai = state.me.ai.available;
       tell(`${where} ${ai ? 'L’IA relit la note…' : learnedLine(r.note)}`);
       if (!ai) return undefined;
