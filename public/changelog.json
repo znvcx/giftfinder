@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.6.0",
     "date": "2026-12-24",
     "changes": [
       "Ton compte et tes groupes sont rangés en volets que tu ouvres au besoin, et le tri des cartes ne propose plus deux fois la même réponse.",
