@@ -77,7 +77,7 @@ export function dossier(p) {
     equipped: topics('have', (level) => level > 0),
     refused: titles('no'),
     owned: q.all('SELECT label FROM belongings WHERE person_id = ? ORDER BY created_at DESC LIMIT 400', p.id).map((r) => r.label),
-    asked: q.all("SELECT title, wished, criteria_self, criteria_others FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
+    asked: q.all("SELECT title, wished, details, criteria_self, criteria_others FROM ideas WHERE person_id = ? AND wished IS NOT NULL AND withdrawn = 0 AND status IN ('kept', 'reserved') ORDER BY created_at DESC LIMIT 60", p.id),
     past: seen.map((x) => x.title),
     notes: q.all('SELECT kind, text, happened_on FROM notes WHERE person_id = ? ORDER BY happened_on DESC, created_at DESC, rowid DESC LIMIT 40', p.id),
   };
@@ -113,7 +113,8 @@ export function buildPrompt(p, d, o, currency) {
     compact("N'aime pas", [...d.t.values()].filter((x) => x.level < 0).slice(0, 40).map((x) => x.path.join(' > '))),
     block("Cadeaux déjà demandés (ne pas répéter, mais utiles pour cerner les envies)", d.asked.map((w) => {
       const criteria = criteriaLines(`${w.criteria_self || ''}\n${w.criteria_others || ''}`);
-      return `- ${say(w.title)}${w.wished === 'self' ? ' (dit par la personne)' : ''}${criteria.length ? `. Critères importants : ${criteria.map(say).join(' ; ')}` : ''}`;
+      const desc = w.details ? `. Description : ${say(w.details)}` : '';
+      return `- ${say(w.title)}${w.wished === 'self' ? ' (dit par la personne)' : ' (entendu par un proche)'}${desc}${criteria.length ? `. Critères importants : ${criteria.map(say).join(' ; ')}` : ''}`;
     })),
     compact('N\'aime qu\'une partie (« ça dépend »)', d.mixed.slice(0, 30).map((id) => TOPICS.get(id).label)),
     compact('Déjà équipé (éviter base)', d.equipped.slice(0, 30).map((id) => TOPICS.get(id).label)),

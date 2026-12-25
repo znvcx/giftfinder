@@ -520,7 +520,8 @@ router.put('/people/:id/ideas/:idea/edit', giver, async (req, res) => {
   if (title.length < 2) throw new HttpError(400, 'Écris le nom de l’idée.');
   q.run('UPDATE ideas SET title = ?, search = ? WHERE uuid = ?', title, title, before.uuid);
   if (keep) {
-    q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ? WHERE uuid = ?', parsed.detail?.price ?? null, parsed.detail?.price ?? null, parsed.detail?.currency || before.currency, before.uuid);
+    const details = req.body.details !== undefined ? (cleanText(req.body.details, 500) || null) : before.details;
+    q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ?, details = ? WHERE uuid = ?', parsed.detail?.price ?? null, parsed.detail?.price ?? null, parsed.detail?.currency || before.currency, details, before.uuid);
   } else if (parsed.detail) {
     const d = parsed.detail;
     q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, before.uuid);

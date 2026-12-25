@@ -31,14 +31,15 @@ export async function readWish(user, b) {
   const found = priceInput === undefined && page?.price != null;
   const currency = String((found ? page.currency : b.currency) || '');
   const title = titleIsUrl ? '' : cleanText(b.title, 140);
+  const typedDetails = b.details !== undefined ? cleanText(b.details, 500) : '';
   return {
     title: title || page?.title || '',
     priority: b.priority === true || b.priority === 1 || b.priority === '1' ? 1 : 0,
     criteria: criteriaLines(b.criteria),
-    detail: (url || price !== null) && {
+    detail: (url || price !== null || typedDetails) && {
       url,
       site: url && siteOf(url),
-      details: page?.details || null,
+      details: typedDetails || page?.details || null,
       price: found ? page.price : price,
       currency: /^[A-Z]{3}$/.test(currency) ? currency : user.currency,
       image: page?.image || null,
@@ -139,8 +140,10 @@ export async function editWish(p, user, id, b) {
     const w = ownWish(p, id); // peut avoir été retirée pendant la lecture de la page
     if (ownWishes(p).some((x) => x.id !== w.uuid && norm(x.title) === norm(title))) throw new HttpError(409, 'Ce cadeau est déjà dans tes demandes.');
     if (b.priority !== undefined) q.run('UPDATE ideas SET priority = ? WHERE uuid = ?', priority ? 1 : 0, w.uuid);
-    if (keep) q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ? WHERE uuid = ?', detail?.price ?? null, detail?.price ?? null, detail?.currency || w.currency, w.uuid);
-    else if (detail) saveDetail(p, w.uuid, detail);
+    if (keep) {
+      const details = b.details !== undefined ? (cleanText(b.details, 500) || null) : before.details;
+      q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ?, details = ? WHERE uuid = ?', detail?.price ?? null, detail?.price ?? null, detail?.currency || w.currency, details, w.uuid);
+    } else if (detail) saveDetail(p, w.uuid, detail);
     // Champs vidés : seulement les siens. Le lien trouvé par un proche reste, sans qu'elle le sache.
     else if (w.detail_by === 'self') {
       q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL, detail_by = NULL WHERE uuid = ?', w.uuid);

@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "Tes cadeaux explicitement demandés ont leur propre section dans la fiche d’un proche et s’affichent quand tu cherches une idée avec l’IA, avec un bouton « Noter une demande » et un champ de description."
+    ]
+  },
+  {
     "version": "0.7.3",
     "date": "2026-12-25",
     "changes": [

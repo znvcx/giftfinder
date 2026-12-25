@@ -136,7 +136,7 @@ export async function mount(root, ctx) {
       branch.innerHTML = `<button type="button" class="btn btn-main add-typed" data-quick>${icon('plus')}<span>Ajouter « ${esc(query)} »</span></button>${hits.length + own.length ? `<h2 class="h2">Dans la liste</h2><ul class="topics">${hits.map(row).join('')}${own.map(customRow).join('')}</ul>` : ''}`;
       return;
     }
-    const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Ce qui te ferait plaisir' : 'Les « oui » aux cartes'}</h2><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
+    const roots = wants.length ? `<section class="wants"><h2 class="h2">${self ? 'Mes « oui » aux cartes' : 'Les « oui » aux cartes'}</h2><p class="hint-text">${self ? `Tendances repérées au tri. Pour un cadeau précis, utilise <a class="link" href="#/p/${id}/wishes">Mes envies</a>.` : `Tendances repérées au tri. Les cadeaux demandés sont dans <a class="link" href="#/p/${id}/ideas">Cadeaux</a>.`}</p><ul>${wants.map((w) => `<li>${esc(w.label)}${w.source === 'self' && !self ? `<small>dit par ${esc(ctx.p.name)}</small>` : ''}${self || w.source !== 'self' ? `<button type="button" class="icon-btn" data-unwant="${esc(w.key)}" aria-label="Retirer ${esc(w.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul></section>` : '';
     if (cat === KNOWN) {
       // Une étiquette par goût ; la toucher ouvre de quoi le changer.
       const known = (self ? LEVELS_SELF : LEVELS)

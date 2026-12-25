@@ -8,12 +8,13 @@ export const criteriaField = (lines = []) => `<label class="field field-criteria
 
 /** Champs à placer dans un formulaire. bindWish les anime. */
 export const wishFields = ({ priority = false } = {}) => `<details class="wish-more">
-    <summary>Ajouter des critères, un lien ou un prix</summary>
+    <summary>Description, lien, prix ou critères</summary>
     <div class="wish-fields">
       ${priority ? `<label class="tick wish-prio"><input type="checkbox" name="priority"><span>Coup de cœur (prioritaire)<small>Remonte en tête de la liste pour tes proches.</small></span></label>` : ''}
-      ${criteriaField()}
+      <label class="field field-details"><span>Description (facultatif)</span><textarea name="details" rows="2" maxlength="500" placeholder="Couleur, modèle, où tu l’as vu…"></textarea></label>
       <label class="field"><span>Lien vers l’objet</span><input name="url" inputmode="url" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://"></label>
       <label class="field"><span data-price-label></span><input name="price" inputmode="decimal" maxlength="20" autocomplete="off" placeholder="24,90"></label>
+      ${criteriaField()}
     </div>
     <div class="wish-seen" role="status" data-seen></div>
   </details>`;
@@ -28,7 +29,7 @@ const looksLikeUrl = (v) => {
 export function bindWish(form, nameField) {
   const box = $('.wish-more', form);
   const seen = $('[data-seen]', box);
-  const { [nameField]: name, url, price, criteria } = form.elements;
+  const { [nameField]: name, url, price, criteria, details } = form.elements;
   let currency;
   let read = ''; // dernier lien demandé
   let waiting = false;
@@ -93,7 +94,7 @@ export function bindWish(form, nameField) {
   }));
 
   const reset = () => {
-    for (const f of [name, url, price, criteria]) f.value = '';
+    for (const f of [name, url, price, criteria, details]) if (f) f.value = '';
     if (form.elements.priority) form.elements.priority.checked = false;
     read = '';
     waiting = false;
@@ -109,7 +110,7 @@ export function bindWish(form, nameField) {
       absorbUrl();
       const link = url.value.trim();
       const unread = link && (waiting || read !== link);
-      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency, criteria: criteria.value, ...(form.elements.priority ? { priority: form.elements.priority.checked } : {}) };
+      return { title: name.value, url: link, price: price.value.trim() || (unread ? undefined : ''), currency, criteria: criteria.value, ...(details ? { details: details.value } : {}), ...(form.elements.priority ? { priority: form.elements.priority.checked } : {}) };
     },
     reset,
     show(on) {
@@ -120,6 +121,7 @@ export function bindWish(form, nameField) {
     fill(w) {
       reset();
       criteria.value = w.criteria.join('\n');
+      if (details) details.value = w.details || '';
       name.value = w.title;
       url.value = read = w.url || '';
       price.value = priceText(w.price);

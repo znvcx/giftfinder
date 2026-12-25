@@ -587,7 +587,7 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
   .things .wish .things-do { flex: 1 0 100%; }
 }
 @media (max-width: 440px) { .wish-fields { grid-template-columns: minmax(0, 1fr); } }
-.field-criteria { grid-column: 1 / -1; }
+.field-criteria, .field-details, .wish-prio { grid-column: 1 / -1; }
 .dialog .wish-more > summary { display: none; }
 .criteria { margin-top: 0.4rem; font-size: var(--t-sm); }
 .criteria ul { padding-left: 1.1rem; list-style: disc; }
@@ -862,6 +862,8 @@ a.line:hover, button.line:hover { background: var(--sol-2); }
 .track li[aria-current] { font-weight: 700; }
 .track .i { width: 1rem; height: 1rem; color: var(--action); }
 .ask-form { max-width: 60rem; }
+.find-wishes { margin-top: 2rem; padding: 1.2rem 1.4rem; background: var(--sol-2); border-radius: calc(10px * var(--radius-scale)); max-width: 60rem; }
+.find-wishes .block-head { margin-bottom: 0.6rem; }
 .ask-row { align-items: flex-end; gap: 1rem 1.2rem; }
 .ask-row > .field { flex: 1 1 12rem; max-width: 18rem; }
 .ask-row > .btn { min-height: 3rem; }

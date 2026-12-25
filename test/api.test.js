@@ -210,11 +210,11 @@ test('demande précise : lien et prix gardés même si la page est illisible', a
   const one = async () => (await camille.get(`${u}/ideas`)).ideas[0];
   await camille.post(`${u}/wishes`, { title: 'Théière' });
   assert.deepEqual([(await one()).url, (await one()).priceMax], [null, null], 'une idée vague suffit');
-  // La redire avec un lien et un prix la précise, sans doublon.
-  const r = await camille.post(`${u}/wishes`, { title: 'théière', url, price: '24,90', currency: 'CHF' });
+  // La redire avec un lien, un prix et une description la précise, sans doublon.
+  const r = await camille.post(`${u}/wishes`, { title: 'théière', url, price: '24,90', currency: 'CHF', details: 'Modèle bleu en fonte' });
   assert.equal(r.ideas.length, 1);
   const i = await one();
-  assert.deepEqual([i.url, i.site, i.priceMin, i.priceMax, i.currency, i.image], [url, '127.0.0.1', 24.9, 24.9, 'CHF', null]);
+  assert.deepEqual([i.url, i.site, i.priceMin, i.priceMax, i.currency, i.details, i.image], [url, '127.0.0.1', 24.9, 24.9, 'CHF', 'Modèle bleu en fonte', null]);
   assert.equal((await camille.call('GET', `${u}/wishes/${i.id}/image`)).status, 404);
 });
 
@@ -233,9 +233,9 @@ test('demande modifiée : nom, critères, lien et prix, sans toucher à ce qu’
 
   assert.deepEqual(await edit({ title: 'Bouilloire en verre', criteria: '1 litre', url: '', price: '' }), { id, title: 'Bouilloire en verre', priority: false, criteria: ['1 litre'] });
   assert.deepEqual([(await seen()).title, (await seen()).url], ['Bouilloire en verre', `${site}/secret`], 'le lien du proche reste');
-  const full = await edit({ title: 'Bouilloire en verre', criteria: '', url: `${site}/lou`, price: '45', currency: 'CHF' });
-  assert.deepEqual([full.url, full.price, full.currency, full.criteria], [`${site}/lou`, 45, 'CHF', []]);
-  assert.deepEqual([(await edit({ title: 'Bouilloire en verre', url: `${site}/lou`, price: '' })).price, (await seen()).url], [null, `${site}/lou`], 'le prix s’efface seul');
+  const full = await edit({ title: 'Bouilloire en verre', criteria: '', url: `${site}/lou`, price: '45', currency: 'CHF', details: 'Bec verseur fin' });
+  assert.deepEqual([full.url, full.price, full.currency, full.details, full.criteria], [`${site}/lou`, 45, 'CHF', 'Bec verseur fin', []]);
+  assert.deepEqual([(await edit({ title: 'Bouilloire en verre', url: `${site}/lou`, price: '', details: '' })).price, (await seen()).details, (await seen()).url], [null, null, `${site}/lou`], 'le prix et la description s’effacent sans toucher au lien');
   assert.equal((await edit({ title: 'Bouilloire en verre', url: '', price: '' })).url, undefined);
 
   await lou.post(`${u}/wishes`, { title: 'Tasse' });
