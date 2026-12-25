@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "changes": [
+      "La documentation des familles de goûts reflète désormais le catalogue actuel.",
       "Les erreurs d'envoi d'e-mails sont maintenant mieux enregistrées pour faciliter le diagnostic en cas de panne.",
       "Les modifications d'un profil ou d'une idée sont désormais enregistrées d'un seul bloc, sans risque de sauvegarde partielle en cas d'erreur.",
       "L’export calendrier place bien les anniversaires du 29 février (le 29 les années bissextiles, le 1er mars les autres années).",

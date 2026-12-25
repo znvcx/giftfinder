@@ -93,7 +93,9 @@ test('une base de la première version reçoit les nouvelles colonnes', () => {
   const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
   assert.match(out, /wished,withdrawn,read,url,site,details,detail_by,criteria_self,criteria_others/);
   // Les cadeaux déjà réservés rejoignent la prochaine fête, à la même date que celle que l'application calcule.
-  const next = (mmdd) => new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + daysUntil(mmdd))).toISOString().slice(0, 10);
+  const now = new Date();
+  const utcToday = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const next = (mmdd) => new Date(Date.UTC(utcToday.getFullYear(), utcToday.getMonth(), utcToday.getDate() + daysUntil(mmdd, utcToday))).toISOString().slice(0, 10);
   assert.equal(out.trim().split('\n')[1], `noel:${next('12-25')},anniversaire:${next('02-29')},`);
 });
 
