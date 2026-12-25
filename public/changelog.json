@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.7.2",
     "date": "2026-12-25",
     "changes": [
       "Les champs de recherche, d’import et la suppression de messages sont plus clairs avec un lecteur d’écran.",
