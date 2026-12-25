@@ -198,10 +198,10 @@ form > .btn { justify-self: start; }
 .sort-pick-item small { color: var(--encre-2); font-size: var(--t-sm); }
 .sort-pick-item .i { flex: none; color: var(--action); }
 .spot { position: relative; }
-/* L'étagère : un trait d'un bord à l'autre de l'écran, sous chaque rangée. */
+/* L'étagère : un trait sous chaque rangée de paquets. */
 .parcel-link { display: block; padding: 0 clamp(0.9rem, 2.2vw, 1.9rem); text-decoration: none; background: none; border: 0; text-align: left; }
 .edge { position: relative; display: grid; align-content: start; margin: 0 calc(-1 * clamp(0.9rem, 2.2vw, 1.9rem)); padding: 0.6rem clamp(0.9rem, 2.2vw, 1.9rem) 0; padding-top: calc(0.6rem + 7px); font-size: var(--t-sm); line-height: 1.45; min-height: 3.9rem; }
-.edge::before { content: ''; position: absolute; top: 0; left: -100vw; right: -100vw; height: 7px; background: var(--etagere); }
+.edge::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 7px; background: var(--etagere); }
 .edge span:first-child { font-weight: 700; }
 .parcel-link .parcel { transform-origin: bottom center; transition: transform 0.3s var(--ease); }
 .parcel-link:hover .tag { transform: rotate(2deg) translateX(4px); }
@@ -611,8 +611,9 @@ article.go-down { transform: translateY(30%) scale(0.94); opacity: 0; }
 
 /* ---------------------------------------------------------------- ce qu'il reste à dire, question de la semaine */
 .asks p { flex: 1 1 18rem; overflow-wrap: anywhere; }
-.question-line { display: flex; gap: 0.5rem; width: 100%; }
-.question-line input { flex: 1; min-width: 0; }
+.question-line { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+.question-line input { flex: 1 1 14rem; min-width: 0; }
+.question-line select { width: auto; max-width: 100%; flex: 0 1 auto; }
 .btn[aria-pressed='true'] { background: var(--choix); border-color: var(--choix); color: var(--sur-choix); }
 
 /* ---------------------------------------------------------------- étagère : chercher, trier */
@@ -830,7 +831,7 @@ a.line:hover, button.line:hover { background: var(--sol-2); }
 .learn { margin: clamp(3rem, 6vw, 5rem) var(--gutter) 0; padding: clamp(1.4rem, 3vw, 2.2rem); background: var(--feuille); border-radius: calc(10px * var(--radius-scale)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; justify-items: start; }
 .learn > div { width: 100%; }
 .learn > div:empty { display: none; }
-.learn input { background-color: var(--champ); }
+.learn input, .learn select { background-color: var(--champ); }
 .asks li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1.6rem; padding: 0.4rem 0; }
 .asks p { flex: 0 1 auto; }
 .question { display: grid; gap: 0.5rem; justify-items: start; max-width: 40rem; }

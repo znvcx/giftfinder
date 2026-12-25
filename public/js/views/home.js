@@ -5,6 +5,7 @@ import { personForm, readPersonForm } from './person-form.js';
 import { mountInterests } from './interests.js';
 import { enrich } from '../notes.js';
 import { mountCapture } from '../capture.js';
+import { parsePhrase } from '../parse.js';
 import { rememberPeople } from '../outbox.js';
 import { feedbackButtons } from '../gifts.js';
 import { mountGroupInvites } from './groups.js';
@@ -103,23 +104,56 @@ const QUESTIONS = [
   ['dislikes', (n) => `Quel cadeau ne ferait pas plaisir à ${n} ?`, 'les bougies parfumées'],
 ];
 
-function mountQuestion(box, question) {
+function mountQuestion(box, question, people) {
   if (!question) return;
   const { person, n } = question;
   const [kind, ask, hint] = QUESTIONS[n % QUESTIONS.length];
+  const pick = people.length > 1 ? `<label class="sr" for="q-who">Pour quel proche ?</label><select id="q-who" name="who">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === person.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '';
   box.innerHTML = `<form class="question"><label class="jot-ask" for="q-text">${esc(ask(person.name))}</label>
-    <div class="question-line"><input id="q-text" name="text" maxlength="600" autocomplete="off" required placeholder="${esc(hint)}"><button class="btn">Noter</button></div>
+    <div class="question-line">${pick}<input id="q-text" name="text" maxlength="600" autocomplete="off" required placeholder="${esc(hint)}"><button class="btn">Noter</button></div>
     <button type="button" class="link" data-skip>Pas cette semaine</button></form>`;
   const form = $('form', box);
+  const { text, who } = form.elements;
+  const label = $('.jot-ask', form);
+  let manualWho = false;
+  const syncLabel = () => {
+    const target = people.find((x) => x.id === who?.value) || person;
+    label.textContent = ask(target.name);
+  };
+  if (who) {
+    who.addEventListener('change', () => {
+      manualWho = true;
+      syncLabel();
+    });
+    text.addEventListener('input', () => {
+      if (manualWho) return;
+      const detected = parsePhrase(text.value, people).who;
+      const next = detected && detected !== 'me' ? detected : person.id;
+      if (who.value !== next) {
+        who.value = next;
+        syncLabel();
+      }
+    });
+  }
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    const target = people.find((x) => x.id === who?.value) || person;
     busy($('.btn', form), async () => {
-      const { note } = await api.post(`/people/${person.id}/notes`, { kind, text: form.elements.text.value });
-      await api.del('/question').catch(() => {});
-      box.replaceChildren();
-      toast(`Ajouté aux notes sur ${person.name}.`);
+      const { note } = await api.post(`/people/${target.id}/notes`, { kind, text: text.value });
+      if (target.id === person.id) {
+        await api.del('/question').catch(() => {});
+        box.replaceChildren();
+      } else {
+        text.value = '';
+        manualWho = false;
+        if (who) {
+          who.value = person.id;
+          syncLabel();
+        }
+      }
+      toast(`Ajouté aux notes sur ${target.name}.`);
       // L'IA relit en arrière-plan ; en cas de panne, la note est déjà là.
-      api.post(`/people/${person.id}/notes/${note.id}/learn`).catch(() => {});
+      api.post(`/people/${target.id}/notes/${note.id}/learn`).catch(() => {});
     });
   });
   $('[data-skip]', form).addEventListener('click', (e) =>
@@ -288,7 +322,7 @@ export async function render(root) {
   mountGroupInvites($('[data-group-invites]', root), groupInvites, () => render(root));
   mountAsks($('[data-asks]', root), asks);
   // Une chose à la fois : la question de la semaine attend que les cadeaux offerts aient leur réponse.
-  if (!asks.length) mountQuestion($('[data-question]', root), question);
+  if (!asks.length) mountQuestion($('[data-question]', root), question, people);
   mount(mountShelf($('.shelf', root), people));
 
   $('[data-sort]', root).addEventListener('click', () => openCardSort(people, self));

@@ -3,6 +3,8 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "Dans « Mieux connaître tes proches », tu peux maintenant choisir un autre proche dans la liste ou le mentionner dans ta phrase.",
+      "Sur l’accueil, les lignes d’étagère s’arrêtent maintenant sous tes paquets au lieu de traverser toute la page.",
       "Dans la page Fêtes, plusieurs cadeaux prévus pour un même proche sont maintenant regroupés sous son nom et décalés vers la droite."
     ]
   },
