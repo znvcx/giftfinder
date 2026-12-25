@@ -27,13 +27,14 @@ export async function render(root) {
   const money = (n) => esc(amount(n, data.currency));
 
   const stateOf = (g) => (g.status === 'given' ? 'Offert' : g.mine ? STAGES[g.progress] : `${g.holder} s’en occupe`);
-  /** Une ligne par cadeau ; une seule, sans cadeau, qui mène à la recherche. */
-  const rowOf = ({ person: p, gifts, kept }) =>
-    gifts.length
-      ? gifts
-          .map((g) => `<li data-id="${g.id}">${line({ ...(g.mine ? { attr: 'data-open' } : { href: `#/p/${p.id}/ideas` }), title: esc(p.name), note: esc(g.title), state: esc(stateOf(g)), on: g.mine })}</li>`)
-          .join('')
-      : `<li>${line({ href: `#/p/${p.id}/${kept ? 'ideas' : 'find'}`, title: esc(p.name), state: kept ? plural(kept, 'idée') : 'À trouver' })}</li>`;
+  /** Une ligne pour un seul cadeau ; regroupées par proche s'il y en a plusieurs ; sans cadeau, un lien vers la recherche. */
+  const giftLine = (p, g, grouped) =>
+    `<li data-id="${g.id}">${line({ ...(g.mine ? { attr: 'data-open' } : { href: `#/p/${p.id}/ideas` }), title: esc(grouped ? g.title : p.name), ...(grouped ? {} : { note: esc(g.title) }), state: esc(stateOf(g)), on: g.mine })}</li>`;
+  const rowOf = ({ person: p, gifts, kept }) => {
+    if (!gifts.length) return `<li>${line({ href: `#/p/${p.id}/${kept ? 'ideas' : 'find'}`, title: esc(p.name), state: kept ? plural(kept, 'idée') : 'À trouver' })}</li>`;
+    if (gifts.length === 1) return giftLine(p, gifts[0], false);
+    return `<li class="line-group"><div class="line-group-head"><b>${esc(p.name)}</b><span class="line-state">${plural(gifts.length, 'cadeau', 'cadeaux')}</span></div><ul class="lines line-sub">${gifts.map((g) => giftLine(p, g, true)).join('')}</ul></li>`;
+  };
 
   /** Le cadeau, en détail : son étape, son prix, et la suite. */
   const detail = (p, g) => `<div class="detail">

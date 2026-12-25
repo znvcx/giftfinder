@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "Dans la page Fêtes, plusieurs cadeaux prévus pour un même proche sont maintenant regroupés sous son nom et décalés vers la droite."
+    ]
+  },
+  {
     "version": "0.7.2",
     "date": "2026-12-25",
     "changes": [
