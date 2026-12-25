@@ -633,7 +633,6 @@ export const CONFIG_FIELDS = [
 ];
 
 export const FIELD_MAP = new Map(CONFIG_FIELDS.map((f) => [f.key, f]));
-export const DOMAIN_MAP = new Map(CONFIG_DOMAINS.map((d) => [d.id, d]));
 
 export const DEFAULT_VALUES = Object.fromEntries(CONFIG_FIELDS.map((f) => [f.key, Array.isArray(f.default) ? [...f.default] : f.default]));
 
