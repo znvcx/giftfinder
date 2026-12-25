@@ -41,7 +41,7 @@ export const cleanText = (v, max = 500) =>
 
 /** Critères d'un cadeau, un par ligne : sans tiret de liste, ligne vide ni doublon. */
 export const criteriaLines = (v) => {
-  const lines = cleanText(v, 4000).split(/\r?\n/).map((l) => cleanText(l.replace(/^\s*[-–•*]\s+/, ''), 160)).filter(Boolean);
+  const lines = cleanText(v, 4000).split(/\r?\n/).map((l) => cleanText(l.replace(/^\s*[-–•*](?:\s+|$)/, ''), 160)).filter(Boolean);
   return lines.filter((l, i) => lines.findIndex((x) => norm(x) === norm(l)) === i).slice(0, 12);
 };
 
