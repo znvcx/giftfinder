@@ -157,6 +157,7 @@ export async function flushMail({ at = new Date(), max = PER_RUN } = {}) {
       q.run('UPDATE mail_prefs SET last_sent_at = ? WHERE user_id = ?', at.toISOString(), userId);
       sent++;
     } catch (err) {
+      console.error(`[mail] échec envoi : statut ${Number(err?.status) || 0}, lot ${ids.join(',')}`);
       q.run(`UPDATE mail_outbox SET tries = tries + 1, last_error = ? WHERE id IN (${marks})`, String(err.message).slice(0, 300), ...ids);
       if (err.status === 429 || err.status === 502) break;
     }

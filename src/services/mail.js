@@ -86,7 +86,9 @@ export async function sendMail({ to, subject, text, html = '', headers = {}, for
       signal: AbortSignal.timeout(15_000),
       redirect: 'error',
     });
-  } catch {
+  } catch (err) {
+    const reason = err.name === 'TimeoutError' ? 'délai dépassé' : err.cause?.code || err.cause?.message || err.message;
+    console.error('[mail] Mailgun injoignable :', reason);
     throw new HttpError(502, 'Mailgun ne répond pas. Réessaie dans un moment.');
   }
   const body = await res.json().catch(() => ({}));
