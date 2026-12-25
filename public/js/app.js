@@ -145,7 +145,7 @@ function openSearch() {
   if ($('.global-search')) return;
   const d = dialog(
     `<div class="global-search"><h2 class="h2">Rechercher partout</h2>
-      <div class="find">${icon('search')}<input type="search" name="q" placeholder="Un proche, une idée, une note, une taille, un objet…" autocomplete="off"></div>
+      <div class="find">${icon('search')}<input type="search" name="q" aria-label="Rechercher partout" placeholder="Un proche, une idée, une note, une taille, un objet…" autocomplete="off"></div>
       <div class="search-out" role="status"><p class="hint-text">Tape au moins 2 lettres.</p></div></div>`,
     'Rechercher partout'
   );

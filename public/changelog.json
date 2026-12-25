@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-24",
+    "date": "2026-12-25",
     "changes": [
+      "Les champs de recherche, d’import et la suppression de messages sont plus clairs avec un lecteur d’écran.",
       "Tu accèdes plus rapidement aux idées de tes proches.",
       "Tu accèdes plus vite à la liste des goûts.",
       "Tu es prévenu si la déconnexion échoue et tes notes en attente restent disponibles."

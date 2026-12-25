@@ -520,7 +520,7 @@ async function openComments(personId, gift, onCount) {
   const thread = $('[data-thread]', d);
   const paintThread = () => {
     thread.innerHTML = comments.length
-      ? `<ul class="comment-list">${comments.map((c) => `<li data-cmt="${esc(c.id)}"><div><b>${esc(c.author)}</b><p>${esc(c.text)}</p></div>${c.mine ? `<button type="button" class="icon-btn" data-cmt-del aria-label="Supprimer">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
+      ? `<ul class="comment-list">${comments.map((c) => `<li data-cmt="${esc(c.id)}"><div><b>${esc(c.author)}</b><p>${esc(c.text)}</p></div>${c.mine ? `<button type="button" class="icon-btn" data-cmt-del aria-label="Supprimer ce message">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
       : '<p class="hint-text">Aucun message pour l’instant.</p>';
     onCount(comments.length);
   };

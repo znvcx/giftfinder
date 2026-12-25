@@ -373,8 +373,8 @@ export function mountConfig(root, payload, { onSearch }) {
       `<h2 class="h2">Importer une configuration JSON</h2>
       <p class="hint-text">Choisis un fichier exporté ou colle son contenu. Les secrets masqués sont ignorés afin de ne pas écraser ceux en place.</p>
       <div class="cfg-import-body">
-        <input type="file" accept=".json,application/json" data-file>
-        <textarea rows="8" data-json placeholder='{"settings": { ... }}'></textarea>
+        <input type="file" accept=".json,application/json" data-file aria-label="Fichier JSON à importer">
+        <textarea rows="8" data-json aria-label="Contenu JSON de la configuration" placeholder='{"settings": { ... }}'></textarea>
         <div data-import-report></div>
         <div class="row">
           <button type="button" class="btn" data-validate>Valider</button>
