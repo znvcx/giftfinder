@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "Les modifications d'un profil ou d'une idée sont désormais enregistrées d'un seul bloc, sans risque de sauvegarde partielle en cas d'erreur.",
       "L’export calendrier place bien les anniversaires du 29 février (le 29 les années bissextiles, le 1er mars les autres années).",
       "La gestion des photos que tu ajoutes est simplifiée.",
       "Tu retrouves une liste de critères plus propre quand tu prépares un cadeau."

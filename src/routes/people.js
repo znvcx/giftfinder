@@ -111,23 +111,25 @@ router.get('/people/:id', (req, res) => res.json(detail(req)));
 
 router.patch('/people/:id', (req, res) => {
   const { body: b, person: p } = req;
-  if (b.name !== undefined) q.run('UPDATE people SET name = ? WHERE id = ?', validName(b.name), p.id);
-  if (b.birthday !== undefined) {
-    const birthday = validBirthday(b.birthday);
-    if (birthday !== p.birthday) moveBirthday(p, birthday);
-    q.run('UPDATE people SET birthday = ? WHERE id = ?', birthday, p.id);
-  }
-  if (b.palette !== undefined) q.run('UPDATE people SET palette = ? WHERE id = ?', clamp(Math.trunc(Number(b.palette)) || 0, 0, 7), p.id);
-  if (b.birthYear !== undefined) q.run('UPDATE people SET birth_year = ? WHERE id = ?', validBirthYear(b.birthYear), p.id);
-  if (b.specs !== undefined) {
-    const col = p.as === 'self' ? 'specs_self' : 'specs_others';
-    q.run(`UPDATE people SET ${col} = ? WHERE id = ?`, cleanText(b.specs, 1200) || null, p.id);
-  }
-  if (p.as === 'giver') {
-    if (b.relation !== undefined) q.run('UPDATE members SET relation = ? WHERE person_id = ? AND user_id = ?', validRelation(b.relation), p.id, req.user.id);
-    if (b.pinned !== undefined) q.run('UPDATE members SET pinned = ? WHERE person_id = ? AND user_id = ?', b.pinned ? 1 : 0, p.id, req.user.id);
-    if (b.ageShift !== undefined) q.run('UPDATE people SET age_shift = ? WHERE id = ?', clamp(Math.trunc(Number(b.ageShift)) || 0, -4, 4), p.id);
-  }
+  tx(() => {
+    if (b.name !== undefined) q.run('UPDATE people SET name = ? WHERE id = ?', validName(b.name), p.id);
+    if (b.birthday !== undefined) {
+      const birthday = validBirthday(b.birthday);
+      if (birthday !== p.birthday) moveBirthday(p, birthday);
+      q.run('UPDATE people SET birthday = ? WHERE id = ?', birthday, p.id);
+    }
+    if (b.palette !== undefined) q.run('UPDATE people SET palette = ? WHERE id = ?', clamp(Math.trunc(Number(b.palette)) || 0, 0, 7), p.id);
+    if (b.birthYear !== undefined) q.run('UPDATE people SET birth_year = ? WHERE id = ?', validBirthYear(b.birthYear), p.id);
+    if (b.specs !== undefined) {
+      const col = p.as === 'self' ? 'specs_self' : 'specs_others';
+      q.run(`UPDATE people SET ${col} = ? WHERE id = ?`, cleanText(b.specs, 1200) || null, p.id);
+    }
+    if (p.as === 'giver') {
+      if (b.relation !== undefined) q.run('UPDATE members SET relation = ? WHERE person_id = ? AND user_id = ?', validRelation(b.relation), p.id, req.user.id);
+      if (b.pinned !== undefined) q.run('UPDATE members SET pinned = ? WHERE person_id = ? AND user_id = ?', b.pinned ? 1 : 0, p.id, req.user.id);
+      if (b.ageShift !== undefined) q.run('UPDATE people SET age_shift = ? WHERE id = ?', clamp(Math.trunc(Number(b.ageShift)) || 0, -4, 4), p.id);
+    }
+  });
   res.json(detail(req));
 });
 
@@ -518,20 +520,24 @@ router.put('/people/:id/ideas/:idea/edit', giver, async (req, res) => {
   const parsed = await readWish(req.user, keep ? { ...req.body, url: '', price: req.body.price ?? '' } : req.body);
   const title = cleanText(parsed.title, 140).replace(/\s+/g, ' ');
   if (title.length < 2) throw new HttpError(400, 'Écris le nom de l’idée.');
-  q.run('UPDATE ideas SET title = ?, search = ? WHERE uuid = ?', title, title, before.uuid);
-  if (keep) {
-    const details = req.body.details !== undefined ? (cleanText(req.body.details, 500) || null) : before.details;
-    q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ?, details = ? WHERE uuid = ?', parsed.detail?.price ?? null, parsed.detail?.price ?? null, parsed.detail?.currency || before.currency, details, before.uuid);
-  } else if (parsed.detail) {
-    const d = parsed.detail;
-    q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, before.uuid);
-    q.run('DELETE FROM wish_images WHERE idea = ?', before.uuid);
-    if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', before.uuid, uuid().slice(0, 8), d.image.type, d.image.data);
-  } else if (req.body.url === '' && req.body.price === '') {
-    q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL WHERE uuid = ?', before.uuid);
-    q.run('DELETE FROM wish_images WHERE idea = ?', before.uuid);
-  }
-  if (req.body.criteria !== undefined) saveCriteria(req.person, before.uuid, parsed.criteria);
+  tx(() => {
+    // Relit l'idée après la lecture asynchrone du lien au cas où elle aurait été supprimée entre-temps.
+    const current = findIdea(req.person, req.params.idea);
+    q.run('UPDATE ideas SET title = ?, search = ? WHERE uuid = ?', title, title, current.uuid);
+    if (keep) {
+      const details = req.body.details !== undefined ? (cleanText(req.body.details, 500) || null) : current.details;
+      q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ?, details = ? WHERE uuid = ?', parsed.detail?.price ?? null, parsed.detail?.price ?? null, parsed.detail?.currency || current.currency, details, current.uuid);
+    } else if (parsed.detail) {
+      const d = parsed.detail;
+      q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, req.person.source, current.uuid);
+      q.run('DELETE FROM wish_images WHERE idea = ?', current.uuid);
+      if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', current.uuid, uuid().slice(0, 8), d.image.type, d.image.data);
+    } else if (req.body.url === '' && req.body.price === '') {
+      q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL WHERE uuid = ?', current.uuid);
+      q.run('DELETE FROM wish_images WHERE idea = ?', current.uuid);
+    }
+    if (req.body.criteria !== undefined) saveCriteria(req.person, current.uuid, parsed.criteria);
+  });
   res.json({ ideas: ideas(req), person: publicPerson(req.person) });
 });
 

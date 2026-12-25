@@ -1223,3 +1223,12 @@ test('moteurs de recherche : titre, description, robots, et rien d’indexable h
   assert.equal((await fetch(`${base}/api/about`)).headers.get('x-robots-tag'), 'noindex');
   assert.equal((await fetch(`${base}/nimporte`)).status, 404);
 });
+
+test('modification d’un profil : tout ou rien en cas d’erreur sur un champ', async () => {
+  const user = await account('Atomic');
+  const { person } = await user.post('/people', { name: 'Léon', relation: 'ami' });
+  const bad = await user.call('PATCH', `/people/${person.id}`, { name: 'Léonard', birthday: '99-99' });
+  assert.equal(bad.status, 400);
+  const { person: after } = await user.get(`/people/${person.id}`);
+  assert.equal(after.name, 'Léon');
+});
