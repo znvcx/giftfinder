@@ -99,14 +99,20 @@ function nextDay(iso) {
   return icsDate(d.toISOString().slice(0, 10));
 }
 
-function vevent({ uid, summary, date, recurring, description }) {
+const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+function birthdayIso(mmdd, year) {
+  if (mmdd === '02-29' && !isLeapYear(year)) return `${year}-03-01`;
+  return `${year}-${mmdd}`;
+}
+
+function vevent({ uid, summary, date, recurring, rrule, description }) {
   const lines = [
     'BEGIN:VEVENT',
     `UID:${uid}@giftfinder`,
     `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`,
     `DTSTART;VALUE=DATE:${icsDate(date)}`,
     `DTEND;VALUE=DATE:${nextDay(date)}`,
-    ...(recurring ? ['RRULE:FREQ=YEARLY'] : []),
+    ...(rrule ? [`RRULE:${rrule}`] : recurring ? ['RRULE:FREQ=YEARLY'] : []),
     `SUMMARY:${icsEsc(summary)}`,
     ...(description ? [`DESCRIPTION:${icsEsc(description)}`] : []),
     'BEGIN:VALARM',
@@ -124,17 +130,33 @@ function vevent({ uid, summary, date, recurring, description }) {
   return lines.join('\r\n');
 }
 
-export function buildIcs(user) {
-  const year = new Date().getFullYear();
+export function buildIcs(user, today = new Date()) {
+  const year = today.getFullYear();
   const events = [
     vevent({ uid: `noel-${user.uuid}`, summary: 'Noël (cadeaux)', date: `${year}-12-25`, recurring: true, description: 'Pense à vérifier tes cadeaux sur GiftFinder.' }),
   ];
   const people = q.all('SELECT p.uuid, p.name, p.birthday FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND p.birthday IS NOT NULL', user.id);
   for (const p of people) {
-    events.push(vevent({ uid: `bday-${p.uuid}`, summary: `Anniversaire de ${p.name}`, date: `${year}-${p.birthday}`, recurring: true, description: `Prépare le cadeau de ${p.name} sur GiftFinder.` }));
+    const isFeb29 = p.birthday === '02-29';
+    events.push(vevent({
+      uid: `bday-${p.uuid}`,
+      summary: `Anniversaire de ${p.name}`,
+      date: birthdayIso(p.birthday, year),
+      recurring: true,
+      rrule: isFeb29 ? 'FREQ=YEARLY;BYYEARDAY=60' : undefined,
+      description: `Prépare le cadeau de ${p.name} sur GiftFinder.`,
+    }));
   }
   for (const e of listCustomEvents(user)) {
-    events.push(vevent({ uid: `custom-${e.id}`, summary: e.person ? `${e.title} (${e.person.name})` : e.title, date: e.date, recurring: e.recurring, description: 'Fête ajoutée dans GiftFinder.' }));
+    const isFeb29 = e.recurring && e.date.slice(5) === '02-29';
+    events.push(vevent({
+      uid: `custom-${e.id}`,
+      summary: e.person ? `${e.title} (${e.person.name})` : e.title,
+      date: e.date,
+      recurring: e.recurring,
+      rrule: isFeb29 ? 'FREQ=YEARLY;BYYEARDAY=60' : undefined,
+      description: 'Fête ajoutée dans GiftFinder.',
+    }));
   }
   return [
     'BEGIN:VCALENDAR',

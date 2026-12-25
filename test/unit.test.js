@@ -411,3 +411,17 @@ test('pondération temporelle : un goût récent pèse plus qu’un goût ancien
   const oldW = tasteWeight('self', null, ago(400), nowMs);
   assert.ok(recentW > oldW, `récent (${recentW}) > ancien (${oldW})`);
 });
+
+test('export calendrier : anniversaire du 29 février (année commune et bissextile)', async () => {
+  const { q } = await import('../src/db/index.js');
+  const { buildIcs } = await import('../src/services/events.js');
+  q.run('INSERT INTO people (id, uuid, name, birthday) VALUES (2, ?, ?, ?)', 'p-bissextile', 'Léo', '02-29');
+  q.run('INSERT INTO members (person_id, user_id, relation, role) VALUES (2, 1, ?, ?)', 'ami', 'owner');
+
+  const ics2026 = buildIcs({ id: 1, uuid: 'u1' }, new Date(2026, 5, 1));
+  assert.match(ics2026, /UID:bday-p-bissextile@giftfinder[\s\S]*?DTSTART;VALUE=DATE:20260301\r\nDTEND;VALUE=DATE:20260302\r\nRRULE:FREQ=YEARLY;BYYEARDAY=60/);
+  assert.doesNotMatch(ics2026, /20260229/);
+
+  const ics2028 = buildIcs({ id: 1, uuid: 'u1' }, new Date(2028, 5, 1));
+  assert.match(ics2028, /UID:bday-p-bissextile@giftfinder[\s\S]*?DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280301\r\nRRULE:FREQ=YEARLY;BYYEARDAY=60/);
+});
