@@ -3,6 +3,8 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "L’application refuse de démarrer si le secret de chiffrement est vide, avec un message clair.",
+      "L’application ferme désormais proprement la base de données lorsqu’elle s’arrête.",
       "La documentation des familles de goûts reflète désormais le catalogue actuel.",
       "Les erreurs d'envoi d'e-mails sont maintenant mieux enregistrées pour faciliter le diagnostic en cas de panne.",
       "Les modifications d'un profil ou d'une idée sont désormais enregistrées d'un seul bloc, sans risque de sauvegarde partielle en cas d'erreur.",
