@@ -4,7 +4,7 @@ import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { publicPerson } from '../services/people.js';
-import { addPhoto, photosByOwner, getPhoto, deletePhoto } from '../services/photos.js';
+import { addPhoto, photosByOwner, getPhoto, deletePhoto, deletePhotosFor } from '../services/photos.js';
 import { NOTE_KINDS, learnLocally, learnWithAI } from '../services/learn.js';
 import { withPerson, refOf, validIsoDate, aiLimit } from './people-helpers.js';
 
@@ -113,8 +113,10 @@ router.delete('/people/:id/notes/:note/learned/:what', (req, res) => {
   const x = learned.find((l) => l.id === req.params.what);
   if (x) {
     tx(() => {
-      if (x.type === 'own') q.run('DELETE FROM belongings WHERE uuid = ? AND person_id = ?', x.id, p.id);
-      else q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, x.id, p.source);
+      if (x.type === 'own') {
+        q.run('DELETE FROM belongings WHERE uuid = ? AND person_id = ?', x.id, p.id);
+        deletePhotosFor(p.id, 'belonging', x.id);
+      } else q.run('DELETE FROM interests WHERE person_id = ? AND topic = ? AND source = ?', p.id, x.id, p.source);
       if (x.id.startsWith('c:')) q.run('DELETE FROM custom_topics WHERE uuid = ? AND person_id = ? AND source = ?', x.id.slice(2), p.id, p.source);
       q.run('UPDATE notes SET learned = ? WHERE uuid = ?', JSON.stringify(learned.filter((l) => l !== x)), note.uuid);
     });
@@ -123,6 +125,10 @@ router.delete('/people/:id/notes/:note/learned/:what', (req, res) => {
 });
 
 router.delete('/people/:id/notes/:note', (req, res) => {
-  q.run('DELETE FROM notes WHERE uuid = ?', ownNote(req).uuid);
+  const note = ownNote(req);
+  tx(() => {
+    q.run('DELETE FROM notes WHERE uuid = ?', note.uuid);
+    deletePhotosFor(req.person.id, 'note', note.uuid);
+  });
   res.json({ ok: true });
 });

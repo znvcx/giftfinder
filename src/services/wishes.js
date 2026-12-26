@@ -5,6 +5,7 @@
 import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, criteriaLines, norm } from '../lib/util.js';
 import { addBelonging } from './learn.js';
+import { deletePhotosFor } from './photos.js';
 import { ideaSeen } from './people.js';
 import { inferLocally } from './clues.js';
 import { cleanUrl, looksLikeUrl, parsePrice, readLink, siteOf } from './links.js';
@@ -164,7 +165,10 @@ export function dropWish(p, user, id, have) {
   const w = ownWish(p, id);
   tx(() => {
     if (w.status === 'reserved' || w.status === 'given') q.run('UPDATE ideas SET withdrawn = 1 WHERE uuid = ?', w.uuid);
-    else q.run('DELETE FROM ideas WHERE uuid = ?', w.uuid);
+    else {
+      q.run('DELETE FROM ideas WHERE uuid = ?', w.uuid);
+      deletePhotosFor(p.id, 'idea', w.uuid);
+    }
     if (have) addBelonging(p, user.id, w.title, null, { read: !!w.read });
   });
 }

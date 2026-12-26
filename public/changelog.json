@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Les photos jointes à une note, une demande ou un objet sont désormais bien nettoyées quand tu supprimes l'élément.",
       "Nettoyage interne pour garder l'application légère et facile à faire évoluer.",
       "Les vérifications internes sur les liens ajoutés à tes cadeaux sont encore plus fiables.",
       "La confidentialité des prénoms est renforcée lorsque tu demandes à l'IA de préciser les goûts d'un proche.",

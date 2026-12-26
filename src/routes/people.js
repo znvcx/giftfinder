@@ -8,7 +8,7 @@ import { access, tastes, publicPerson, publicPeople, daysUntil } from '../servic
 import { answerCard, undoCard } from '../services/cards.js';
 import { createPerson, ensureSelf, leavePerson, mergeProfiles } from '../services/circle.js';
 import { listGroups, pendingGroupInvites, addPersonToGroup } from '../services/groups.js';
-import { photosByOwner } from '../services/photos.js';
+import { photosByOwner, deletePhotosFor } from '../services/photos.js';
 import { listCustomEvents } from '../services/events.js';
 import { nextCards } from '../services/discover.js';
 import { setTaste, editTaste, dropTaste, revalidateTaste, addCustom, addInterest, addBelonging, refineTopic } from '../services/learn.js';
@@ -234,8 +234,11 @@ router.post('/people/:id/belongings', (req, res) => {
   res.status(201).json({ belongings: belongings(req.person), learned, person: publicPerson(req.person) });
 });
 router.delete('/people/:id/belongings/:item', (req, res) => {
-  const r = q.run('DELETE FROM belongings WHERE uuid = ? AND person_id = ? AND source = ?', req.params.item, req.person.id, req.person.source);
-  if (!r.changes) throw new HttpError(404, 'Objet introuvable, ou noté par la personne elle-même.');
+  tx(() => {
+    const r = q.run('DELETE FROM belongings WHERE uuid = ? AND person_id = ? AND source = ?', req.params.item, req.person.id, req.person.source);
+    if (!r.changes) throw new HttpError(404, 'Objet introuvable, ou noté par la personne elle-même.');
+    deletePhotosFor(req.person.id, 'belonging', req.params.item);
+  });
   res.json({ belongings: belongings(req.person) });
 });
 

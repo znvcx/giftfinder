@@ -76,3 +76,8 @@ export function deletePhoto(p, userId, photoId) {
   if (row.author_id !== userId && p.as !== 'giver') throw new HttpError(403, 'Tu ne peux pas supprimer cette photo.');
   q.run('DELETE FROM photos WHERE uuid = ?', row.uuid);
 }
+
+/** Supprime toutes les photos jointes à un élément supprimé (note, idée ou objet possédé). */
+export function deletePhotosFor(personId, ownerKind, ownerId) {
+  q.run('DELETE FROM photos WHERE person_id = ? AND owner_kind = ? AND owner_id = ?', personId, ownerKind, String(ownerId));
+}

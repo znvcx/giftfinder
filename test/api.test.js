@@ -863,6 +863,17 @@ test('nouvelles fonctions : repères, année de naissance, notes modifiées/épi
   const { notes } = await camille.get(`${u}/notes`);
   assert.equal(notes[0].photos.length, 1);
 
+  // Supprimer une note ou un objet possédé supprime aussi ses photos jointes
+  const { note: tempNote } = await camille.post(`${u}/notes`, { kind: 'other', text: 'Note éphémère' });
+  const { photo: tempNotePhoto } = await camille.post(`${u}/photos`, { ownerKind: 'note', ownerId: tempNote.id, dataUrl: png });
+  await camille.del(`${u}/notes/${tempNote.id}`);
+  assert.equal((await camille.call('GET', `${u}/photos/${tempNotePhoto.id}`)).status, 404);
+  const { belongings } = await camille.post(`${u}/belongings`, { label: 'Écharpe rouge' });
+  const scarf = belongings.find((b) => b.label === 'Écharpe rouge');
+  const { photo: scarfPhoto } = await camille.post(`${u}/photos`, { ownerKind: 'belonging', ownerId: scarf.id, dataUrl: png });
+  await camille.del(`${u}/belongings/${scarf.id}`);
+  assert.equal((await camille.call('GET', `${u}/photos/${scarfPhoto.id}`)).status, 404);
+
   // Idée personnelle avec lien, prix et édition
   const { id: ideaId, ideas } = await camille.post(`${u}/ideas/own`, { title: 'Trottinette', url: 'https://exemple.org/trot', price: '89', criteria: 'Pliable' });
   const created = ideas.find((i) => i.id === ideaId);
