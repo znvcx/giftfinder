@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Les vérifications internes sur les liens ajoutés à tes cadeaux sont encore plus fiables.",
       "La confidentialité des prénoms est renforcée lorsque tu demandes à l'IA de préciser les goûts d'un proche.",
       "L'écran hors ligne ne t'affiche plus d'erreurs répétées en attendant le retour du réseau et gère mieux la reconnexion.",
       "La navigation au clavier et au lecteur d’écran dans le graphique des goûts est plus accessible.",

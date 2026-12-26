@@ -427,3 +427,34 @@ test('export calendrier : anniversaire du 29 février (année commune et bissext
   const ics2028 = buildIcs({ id: 1, uuid: 'u1' }, new Date(2028, 5, 1));
   assert.match(ics2028, /UID:bday-p-bissextile@giftfinder[\s\S]*?DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280301\r\nRRULE:FREQ=YEARLY;BYYEARDAY=60/);
 });
+
+test('protection SSRF : détection des IP privées et validation des URL publiques', async () => {
+  const { isPrivateIp, assertPublicUrl } = await import('../src/lib/net.js');
+
+  for (const ip of [
+    '0.0.0.0', '10.0.0.1', '100.64.0.1', '127.0.0.1', '169.254.169.254',
+    '172.16.0.1', '192.168.1.1', '224.0.0.1',
+    '::', '::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:169.254.169.254',
+    '64:ff9b::1.2.3.4', '2001::1', '2002:7f00:1::', 'fc00::1', 'fd12:3456::1', 'fe80::1',
+    'pas-une-ip', '',
+  ]) {
+    assert.equal(isPrivateIp(ip), true, `${ip} devrait être bloquée`);
+  }
+
+  for (const ip of ['1.1.1.1', '8.8.8.8', '93.184.216.34', '172.32.0.1', '192.169.0.1', '2606:4700:4700::1111']) {
+    assert.equal(isPrivateIp(ip), false, `${ip} devrait être autorisée`);
+  }
+
+  await assert.rejects(assertPublicUrl('not a url', false), { status: 400 });
+  await assert.rejects(assertPublicUrl('ftp://exemple.org/f', false), { status: 400 });
+  await assert.rejects(assertPublicUrl('http://127.0.0.1/api', false), { status: 400, message: /réseau local/ });
+  await assert.rejects(assertPublicUrl('https://127.0.0.1/api', false), { status: 400, message: /réseau local/ });
+  await assert.rejects(assertPublicUrl('https://[::1]/api', false), { status: 400, message: /réseau local/ });
+  await assert.rejects(assertPublicUrl('https://[::ffff:127.0.0.1]/api', false), { status: 400, message: /réseau local/ });
+  await assert.rejects(assertPublicUrl('http://8.8.8.8/', false), { status: 400, message: /https:\/\// });
+
+  const ok = await assertPublicUrl('https://8.8.8.8/dns-query', false);
+  assert.equal(ok.href, 'https://8.8.8.8/dns-query');
+  const localAllowed = await assertPublicUrl('http://127.0.0.1:8080/v1', true);
+  assert.equal(localAllowed.href, 'http://127.0.0.1:8080/v1');
+});
