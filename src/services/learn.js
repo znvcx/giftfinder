@@ -325,7 +325,7 @@ export async function refineTopic(p, user, node) {
   const known = [...tastes(p).values()].filter((x) => x.parent === node.id).map((x) => x.label);
   const data = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'refine' }, {
     system: `Tu aides à préciser les goûts d'une personne pour mieux choisir ses cadeaux. On te donne un goût ; tu proposes dix façons plus précises de l'aimer, variées et concrètes : sous-genres, créateurs, marques, séries, disciplines. Trois mots au plus chacune, en français, sans doublon avec la liste connue. Uniquement des choses qui existent.\nRéponds uniquement en JSON : {"labels":["..."]}`,
-    prompt: `Goût : ${pathOf(node.id).join(' > ')}\nDéjà connus : ${[...node.children.map((c) => c.label), ...known.map((k) => promptText(k, 60))].join(', ') || 'aucun'}`,
+    prompt: `Goût : ${pathOf(node.id).join(' > ')}\nDéjà connus : ${[...node.children.map((c) => c.label), ...known.map((k) => promptText(anonymise(k, p.name), 60))].join(', ') || 'aucun'}`,
     schema: REFINE_SCHEMA,
     maxTokens: 500,
   });
