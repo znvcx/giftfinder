@@ -9,7 +9,8 @@ import { tastes, ageOf, eventsOf, RELATION_HINT, ideaSeen } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
 import { sameThing } from './match.js';
-import { FEEDBACK, REASONS, defaultEvent, sharesOf, secretOf } from './gifts.js';
+import { FEEDBACK, REASONS, defaultEvent, ideaSql, sharesOf, secretOf } from './gifts.js';
+import { photosByOwner } from './photos.js';
 
 /** « Plutôt comme ça » : ce qu'on demande à la place d'une proposition. */
 const TWEAKS = {
@@ -18,7 +19,10 @@ const TWEAKS = {
   together: 'à faire ou à vivre ensemble, avec celui ou celle qui offre',
 };
 
+export const TWEAKS_LABELS = { price: 'Moins cher', plain: 'Plus original', together: 'À faire ensemble' };
+
 export const KINDS = { objet: 'un objet', experience: 'une expérience à vivre', maison: 'fait maison' };
+export const KINDS_LABELS = { objet: 'Un objet', experience: 'Une expérience', maison: 'Fait maison' };
 
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const IDEA_FIELDS = {
@@ -401,4 +405,24 @@ export function publicIdea(row, userId, meta = null) {
     // Le prix payé et le brouillon du mot ne regardent que la personne qui offre.
     ...(row.holder_id === userId ? { paid: row.paid, card: row.card } : {}),
   };
+}
+
+/** Liste les idées et demandes visibles pour un donneur sur la fiche d'une personne. */
+export function listIdeas(person, userId) {
+  const rows = q.all(
+    `${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) AND ${ideaSeen()} ORDER BY i.created_at DESC, i.rowid`,
+    person.id, userId, userId
+  );
+  if (!rows.length) return [];
+  const photos = photosByOwner(person, 'idea');
+  const commentCounts = new Map(q.all('SELECT idea, COUNT(*) AS n FROM idea_comments WHERE person_id = ? GROUP BY idea', person.id).map((r) => [r.idea, r.n]));
+  const pubClaims = new Map(q.all('SELECT c.idea, c.claimer_name, c.claimed_at FROM public_wish_claims c JOIN ideas i ON i.uuid = c.idea WHERE i.person_id = ?', person.id).map((r) => [r.idea, { name: r.claimer_name || null, at: r.claimed_at }]));
+  const shares = new Map();
+  for (const s of q.all('SELECT s.idea, s.amount, s.paid, s.user_id, u.uuid, u.name FROM gift_shares s JOIN ideas i ON i.uuid = s.idea JOIN users u ON u.id = s.user_id WHERE i.person_id = ? ORDER BY s.rowid', person.id)) {
+    let list = shares.get(s.idea);
+    if (!list) shares.set(s.idea, (list = []));
+    list.push({ userId: s.uuid, name: s.name, amount: s.amount, paid: !!s.paid, me: s.user_id === userId });
+  }
+  const meta = { photos, commentCounts, pubClaims, shares };
+  return rows.map((i) => publicIdea(i, userId, meta));
 }

@@ -13,7 +13,10 @@ import { uuid } from '../db/index.js';
 const STATUSES = ['new', 'kept', 'reserved', 'given', 'dismissed', 'owned'];
 const PROGRESS = ['chosen', 'bought', 'wrapped'];
 export const REASONS = { price: 'trop cher', style: 'pas son style', plain: 'trop banal', seen: 'déjà vu' };
+export const REASONS_LABELS = { price: 'Trop cher', style: 'Pas son style', plain: 'Trop banal', seen: 'Déjà vu' };
 export const FEEDBACK = { love: 'coup de cœur', good: 'bien accueilli', meh: 'accueil tiède', swapped: 'échangé', unknown: 'accueil inconnu' };
+export const FEEDBACK_LABELS = { love: 'Coup de cœur', good: 'Bien', meh: 'Bof', swapped: 'Échangé' };
+export const STAGES_LABELS = { chosen: 'Choisi', bought: 'Acheté', wrapped: 'Emballé' };
 const oneOf = (list, v, what) => {
   if (!list.includes(v)) throw new HttpError(400, `${what} invalide.`);
   return v;

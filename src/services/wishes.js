@@ -47,11 +47,17 @@ export async function readWish(user, b) {
   };
 }
 
-function saveDetail(p, id, d) {
+export function saveDetail(p, id, d) {
   if (!d) return;
   q.run('UPDATE ideas SET url = ?, site = ?, details = ?, price_min = ?, price_max = ?, currency = ?, detail_by = ? WHERE uuid = ?', d.url, d.site, d.details, d.price, d.price, d.currency, p.source, id);
   q.run('DELETE FROM wish_images WHERE idea = ?', id);
   if (d.image) q.run('INSERT INTO wish_images (idea, version, type, data) VALUES (?, ?, ?, ?)', id, uuid().slice(0, 8), d.image.type, d.image.data);
+}
+
+/** Efface le lien, le prix, la description et l'image enregistrés pour une idée ou une demande. */
+export function clearDetail(id, { clearAuthor = false } = {}) {
+  q.run(`UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL${clearAuthor ? ', detail_by = NULL' : ''} WHERE uuid = ?`, id);
+  q.run('DELETE FROM wish_images WHERE idea = ?', id);
 }
 
 /** Chacun écrit de son côté : les critères d'un proche montreraient à la personne qu'il pense à ce cadeau. */
@@ -145,10 +151,7 @@ export async function editWish(p, user, id, b) {
       q.run('UPDATE ideas SET price_min = ?, price_max = ?, currency = ?, details = ? WHERE uuid = ?', detail?.price ?? null, detail?.price ?? null, detail?.currency || w.currency, details, w.uuid);
     } else if (detail) saveDetail(p, w.uuid, detail);
     // Champs vidés : seulement les siens. Le lien trouvé par un proche reste, sans qu'elle le sache.
-    else if (w.detail_by === 'self') {
-      q.run('UPDATE ideas SET url = NULL, site = NULL, details = NULL, price_min = NULL, price_max = NULL, detail_by = NULL WHERE uuid = ?', w.uuid);
-      q.run('DELETE FROM wish_images WHERE idea = ?', w.uuid);
-    }
+    else if (w.detail_by === 'self') clearDetail(w.uuid, { clearAuthor: true });
     saveCriteria(p, w.uuid, criteria);
     if (title === w.title) return [];
     q.run('UPDATE ideas SET title = ?, search = ?, read = 0 WHERE uuid = ?', title, title, w.uuid);
