@@ -134,7 +134,7 @@ export function renderTasteChart(box, { tree, tastes, activeCat, self, onSelect 
       <span class="tp-title">Profil des goûts</span>
       ${hasAny ? `<span class="tp-count">${plural(items.filter((x) => x.score > 0).length, 'famille', 'familles')}</span>` : ''}
     </div>
-    <svg class="tp-svg" viewBox="0 0 ${SIZE} ${SIZE}" aria-hidden="true">
+    <svg class="tp-svg" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-label="Profil des goûts">
       <defs>
         <radialGradient id="${gid}" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="var(--coeur)" stop-opacity="0.48"/>
@@ -142,9 +142,12 @@ export function renderTasteChart(box, { tree, tastes, activeCat, self, onSelect 
           <stop offset="100%" stop-color="var(--action)" stop-opacity="0.26"/>
         </radialGradient>
       </defs>
-      ${rings}${spokes}${blob}
-      <circle cx="${CX}" cy="${CY}" r="2.2" fill="var(--encre-2)" opacity="0.4"/>
-      ${nodes}${axes}
+      <g aria-hidden="true">
+        ${rings}${spokes}${blob}
+        <circle cx="${CX}" cy="${CY}" r="2.2" fill="var(--encre-2)" opacity="0.4"/>
+        ${nodes}
+      </g>
+      ${axes}
     </svg>
     <figcaption class="tp-note">${defaultNote}</figcaption>`;
 

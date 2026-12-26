@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "La navigation au clavier et au lecteur d’écran dans le graphique des goûts est plus accessible.",
       "L'écran d'accueil se charge plus vite quand tu as beaucoup de proches.",
       "Ta liste de courses affiche maintenant le prix payé même quand aucun budget n'avait été estimé au départ.",
       "Un lien de partage de liste de souhaits devient inactif dès que la personne qui l'a créé quitte le profil concerné."
