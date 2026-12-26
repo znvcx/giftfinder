@@ -93,21 +93,10 @@ export function requireGiver(p) {
  * Goûts retenus : Map(id → { id, label, path, root, level, source, custom }).
  * Quand la personne et un proche ne disent pas la même chose, la personne a raison.
  */
-export function tastes(p) {
-  const only = p.as === 'self' ? " AND i.source = 'self'" : '';
-  const customsOnly = p.as === 'self' ? " AND source = 'self'" : '';
-  const customs = new Map(q.all(`SELECT * FROM custom_topics WHERE person_id = ?${customsOnly}`, p.id).map((c) => [`c:${c.uuid}`, c]));
-  const rows = q.all(
-    `SELECT i.topic, i.source, i.level, i.updated_at, m.relation
-     FROM interests i
-     LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
-     WHERE i.person_id = ?${only}
-     ORDER BY i.source = 'self'`,
-    p.id
-  );
+function buildTastes(customRows, interestRows, nowMs = Date.now()) {
+  const customs = new Map(customRows.map((c) => [`c:${c.uuid}`, c]));
   const out = new Map();
-  const nowMs = Date.now();
-  for (const r of rows) {
+  for (const r of interestRows) {
     const c = customs.get(r.topic);
     const node = TOPICS.get(c ? c.parent : r.topic);
     if (!node) continue;
@@ -134,6 +123,21 @@ export function tastes(p) {
     });
   }
   return out;
+}
+
+export function tastes(p) {
+  const only = p.as === 'self' ? " AND i.source = 'self'" : '';
+  const customsOnly = p.as === 'self' ? " AND source = 'self'" : '';
+  const customRows = q.all(`SELECT * FROM custom_topics WHERE person_id = ?${customsOnly}`, p.id);
+  const interestRows = q.all(
+    `SELECT i.topic, i.source, i.level, i.updated_at, m.relation
+     FROM interests i
+     LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
+     WHERE i.person_id = ?${only}
+     ORDER BY i.source = 'self'`,
+    p.id
+  );
+  return buildTastes(customRows, interestRows);
 }
 
 /** Poids des goûts par grande famille : c'est ce qui imprime le papier cadeau. */
@@ -214,7 +218,7 @@ export function estimateAge(t, relations = [], shift = 0) {
 }
 
 export const relationsOf = (personId) => q.all('SELECT relation FROM members WHERE person_id = ?', personId).map((r) => r.relation);
-export function ageOf(p, t = tastes(p)) {
+export function ageOf(p, t = tastes(p), relations = null) {
   if (p.as === 'giver' && p.birth_year) {
     const now = new Date();
     let age = now.getFullYear() - p.birth_year;
@@ -234,7 +238,7 @@ export function ageOf(p, t = tastes(p)) {
       adultOk: age >= 18,
     };
   }
-  return estimateAge(t, p.as === 'self' ? [] : relationsOf(p.id), p.as === 'self' ? 0 : p.age_shift);
+  return estimateAge(t, p.as === 'self' ? [] : (relations ?? relationsOf(p.id)), p.as === 'self' ? 0 : p.age_shift);
 }
 
 // ---------------------------------------------------------------- occasions
@@ -272,8 +276,7 @@ export function eventsOf(p, { past = false, today = new Date() } = {}) {
   return out.sort((a, b) => a.in - b.in);
 }
 
-/** Ce que l'interface affiche d'une personne. */
-export function publicPerson(p, t = tastes(p)) {
+function formatPublicPerson(p, t, preloaded = null) {
   const likes = [...t.values()].filter((x) => x.level > 0);
   const out = {
     id: p.uuid,
@@ -291,8 +294,8 @@ export function publicPerson(p, t = tastes(p)) {
     out.birthYear = p.birth_year || null;
   }
   if (p.as === 'giver') {
-    const { adultOk, ...age } = ageOf(p, t);
-    const n = Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') AND ${ideaSeen()} GROUP BY s`, p.id, p.viewer).map((r) => [r.s, r.n]));
+    const { adultOk, ...age } = ageOf(p, t, preloaded?.relations ?? null);
+    const n = preloaded?.statusCounts || Object.fromEntries(q.all(`SELECT CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND NOT (withdrawn = 1 AND status = 'kept') AND ${ideaSeen()} GROUP BY s`, p.id, p.viewer).map((r) => [r.s, r.n]));
     Object.assign(out, {
       relation: p.relation,
       relationLabel: RELATIONS[p.relation] || '',
@@ -308,10 +311,97 @@ export function publicPerson(p, t = tastes(p)) {
       reserved: n.reserved || 0,
     });
     // gifts : cadeaux prévus ou déjà offerts pour cette fête précise.
-    const ready = Object.fromEntries(q.all(`SELECT event, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') AND ${ideaSeen()} GROUP BY event`, p.id, p.viewer).map((r) => [r.event, r.n]));
+    const ready = preloaded?.readyCounts || Object.fromEntries(q.all(`SELECT event, COUNT(*) AS n FROM ideas i WHERE person_id = ? AND event IS NOT NULL AND status IN ('reserved', 'given') AND ${ideaSeen()} GROUP BY event`, p.id, p.viewer).map((r) => [r.event, r.n]));
     // recent : fêtes du mois écoulé, pour un cadeau offert en retard.
     out.recent = eventsOf(p, { past: true }).filter((e) => e.in < 0);
     out.events = eventsOf(p).map((e) => ({ ...e, gifts: ready[e.event] || 0 }));
+  }
+  return out;
+}
+
+/** Ce que l'interface affiche d'une personne. */
+export function publicPerson(p, t = tastes(p)) {
+  return formatPublicPerson(p, t);
+}
+
+function groupByPerson(rows, keyFn, valFn) {
+  const map = new Map();
+  for (const r of rows) {
+    let list = map.get(r.person_id);
+    if (!list) {
+      list = [];
+      map.set(r.person_id, list);
+    }
+    if (keyFn) list.push([keyFn(r), valFn(r)]);
+    else list.push(valFn ? valFn(r) : r);
+  }
+  return map;
+}
+
+/** Version groupée de publicPerson pour l'accueil : 5 requêtes par lot de 200 profils au lieu de 5 par proche. */
+function publicPeopleBatch(rows, viewerId, nowMs) {
+  const ids = rows.map((p) => p.id);
+  const ph = ids.map(() => '?').join(',');
+  const customsByPerson = groupByPerson(q.all(`SELECT * FROM custom_topics WHERE person_id IN (${ph})`, ...ids));
+  const interestsByPerson = groupByPerson(
+    q.all(
+      `SELECT i.person_id, i.topic, i.source, i.level, i.updated_at, m.relation
+       FROM interests i
+       LEFT JOIN members m ON m.person_id = i.person_id AND m.user_id = i.author_id
+       WHERE i.person_id IN (${ph})
+       ORDER BY i.source = 'self'`,
+      ...ids
+    )
+  );
+  const needRelIds = rows.filter((p) => !p.birth_year).map((p) => p.id);
+  const relationsByPerson = needRelIds.length
+    ? groupByPerson(
+        q.all(`SELECT person_id, relation FROM members WHERE person_id IN (${needRelIds.map(() => '?').join(',')})`, ...needRelIds),
+        null,
+        (r) => r.relation
+      )
+    : new Map();
+  const statusByPerson = groupByPerson(
+    q.all(
+      `SELECT i.person_id, CASE WHEN wished IS NOT NULL AND status = 'kept' THEN 'wish' ELSE status END AS s, COUNT(*) AS n
+       FROM ideas i
+       WHERE i.person_id IN (${ph}) AND NOT (withdrawn = 1 AND status = 'kept') AND ${ideaSeen()}
+       GROUP BY i.person_id, s`,
+      ...ids,
+      viewerId
+    ),
+    (r) => r.s,
+    (r) => r.n
+  );
+  const readyByPerson = groupByPerson(
+    q.all(
+      `SELECT i.person_id, i.event, COUNT(*) AS n
+       FROM ideas i
+       WHERE i.person_id IN (${ph}) AND i.event IS NOT NULL AND status IN ('reserved', 'given') AND ${ideaSeen()}
+       GROUP BY i.person_id, i.event`,
+      ...ids,
+      viewerId
+    ),
+    (r) => r.event,
+    (r) => r.n
+  );
+  return rows.map((row) => {
+    const p = { ...row, as: 'giver', source: 'others', viewer: viewerId };
+    const t = buildTastes(customsByPerson.get(p.id) || [], interestsByPerson.get(p.id) || [], nowMs);
+    return formatPublicPerson(p, t, {
+      relations: relationsByPerson.get(p.id) || [],
+      statusCounts: Object.fromEntries(statusByPerson.get(p.id) || []),
+      readyCounts: Object.fromEntries(readyByPerson.get(p.id) || []),
+    });
+  });
+}
+
+export function publicPeople(rows, viewerId) {
+  if (!rows.length) return [];
+  const nowMs = Date.now();
+  const out = [];
+  for (let i = 0; i < rows.length; i += 200) {
+    out.push(...publicPeopleBatch(rows.slice(i, i + 200), viewerId, nowMs));
   }
   return out;
 }

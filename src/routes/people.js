@@ -4,7 +4,7 @@ import { q, tx } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { ITEM_BY_ID } from '../data/catalogue.js';
-import { access, tastes, publicPerson, daysUntil } from '../services/people.js';
+import { access, tastes, publicPerson, publicPeople, daysUntil } from '../services/people.js';
 import { answerCard, undoCard } from '../services/cards.js';
 import { createPerson, ensureSelf, leavePerson, mergeProfiles } from '../services/circle.js';
 import { listGroups, pendingGroupInvites, addPersonToGroup } from '../services/groups.js';
@@ -30,7 +30,8 @@ withPerson(router);
 // ---------------------------------------------------------------- accueil
 
 router.get('/home', (req, res) => {
-  const people = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id).map((p) => publicPerson({ ...p, as: 'giver', source: 'others', viewer: req.user.id }));
+  const rows = q.all('SELECT p.*, m.relation, m.role, m.pinned FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? ORDER BY m.pinned DESC, p.created_at', req.user.id);
+  const people = publicPeople(rows, req.user.id);
   const me = { ...ensureSelf(req.user), as: 'self', source: 'self' };
   const followed = !!q.one('SELECT 1 FROM members WHERE person_id = ?', me.id);
   res.json({
