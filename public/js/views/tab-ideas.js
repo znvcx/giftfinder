@@ -1,7 +1,7 @@
 // « Cadeaux » : une liste courte. Toucher un cadeau ouvre son détail. La recherche d'idées a sa propre page (#/p/ID/find).
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, $$, amount, money, toast, busy, agoDate, confirmBox, dialog, fold, keepFolds, line, listWords, menuItem, plural, sheet } from '../ui.js';
+import { esc, icon, $, $$, amount, money, toast, busy, agoDate, confirmBox, dialog, fold, keepFolds, line, listWords, menuItem, sheet } from '../ui.js';
 import { tellLearned } from '../notes.js';
 import { wishFields, bindWish, wishPicture, wishLink, criteriaList, editCriteria } from '../wish.js';
 import { paper, bow } from '../paper.js';

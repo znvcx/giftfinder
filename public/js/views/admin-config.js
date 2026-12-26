@@ -3,7 +3,7 @@
 // Le menu et les emplacements ([data-fields], [data-history], [data-savebar]) viennent de admin.js.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, icon, $, $$, busy, toast, toastError, dialog, confirmBox, agoDate, plural } from '../ui.js';
+import { esc, icon, $, $$, busy, toast, dialog, confirmBox, agoDate, plural } from '../ui.js';
 import { applyRuntimeConfig, setPreviewConfig, clearPreviewConfig } from '../runtime-config.js';
 import { validateField } from '../config-validate.js';
 

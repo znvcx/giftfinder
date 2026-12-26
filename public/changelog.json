@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Nettoyage interne pour garder l'application légère et facile à faire évoluer.",
       "Les vérifications internes sur les liens ajoutés à tes cadeaux sont encore plus fiables.",
       "La confidentialité des prénoms est renforcée lorsque tu demandes à l'IA de préciser les goûts d'un proche.",
       "L'écran hors ligne ne t'affiche plus d'erreurs répétées en attendant le retour du réseau et gère mieux la reconnexion.",

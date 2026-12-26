@@ -63,8 +63,6 @@ export const CONFIG_DOMAINS = [
   },
 ];
 
-const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-
 /**
  * Définition de chaque paramètre.
  * types supportés : boolean | string | text | url | color | number | select | list | secret
