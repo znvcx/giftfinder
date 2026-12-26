@@ -10,8 +10,16 @@ export const eventLabel = (event) => {
   return m ? `${m[1] === 'noel' ? 'Noël' : 'Anniversaire'} ${m[2]}` : 'Autre occasion';
 };
 export const kindOf = (event) => YEAR.exec(event || '')?.[1] || 'autre';
-export const STAGES = { chosen: 'Choisi', bought: 'Acheté', wrapped: 'Emballé' };
-export const FEEDBACK = { love: 'Coup de cœur', good: 'Bien', meh: 'Bof', swapped: 'Échangé' };
+export const STAGES = {};
+export const FEEDBACK = {};
+export function applyAboutMeta(about) {
+  if (!about) return;
+  for (const [target, src] of [[STAGES, about.stages], [FEEDBACK, about.feedback]]) {
+    if (!src) continue;
+    for (const k of Object.keys(target)) delete target[k];
+    Object.assign(target, src);
+  }
+}
 export const options = (rows, value) => rows.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('');
 
 const NEXT = { chosen: ['bought', 'C’est acheté'], bought: ['wrapped', 'C’est emballé'], wrapped: ['given', 'C’est offert'] };

@@ -15,9 +15,9 @@ const BUDGETS = [
   ['3', '50 à 100', 50, 100],
   ['4', 'Plus de 100', 100, null],
 ];
-const KINDS = [['', 'Au choix'], ['objet', 'Un objet'], ['experience', 'Une expérience'], ['maison', 'Fait maison']];
-const REASONS = { price: 'Trop cher', style: 'Pas son style', plain: 'Trop banal', seen: 'Déjà vu' };
-const TWEAKS = { price: 'Moins cher', plain: 'Plus original', together: 'À faire ensemble' };
+const kindsList = () => [['', 'Au choix'], ...Object.entries(state.about?.kinds || {})];
+const reasonsMap = () => state.about?.reasons || {};
+const tweaksMap = () => state.about?.tweaks || {};
 const LATE = 5; // à partir de là, une livraison n'arrive plus à temps
 const KIND_NAME = { objet: '', experience: 'À vivre', maison: 'Fait maison' };
 
@@ -68,7 +68,7 @@ export async function mount(root, ctx, wanted) {
         </div>
         <details class="ask-more" ${last.wish || last.kind ? 'open' : ''}><summary>Plus de critères</summary><div>
           <label class="field"><span>Ce que tu as en tête</span><input name="wish" maxlength="300" value="${esc(last.wish)}" placeholder="Quelque chose à faire ensemble" autocomplete="off"></label>
-          <div class="field"><span>Genre de cadeau</span><div class="seg" role="radiogroup" aria-label="Genre de cadeau">${KINDS.map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${v === last.kind ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
+          <div class="field"><span>Genre de cadeau</span><div class="seg" role="radiogroup" aria-label="Genre de cadeau">${kindsList().map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${v === last.kind ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
           <label class="tick"><input type="checkbox" name="fast" ${last.fast ?? isLate(last.occasion) ? 'checked' : ''}><span>Sans livraison<small>En magasin, à imprimer ou fait maison.</small></span></label>
         </div></details>
         <p class="hint-text" data-fast-say hidden>La fête est proche : seulement des idées sans livraison.</p>
@@ -107,7 +107,7 @@ export async function mount(root, ctx, wanted) {
   const proposalSheet = (i) =>
     asking === i.id
       ? `<h2 class="h2">Pourquoi l’écarter ?</h2><p>${esc(i.title)}</p>
-        ${acts([act('data-to="owned"', 'check', `${ctx.p.name} l’a déjà`), ...Object.entries(REASONS).map(([k, l]) => act(`data-to="dismissed" data-reason="${k}"`, 'x', l)), act('data-to="dismissed"', 'x', 'Autre raison')])}
+        ${acts([act('data-to="owned"', 'check', `${ctx.p.name} l’a déjà`), ...Object.entries(reasonsMap()).map(([k, l]) => act(`data-to="dismissed" data-reason="${k}"`, 'x', l)), act('data-to="dismissed"', 'x', 'Autre raison')])}
         <button type="button" class="link" data-back>Revenir à l’idée</button>`
       : `<h2 class="h2">${esc(i.title)}</h2>
         ${i.why ? `<p>${esc(i.why)}</p>` : basis(i)}
@@ -115,7 +115,7 @@ export async function mount(root, ctx, wanted) {
         <p class="idea-facts">${facts(i)}${links(i)}</p>
         <button type="button" class="btn btn-main" data-to="kept">Garder cette idée</button>
         <h3>Remplacer par une idée</h3>
-        <div class="row row-tight">${Object.entries(TWEAKS).filter(([k]) => k !== 'price' || i.priceMax).map(([k, l]) => `<button type="button" class="btn btn-sm" data-tweak="${k}">${l}</button>`).join('')}</div>
+        <div class="row row-tight">${Object.entries(tweaksMap()).filter(([k]) => k !== 'price' || i.priceMax).map(([k, l]) => `<button type="button" class="btn btn-sm" data-tweak="${k}">${l}</button>`).join('')}</div>
         ${acts([act('data-refuse', 'trash', 'Écarter cette idée', true)])}`;
 
   /** Cadeau commun : ce qui est réuni, la part de chacun (avec statut remboursé), et la sienne. */

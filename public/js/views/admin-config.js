@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, icon, $, $$, busy, toast, toastError, dialog, confirmBox, agoDate, plural } from '../ui.js';
 import { applyRuntimeConfig, setPreviewConfig, clearPreviewConfig } from '../runtime-config.js';
+import { validateField } from '../config-validate.js';
 
 const ACTION_LABELS = {
   update: 'Mise à jour',
@@ -35,36 +36,8 @@ function formatVal(v, field) {
 }
 
 function validateClientField(field, raw) {
-  if (field.type === 'number') {
-    const n = Number(String(raw ?? '').replace(',', '.'));
-    if (!Number.isFinite(n)) return `${field.label} : nombre attendu.`;
-    if (field.min !== undefined && n < field.min) return `${field.label} : minimum ${field.min}.`;
-    if (field.max !== undefined && n > field.max) return `${field.label} : maximum ${field.max}.`;
-  }
-  if (field.type === 'color') {
-    if (!/^#[0-9a-fA-F]{6}$/.test(String(raw ?? '').trim())) return `${field.label} : couleur hexadécimale invalide (#RRGGBB).`;
-  }
-  if (field.type === 'url') {
-    const s = String(raw ?? '').trim();
-    if (s) {
-      try {
-        const u = new URL(s);
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('proto');
-      } catch {
-        return `${field.label} : URL http:// ou https:// invalide.`;
-      }
-    } else if (!field.allowEmpty) {
-      return `${field.label} : URL requise.`;
-    }
-  }
-  if (field.pattern && field.type === 'string') {
-    const v = String(raw ?? '').trim();
-    if (v && !new RegExp(field.pattern).test(field.lowercase ? v.toLowerCase() : v)) return `${field.label} : ${field.patternError || 'format invalide.'}`;
-  }
-  if (field.minLength && String(raw ?? '').trim().length < field.minLength) {
-    return `${field.label} : ne peut pas être vide.`;
-  }
-  return null;
+  const res = validateField(field, raw);
+  return res.ok ? null : res.error;
 }
 
 /** Texte court avec **gras** et `code`, sans autre balise : tout le reste est échappé. */

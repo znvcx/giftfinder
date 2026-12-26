@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { state, isPublicPage } from './state.js';
 import { esc, icon, $, $$, busy, confirmBox, dialog, plural, toast, toastError, wordmark } from './ui.js';
 import { applyRuntimeConfig, getCfg } from './runtime-config.js';
+import { applyAboutMeta } from './gifts.js';
 import { install, isInstalled } from './pwa.js';
 import { clearDevice, flush, knownPeople, pending } from './outbox.js';
 import * as auth from './views/auth.js';
@@ -266,6 +267,7 @@ export async function boot() {
 
 async function start() {
   state.about = await api.get('/about');
+  applyAboutMeta(state.about);
   // Si l'utilisateur n'a pas de préférence de thème enregistrée localement, on applique celle de l'instance.
   try {
     if (!localStorage.getItem('gf-theme')) {
