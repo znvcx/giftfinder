@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.7.5",
     "date": "2026-12-26",
     "changes": [
       "L’application refuse de démarrer si le secret de chiffrement est vide, avec un message clair.",
