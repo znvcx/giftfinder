@@ -47,6 +47,7 @@ export function leavePerson(personId, userId) {
     q.run('DELETE FROM members WHERE person_id = ? AND user_id = ?', personId, userId);
     q.run('DELETE FROM invites WHERE person_id = ? AND author_id = ?', personId, userId);
     q.run('DELETE FROM guest_links WHERE person_id = ? AND author_id = ?', personId, userId);
+    q.run('DELETE FROM public_wish_links WHERE person_id = ? AND author_id = ?', personId, userId);
     // Ses parts dans les cadeaux communs, et toutes celles d'un cadeau commun dont il ou elle s'occupait.
     q.run("DELETE FROM gift_shares WHERE idea IN (SELECT uuid FROM ideas WHERE person_id = ? AND status = 'reserved') AND (user_id = ? OR idea IN (SELECT uuid FROM ideas WHERE holder_id = ?))", personId, userId, userId);
     // Ce qu'il ou elle comptait offrir redevient disponible pour les autres.

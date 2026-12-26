@@ -922,6 +922,16 @@ test('nouvelles fonctions : repères, année de naissance, notes modifiées/épi
   assert.equal(pub.wishes[0].priority, true);
   const claimed = await (await fetch(`${base}/api/wishlist/${pubTok}/${w.id}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GiftFinder': '1' }, body: JSON.stringify({ claim: true, name: 'Tante Claire' }) })).json();
   assert.equal(claimed.wishes[0].claimed, true);
+
+  // Un proche qui quitte le profil ne laisse pas son lien de liste publique actif.
+  const paul = await account('Paul');
+  const { path: paulInvite } = await camille.post(`${u}/invites`, { kind: 'contribute' });
+  await paul.post(`/invites/${token(paulInvite)}/accept`, { relation: 'ami' });
+  const { path: paulPubPath } = await paul.post(`${u}/wishlist-link`);
+  const paulPubTok = token(paulPubPath);
+  assert.equal((await fetch(`${base}/api/wishlist/${paulPubTok}`)).status, 200);
+  await paul.del(u);
+  assert.equal((await fetch(`${base}/api/wishlist/${paulPubTok}`)).status, 404);
 });
 
 test('recherche globale : accents, casse, son propre profil, et surprises gardées', async () => {

@@ -123,7 +123,8 @@ export function findPublicWishLink(token) {
      FROM public_wish_links l
      JOIN people p ON p.id = l.person_id
      JOIN users u ON u.id = l.author_id
-     WHERE l.token_hash = ? AND l.expires_at > ? AND u.disabled = 0`,
+     WHERE l.token_hash = ? AND l.expires_at > ? AND u.disabled = 0
+       AND (p.self_user_id = l.author_id OR EXISTS (SELECT 1 FROM members m WHERE m.person_id = l.person_id AND m.user_id = l.author_id))`,
     sha256(t), now()
   );
   if (!row) throw new HttpError(404, 'Ce lien de liste n’est plus valable.');

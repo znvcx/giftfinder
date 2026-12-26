@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-26",
+    "changes": [
+      "Un lien de partage de liste de souhaits devient inactif dès que la personne qui l'a créé quitte le profil concerné."
+    ]
+  },
+  {
     "version": "0.7.5",
     "date": "2026-12-26",
     "changes": [
