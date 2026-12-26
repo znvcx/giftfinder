@@ -52,6 +52,20 @@
     "focus": "S'il y a une interface : vérifie les libellés des champs et boutons, la navigation au clavier, le contraste, les textes alternatifs et les messages vides ou d'erreur. Sinon, ne modifie rien."
   },
   {
+    "id": "offline-pwa",
+    "area": "hors ligne & PWA",
+    "title": "Mode hors ligne, file d'attente et PWA",
+    "scope": "fix",
+    "focus": "Audite le Service Worker (public/sw.js), la cohérence de la liste SHELL et du numéro de cache, la file d'attente hors ligne (public/js/outbox.js, public/js/views/offline.js) pour la reprise/purge/idempotence, ainsi que le manifeste et l'installation PWA (public/manifest.webmanifest, public/js/pwa.js)."
+  },
+  {
+    "id": "llm-integration",
+    "area": "IA & confidentialité",
+    "title": "Couche IA, anonymisation et coûts",
+    "scope": "fix",
+    "focus": "Audite src/llm/ (index.js, errors.js, models.js, pricing.js, providers/*) et les services IA associés (src/services/engines.js, ideas.js, clues.js, learn.js) : vérifie l'anonymisation des prénoms dans les prompts, la gestion des erreurs et des replis, le calcul des coûts/quotas et les délais d'attente."
+  },
+  {
     "id": "tests",
     "area": "tests",
     "title": "Un test sur une fonction importante",

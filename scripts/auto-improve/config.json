@@ -2,15 +2,17 @@
   "name": "GiftFinder",
   "stack": "Node.js (Express)",
   "contextFile": "README.md",
-  "projectRule": "Respecte l'architecture et les conventions existantes du projet, n'ajoute aucune dépendance, garde la langue des textes et des commentaires déjà en place.",
-  "protectedText": ".env*, .github/workflows/",
+  "projectRule": "Respecte l'architecture et les conventions existantes du projet (voir aussi CLAUDE.md), n'ajoute aucune dépendance, garde la langue des textes et des commentaires déjà en place. Vocabulaire obligatoire : jamais « adorer » ni ses dérivés (dire « coup de cœur ») — vérifié par test/unit.test.js.",
+  "protectedText": ".env*, .github/workflows/, .githooks/",
   "protectedPaths": [
     ".env*",
-    ".github/workflows/"
+    ".github/workflows/",
+    ".githooks/"
   ],
   "protected": [
     "^\\.env[^/]*",
-    "^\\.github/workflows/"
+    "^\\.github/workflows/",
+    "^\\.githooks/"
   ],
   "changelog": true,
   "checks": [
