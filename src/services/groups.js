@@ -3,35 +3,11 @@
 import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, norm } from '../lib/util.js';
 import { access } from './people.js';
-import { ensureSelf, leavePerson, mergeProfiles } from './circle.js';
+import { ensureSelf, inverseRelation, leavePerson, mergeProfiles } from './people-core.js';
+
+export { inverseRelation };
 
 const FAMILY = new Set(['conjoint', 'enfant', 'parent', 'fratrie', 'petit-enfant', 'grand-parent', 'famille']);
-
-/** Lien réciproque : ce que représente l'auteur (O) pour la personne (P) quand O dit que P est `rel`. */
-export function inverseRelation(rel) {
-  switch (rel) {
-    case 'conjoint':
-      return 'conjoint';
-    case 'enfant':
-      return 'parent';
-    case 'parent':
-      return 'enfant';
-    case 'fratrie':
-      return 'fratrie';
-    case 'petit-enfant':
-      return 'grand-parent';
-    case 'grand-parent':
-      return 'petit-enfant';
-    case 'famille':
-      return 'famille';
-    case 'ami':
-      return 'ami';
-    case 'collegue':
-      return 'collegue';
-    default:
-      return 'autre';
-  }
-}
 
 /**
  * Déduit le lien de parenté du point de vue d'un membre U envers une fiche T,
