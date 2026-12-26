@@ -158,9 +158,16 @@ for (const signal of ['SIGTERM', 'SIGINT'])
   process.on(signal, () => {
     if (stopping) return;
     stopping = true;
-    server.close();
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      console.error('[shutdown] Arrêt forcé après 5 s.');
+      try {
+        db.close();
+      } catch {}
+      process.exit(1);
+    }, 5000);
+    server.close(() => {
+      clearTimeout(timer);
       db.close();
       process.exit(0);
-    }, 300).unref();
+    });
   });

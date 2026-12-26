@@ -12,15 +12,19 @@ fs.mkdirSync(dataDir, { recursive: true });
  */
 function loadSecret() {
   if (process.env.APP_SECRET) {
-    if (process.env.APP_SECRET.length < 32) console.warn('[config] APP_SECRET est court : utilise au moins 32 caractères aléatoires.');
-    return process.env.APP_SECRET;
+    const secret = process.env.APP_SECRET.trim();
+    if (!secret) throw new Error('APP_SECRET est vide : renseigne une valeur aléatoire d’au moins 32 caractères ou retire la variable.');
+    if (secret.length < 32) console.warn('[config] APP_SECRET est court : utilise au moins 32 caractères aléatoires.');
+    return secret;
   }
   const file = path.resolve(root, process.env.SECRET_FILE || '.secret');
   if (!fs.existsSync(file)) {
     fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' });
     console.log(`[config] Secret de chiffrement généré dans ${file}. Sauvegarde-le à part de la base.`);
   }
-  return fs.readFileSync(file, 'utf8').trim();
+  const secret = fs.readFileSync(file, 'utf8').trim();
+  if (!secret) throw new Error(`Le fichier de secret ${file} est vide : restaure sa valeur ou supprime-le pour en générer un nouveau.`);
+  return secret;
 }
 
 const int = (v, d) => (Number.isFinite(Number.parseInt(v, 10)) ? Number.parseInt(v, 10) : d);
