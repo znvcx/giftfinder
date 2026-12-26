@@ -184,7 +184,7 @@ export async function render(root) {
                   (i) => `<li class="shopping-item ${i.progress !== 'chosen' ? 'is-bought' : ''}" data-person="${esc(i.person.id)}" data-id="${esc(i.id)}">
                     <label class="shopping-check"><input type="checkbox" ${i.progress !== 'chosen' ? 'checked' : ''}><span><b>${esc(i.title)}</b> <small>pour ${esc(i.person.name)}</small></span></label>
                     ${i.criteria.length ? `<p class="hint-text">${esc(i.criteria.join(', '))}</p>` : ''}
-                    <p class="idea-facts">${i.priceMax ? `<span>${esc(amount(i.paid ?? i.priceMax, i.paid != null ? currency : i.currency))}</span>` : ''}${i.url ? `<a class="link" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.site || 'Voir le lien')}${icon('external')}</a>` : ''}</p>
+                    <p class="idea-facts">${(i.paid ?? i.priceMax) != null ? `<span>${esc(amount(i.paid ?? i.priceMax, i.paid != null ? currency : i.currency))}</span>` : ''}${i.url ? `<a class="link" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.site || 'Voir le lien')}${icon('external')}</a>` : ''}</p>
                   </li>`
                 )
                 .join('')}</ul><button type="button" class="btn" data-print>Imprimer</button>`
