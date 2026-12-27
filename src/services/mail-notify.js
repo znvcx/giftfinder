@@ -1,7 +1,7 @@
 // Notifications par e-mail : file d'envoi, choix de chaque personne, résumé quotidien, confirmation de l'adresse
 // et désinscription en un clic.
 // Module autonome, repris à l'identique dans chaque « Finder » : il ne dépend que de ./mail.js (envoi et réglages),
-// de la base (tables mail_prefs et mail_outbox, dans schema.sql), de config.secret, de HttpError et de rateLimit.
+// de la base (tables mail_prefs et mail_outbox, dans schema.sql), de config.secret et de HttpError.
 //
 // Principes :
 //  - désactivé par défaut : personne ne reçoit rien sans l'avoir demandé ;
@@ -10,11 +10,9 @@
 //  - chaque message porte un lien de désinscription ;
 //  - aucun échec d'envoi ne remonte à l'application : l'alerte reste dans l'application, l'e-mail est réessayé.
 import crypto from 'node:crypto';
-import { Router } from 'express';
 import { q } from '../db/index.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/util.js';
-import { rateLimit } from '../lib/auth.js';
 import { mailEnabled, mailSettings, sendMail } from './mail.js';
 
 export const MAIL_MODES = ['off', 'instant', 'daily'];
@@ -206,44 +204,23 @@ export function startMailScheduler({ refresh = null } = {}) {
   setTimeout(tick, 20_000).unref();
 }
 
-// ---------------------------------------------------------------- routes
-
-function page(res, status, title, message) {
-  const home = mailSettings().publicUrl;
-  res
-    .status(status)
-    .type('html')
-    .send(
-      `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;line-height:1.5"><h1 style="font-size:1.4rem">${esc(title)}</h1><p>${esc(message)}</p>${home ? `<p><a href="${esc(home)}/">Retour à l’application</a></p>` : ''}</body></html>`
-    );
+/** Vérifie un jeton de désinscription et coupe les notifications si valide. */
+export function unsubscribeWithToken(id, token) {
+  if (!Number.isInteger(id) || !check(token, sign('unsub', id))) return false;
+  writePrefs(id, 'off');
+  return true;
 }
 
-/** Pages ouvertes depuis un e-mail, sans connexion : à monter avant l'authentification, sous /api/mail. */
-export const mailPublicRouter = Router();
-mailPublicRouter.get('/unsubscribe', (req, res) => {
-  const id = Number(req.query.u);
-  if (!Number.isInteger(id) || !check(req.query.t, sign('unsub', id))) return page(res, 400, 'Lien invalide', 'Ce lien de désinscription n’est pas valide.');
-  writePrefs(id, 'off');
-  page(res, 200, 'Tu es désinscrit·e', 'Tu ne recevras plus de notifications par e-mail. Tu peux les réactiver quand tu veux dans tes réglages.');
-});
-mailPublicRouter.get('/confirm', (req, res) => {
-  const id = Number(req.query.u);
-  const mode = String(req.query.m);
+/** Vérifie un jeton de confirmation et active le mode si valide. */
+export function confirmWithToken(id, mode, token) {
   const u = Number.isInteger(id) ? userRow(id) : null;
-  if (!u || !['instant', 'daily'].includes(mode) || !check(req.query.t, sign('confirm', id, lower(u.email), mode))) {
-    return page(res, 400, 'Lien invalide', 'Ce lien de confirmation n’est plus valable (l’adresse du compte a peut-être changé). Demande-le de nouveau depuis tes réglages.');
-  }
+  if (!u || !['instant', 'daily'].includes(mode) || !check(token, sign('confirm', id, lower(u.email), mode))) return false;
   writePrefs(id, mode, u.email);
-  page(res, 200, 'C’est confirmé', mode === 'daily' ? 'Tu recevras un résumé par jour.' : 'Tu recevras les notifications par e-mail, regroupées si elles arrivent ensemble.');
-});
+  return true;
+}
 
-/** Réglage de la personne connectée : à monter derrière l'authentification, sous /api/me/mail. */
-export const mailMeRouter = Router();
-mailMeRouter.get('/', (req, res) => {
-  const prefs = getMailPrefs(req.user.id);
-  res.json({ available: mailAvailable(), mode: lower(prefs.confirmedEmail) === lower(req.user.email) ? prefs.mode : 'off', email: req.user.email });
-});
-mailMeRouter.put('/', async (req, res) => {
-  rateLimit(`mail-mode:${req.user.id}`, 6, 60 * 60_000);
-  res.json({ available: mailAvailable(), email: req.user.email, ...(await requestMailMode(req.user, String(req.body?.mode))) });
-});
+/** État des notifications par e-mail pour une personne connectée. */
+export function getMailStatus(user) {
+  const prefs = getMailPrefs(user.id);
+  return { available: mailAvailable(), mode: lower(prefs.confirmedEmail) === lower(user.email) ? prefs.mode : 'off', email: user.email };
+}

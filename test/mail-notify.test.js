@@ -30,6 +30,7 @@ process.env.MAILGUN_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
 const { q, db } = await import('../src/db/index.js');
 const { updateSettings } = await import('../src/services/settings.js');
 const N = await import('../src/services/mail-notify.js');
+const { mailPublicRouter, mailMeRouter } = await import('../src/routes/mail.js');
 
 const server = await new Promise((resolve) => {
   const app = express();
@@ -38,8 +39,8 @@ const server = await new Promise((resolve) => {
     req.user = req.headers['x-test-user'] ? q.one('SELECT * FROM users WHERE id = ?', Number(req.headers['x-test-user'])) : undefined;
     next();
   });
-  app.use('/api/mail', N.mailPublicRouter);
-  app.use('/api/me/mail', (req, res, next) => (req.user ? next() : res.status(401).end()), N.mailMeRouter);
+  app.use('/api/mail', mailPublicRouter);
+  app.use('/api/me/mail', (req, res, next) => (req.user ? next() : res.status(401).end()), mailMeRouter);
   app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.message }));
   const s = app.listen(0, '127.0.0.1', () => resolve(s));
 });
