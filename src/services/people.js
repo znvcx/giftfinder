@@ -66,6 +66,13 @@ export const tasteWeight = (source, relation, updatedAt = null, nowMs = Date.now
   return updatedAt ? base * freshnessWeight(updatedAt, nowMs) : base;
 };
 
+/** Condition SQL : une demande écrite par la personne elle-même et toujours dans sa liste. */
+export const ownWishWhere = (i = 'i') => `(${i}.wished = 'self' AND ${i}.withdrawn = 0)`;
+
+/** Condition SQL : une idée/demande visible par les proches (hors brouillons non retenus et demandes retirées non réservées). */
+export const giverIdeaVisible = (i = 'i') =>
+  `((${i}.status IN ('kept', 'reserved', 'given') AND NOT (${i}.withdrawn = 1 AND ${i}.status = 'kept')) OR (${i}.status = 'new' AND ${i}.author_id = ?))`;
+
 /**
  * Condition SQL : l'idée (table ou alias `i`) se montre à ce compte. Un seul paramètre, l'identifiant du compte ;
  * sans lui, une idée secrète reste cachée.

@@ -1,7 +1,8 @@
 // Recherche globale : respecte strictement la confidentialité et la visibilité de chaque élément.
 import { q } from '../db/index.js';
 import { cleanText, fold } from '../lib/util.js';
-import { ideaSeen } from './people.js';
+import { searchOwnWishes } from './wishes.js';
+import { searchGiverIdeas } from './ideas.js';
 
 export function searchAll(user, rawQuery) {
   const needle = fold(cleanText(rawQuery, 80));
@@ -25,27 +26,11 @@ export function searchAll(user, rawQuery) {
     results.push({ kind: 'person', personId: p.uuid, personName: p.name, title: p.name, snippet: specs ? specs.slice(0, 120) : (p.mine ? 'Ton profil' : 'Fiche du proche'), href: `#/p/${p.uuid}` });
   }
   // Ses propres demandes : ni les idées des proches, ni leurs critères, ni les détails qu'ils ont ajoutés.
-  for (const i of q.all(
-    `SELECT i.title, p.uuid AS person_id, p.name AS person_name
-     FROM ideas i JOIN people p ON p.id = i.person_id
-     WHERE p.self_user_id = ? AND i.wished = 'self' AND i.withdrawn = 0
-       AND (${has('i.title')} OR ${has('i.criteria_self')} OR (i.detail_by = 'self' AND ${has('i.details')}))
-     ORDER BY i.created_at DESC LIMIT 15`,
-    me, needle, needle, needle
-  )) {
+  for (const i of searchOwnWishes(me, needle, 15)) {
     results.push({ kind: 'wish', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `Demande · ${i.person_name}`, href: `#/p/${i.person_id}/wishes` });
   }
   // Idées & demandes des proches : les mêmes que dans leur onglet Idées
-  for (const i of q.all(
-    `SELECT i.title, i.wished, p.uuid AS person_id, p.name AS person_name
-     FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
-     WHERE p.self_user_id IS NOT ?
-       AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?))
-       AND ${ideaSeen()}
-       AND (${has('i.title')} OR ${has('i.details')} OR ${has('i.criteria_others')} OR ${has('i.criteria_self')})
-     ORDER BY i.updated_at DESC LIMIT 15`,
-    me, me, me, me, needle, needle, needle, needle
-  )) {
+  for (const i of searchGiverIdeas(me, needle, 15)) {
     results.push({ kind: i.wished ? 'wish' : 'idea', personId: i.person_id, personName: i.person_name, title: i.title, snippet: `${i.wished ? 'Demande' : 'Idée'} · ${i.person_name}`, href: `#/p/${i.person_id}/ideas` });
   }
   // Notes du carnet

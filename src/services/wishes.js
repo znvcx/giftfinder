@@ -6,15 +6,66 @@ import { q, tx, uuid } from '../db/index.js';
 import { HttpError, cleanText, criteriaLines, norm } from '../lib/util.js';
 import { addBelonging } from './learn.js';
 import { deletePhotosFor } from './photos.js';
-import { ideaSeen } from './people.js';
+import { ideaSeen, ownWishWhere } from './people.js';
 import { inferLocally } from './clues.js';
 import { cleanUrl, looksLikeUrl, parsePrice, readLink, siteOf } from './links.js';
 
 /** Ses propres demandes, telles qu'elle les a écrites. */
 export const ownWishes = (p) =>
   q
-    .all("SELECT i.*, w.version AS image FROM ideas i LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ? AND i.wished = 'self' AND i.withdrawn = 0 ORDER BY i.priority DESC, i.created_at DESC, i.rowid DESC", p.id)
+    .all(`SELECT i.*, w.version AS image FROM ideas i LEFT JOIN wish_images w ON w.idea = i.uuid WHERE i.person_id = ? AND ${ownWishWhere('i')} ORDER BY i.priority DESC, i.created_at DESC, i.rowid DESC`, p.id)
     .map((w) => ({ id: w.uuid, title: w.title, priority: !!w.priority, criteria: criteriaLines(w.criteria_self), ...(w.detail_by === 'self' ? { url: w.url, site: w.site, details: w.details, price: w.price_max, currency: w.currency, image: w.image } : {}) }));
+
+/** Demandes publiques (liste partagée en lecture seule + statut de réservation). */
+export function publicWishlistRows(personId) {
+  return q
+    .all(
+      `SELECT i.uuid, i.title, i.priority, i.url, i.site, i.details, i.price_max, i.currency, i.criteria_self, i.detail_by, i.status,
+              w.version AS image, c.claimed_at, c.claimer_name
+       FROM ideas i
+       LEFT JOIN wish_images w ON w.idea = i.uuid
+       LEFT JOIN public_wish_claims c ON c.idea = i.uuid
+       WHERE i.person_id = ? AND ${ownWishWhere('i')} AND i.status IN ('kept', 'reserved')
+       ORDER BY i.priority DESC, i.created_at DESC, i.rowid DESC`,
+      personId
+    )
+    .map((w) => ({
+      id: w.uuid,
+      title: w.title,
+      priority: !!w.priority,
+      criteria: criteriaLines(w.criteria_self),
+      ...(w.detail_by === 'self' ? { url: w.url, site: w.site, details: w.details, price: w.price_max, currency: w.currency, image: w.image } : {}),
+      claimed: w.status === 'reserved' || !!w.claimed_at,
+      claimedExternally: !!w.claimed_at,
+    }));
+}
+
+/** Image d'un souhait public (uniquement si ajoutée par la personne elle-même). */
+export const publicWishImage = (personId, wishUuid) =>
+  q.one(
+    `SELECT w.type, w.data FROM wish_images w JOIN ideas i ON i.uuid = w.idea
+     WHERE i.uuid = ? AND i.person_id = ? AND ${ownWishWhere('i')} AND i.detail_by = 'self'`,
+    String(wishUuid), personId
+  );
+
+/** Retrouve un souhait public réservable. */
+export const findPublicWish = (personId, wishUuid) =>
+  q.one(
+    `SELECT i.uuid, i.status FROM ideas i
+     WHERE i.uuid = ? AND i.person_id = ? AND ${ownWishWhere('i')} AND i.status IN ('kept', 'reserved')`,
+    String(wishUuid), personId
+  );
+
+/** Recherche parmi les propres demandes d'une personne (sans rien révéler des proches). */
+export const searchOwnWishes = (userId, needle, limit = 15) =>
+  q.all(
+    `SELECT i.title, p.uuid AS person_id, p.name AS person_name
+     FROM ideas i JOIN people p ON p.id = i.person_id
+     WHERE p.self_user_id = ? AND ${ownWishWhere('i')}
+       AND (instr(fold(i.title), ?) > 0 OR instr(fold(i.criteria_self), ?) > 0 OR (i.detail_by = 'self' AND instr(fold(i.details), ?) > 0))
+     ORDER BY i.created_at DESC LIMIT ?`,
+    userId, needle, needle, needle, limit
+  );
 
 /**
  * Prépare une demande envoyée par le formulaire : une idée vague (title seul) ou un objet précis (url, price).
@@ -68,7 +119,7 @@ export function saveCriteria(p, id, lines) {
 
 /** Remplace ses critères : sur une de ses demandes, ou pour un proche sur toute idée gardée. */
 export function setCriteria(p, id, text) {
-  const mine = p.as === 'self' ? "wished = 'self' AND withdrawn = 0" : "status IN ('kept', 'reserved')";
+  const mine = p.as === 'self' ? ownWishWhere('i') : "i.status IN ('kept', 'reserved')";
   const idea = q.one(`SELECT uuid FROM ideas i WHERE uuid = ? AND person_id = ? AND ${mine} AND ${ideaSeen()}`, String(id), p.id, p.viewer);
   if (!idea) throw new HttpError(404, 'Cadeau introuvable.');
   saveCriteria(p, idea.uuid, criteriaLines(text));
@@ -76,7 +127,7 @@ export function setCriteria(p, id, text) {
 
 /** Image d'une demande, pour qui a le droit de la voir. */
 export function wishImage(p, id) {
-  const own = p.as === 'self' ? " AND i.wished = 'self' AND i.withdrawn = 0 AND i.detail_by = 'self'" : '';
+  const own = p.as === 'self' ? ` AND ${ownWishWhere('i')} AND i.detail_by = 'self'` : '';
   const image = q.one(`SELECT w.type, w.data FROM wish_images w JOIN ideas i ON i.uuid = w.idea WHERE i.uuid = ? AND i.person_id = ? AND ${ideaSeen()}${own}`, String(id), p.id, p.viewer);
   if (!image) throw new HttpError(404, 'Image introuvable.');
   return image;
@@ -128,7 +179,7 @@ export function addWish(p, user, { title: text, detail, criteria = [], priority 
 
 /** Une de ses propres demandes, encore dans sa liste. */
 function ownWish(p, id) {
-  const w = p.as === 'self' && q.one("SELECT * FROM ideas WHERE uuid = ? AND person_id = ? AND wished = 'self' AND withdrawn = 0", String(id), p.id);
+  const w = p.as === 'self' && q.one(`SELECT i.* FROM ideas i WHERE i.uuid = ? AND i.person_id = ? AND ${ownWishWhere('i')}`, String(id), p.id);
   if (!w) throw new HttpError(404, 'Demande introuvable.');
   return w;
 }

@@ -5,7 +5,7 @@ import { q, uuid, tx } from '../db/index.js';
 import { TOPICS } from '../data/taxonomy.js';
 import { CATALOGUE, ITEM_BY_ID } from '../data/catalogue.js';
 import { HttpError, ofThing, plainWords, cleanText, clamp, norm, promptText, jsonParse, criteriaLines } from '../lib/util.js';
-import { tastes, ageOf, eventsOf, RELATION_HINT, ideaSeen } from './people.js';
+import { tastes, ageOf, eventsOf, RELATION_HINT, ideaSeen, giverIdeaVisible } from './people.js';
 import { enginesFor, callChain } from './engines.js';
 import { anonymise, NOTE_KINDS } from './learn.js';
 import { sameThing } from './match.js';
@@ -407,10 +407,23 @@ export function publicIdea(row, userId, meta = null) {
   };
 }
 
+/** Recherche globale dans les idées et demandes visibles pour un proche. */
+export const searchGiverIdeas = (userId, needle, limit = 15) =>
+  q.all(
+    `SELECT i.title, i.wished, p.uuid AS person_id, p.name AS person_name
+     FROM ideas i JOIN members m ON m.person_id = i.person_id AND m.user_id = ? JOIN people p ON p.id = i.person_id
+     WHERE p.self_user_id IS NOT ?
+       AND ${giverIdeaVisible('i')}
+       AND ${ideaSeen('i')}
+       AND (instr(fold(i.title), ?) > 0 OR instr(fold(i.details), ?) > 0 OR instr(fold(i.criteria_others), ?) > 0 OR instr(fold(i.criteria_self), ?) > 0)
+     ORDER BY i.updated_at DESC LIMIT ?`,
+    userId, userId, userId, userId, needle, needle, needle, needle, limit
+  );
+
 /** Liste les idées et demandes visibles pour un donneur sur la fiche d'une personne. */
 export function listIdeas(person, userId) {
   const rows = q.all(
-    `${ideaSql} AND ((i.status IN ('kept', 'reserved', 'given') AND NOT (i.withdrawn = 1 AND i.status = 'kept')) OR (i.status = 'new' AND i.author_id = ?)) AND ${ideaSeen()} ORDER BY i.created_at DESC, i.rowid`,
+    `${ideaSql} AND ${giverIdeaVisible('i')} AND ${ideaSeen('i')} ORDER BY i.created_at DESC, i.rowid`,
     person.id, userId, userId
   );
   if (!rows.length) return [];
