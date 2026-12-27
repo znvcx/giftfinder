@@ -6,12 +6,18 @@ if (!email) {
   console.error('Usage : npm run make-admin -- adresse@e-mail [--remove]');
   process.exit(1);
 }
-const { q } = await import('../src/db/index.js');
-const user = q.one('SELECT id, email, role FROM users WHERE email = ?', email.toLowerCase());
-if (!user) {
-  console.error(`Aucun compte avec l'adresse ${email}.`);
-  process.exit(1);
+const { initDb, closeDb, q } = await import('../src/db/index.js');
+initDb();
+try {
+  const user = q.one('SELECT id, email, role FROM users WHERE email = ?', email.toLowerCase());
+  if (!user) {
+    console.error(`Aucun compte avec l'adresse ${email}.`);
+    process.exitCode = 1;
+  } else {
+    const role = flag === '--remove' ? 'user' : 'admin';
+    q.run('UPDATE users SET role = ?, disabled = 0 WHERE id = ?', role, user.id);
+    console.log(`${user.email} est maintenant ${role === 'admin' ? 'administrateur' : 'utilisateur'}.`);
+  }
+} finally {
+  closeDb();
 }
-const role = flag === '--remove' ? 'user' : 'admin';
-q.run('UPDATE users SET role = ?, disabled = 0 WHERE id = ?', role, user.id);
-console.log(`${user.email} est maintenant ${role === 'admin' ? 'administrateur' : 'utilisateur'}.`);

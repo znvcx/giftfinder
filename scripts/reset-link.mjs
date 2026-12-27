@@ -6,13 +6,18 @@ if (!email) {
   console.error('Usage : npm run reset-link -- adresse@e-mail');
   process.exit(1);
 }
-const { q } = await import('../src/db/index.js');
-const { createResetToken } = await import('../src/routes/auth.js');
-const user = q.one('SELECT id, email FROM users WHERE email = ?', email.toLowerCase());
-if (!user) {
-  console.error(`Aucun compte avec l'adresse ${email}.`);
-  process.exit(1);
+const { initDb, closeDb, q } = await import('../src/db/index.js');
+initDb();
+try {
+  const { createResetToken } = await import('../src/routes/auth.js');
+  const user = q.one('SELECT id, email FROM users WHERE email = ?', email.toLowerCase());
+  if (!user) {
+    console.error(`Aucun compte avec l'adresse ${email}.`);
+    process.exitCode = 1;
+  } else {
+    const link = createResetToken(user.id);
+    console.log(`Lien pour ${user.email}, valable jusqu'au ${link.expiresAt} (UTC) :\n  https://<adresse de l'instance>/${link.path}`);
+  }
+} finally {
+  closeDb();
 }
-const link = createResetToken(user.id);
-console.log(`Lien pour ${user.email}, valable jusqu'au ${link.expiresAt} (UTC) :\n  https://<adresse de l'instance>/${link.path}`);
-process.exit(0);
