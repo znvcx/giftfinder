@@ -166,7 +166,7 @@ async function fromAI(p, user, d, o, engines) {
 const QUICK = { maison: 'À faire soi-même d’ici là.', experience: 'À réserver en ligne, puis à offrir avec un bon imprimé.', objet: 'À chercher en magasin, sans livraison.' };
 
 /** Sans IA : chaque cadeau du catalogue est noté selon les goûts qu'il touche. */
-export function fromCatalogue(d, o) {
+export function fromCatalogue(d, o, ok = () => true) {
   const level = (id) => d.t.get(id)?.level ?? 0;
   const weight = (id) => d.t.get(id)?.weight ?? 1;
   const below = new Map(d.mixed.map((id) => [id, 1]));
@@ -203,11 +203,10 @@ export function fromCatalogue(d, o) {
     if (score > 0) scored.push({ item: i, because: [...because], score: score + Math.random() * (o.near?.tweak === 'plain' ? 12 : 1.5) });
   }
   scored.sort((a, b) => b.score - a.score);
-  // Trois cadeaux au plus par grande famille, pour garder de la variété.
+  // Trois cadeaux au plus par grande famille, pour garder de la variété. Le déjà vu et la condition ok
+  // sont écartés avant, pour ne pas occuper ces places.
   const perRoot = {};
   return scored
-    .filter((s) => (perRoot[s.item.root] = (perRoot[s.item.root] || 0) + 1) <= 3)
-    .slice(0, 40)
     .map((s) => ({
       title: s.item.title,
       why: d.wants.includes(s.item.title) ? 'Cette idée a déjà reçu un « oui » dans les cartes à trier.' : '',
@@ -218,7 +217,13 @@ export function fromCatalogue(d, o) {
       search: s.item.title,
       quick: o.fast ? QUICK[s.item.kind] : '',
       engine: 'catalogue',
-    }));
+    }))
+    .filter((i) => ok(i) && keepFresh([i], d, o).length)
+    .filter((i) => {
+      const { root } = BY_TITLE.get(i.title);
+      return (perRoot[root] = (perRoot[root] || 0) + 1) <= 3;
+    })
+    .slice(0, 40);
 }
 
 /** Retire les doublons : objets possédés, idées passées, idées trop proches entre elles, hors budget. */
@@ -251,7 +256,7 @@ async function search(p, user, o, max, ok = () => true) {
       notice = 'error';
     }
   }
-  if (!ideas.length) ideas = keepFresh(fromCatalogue(d, ask).filter(ok), d, ask, max);
+  if (!ideas.length) ideas = keepFresh(fromCatalogue(d, ask, ok), d, ask, max);
   return { ideas, notice };
 }
 

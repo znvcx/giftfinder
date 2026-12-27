@@ -298,6 +298,25 @@ test('poids des goûts : hiérarchie selon la relation, et priorité dans le tri
   assert.ok(ranked.length > 0);
 });
 
+test('catalogue : le déjà vu et le critère demandé ne prennent pas les places d’une famille', async () => {
+  const { fromCatalogue } = await import('../src/services/ideas.js');
+  const root = TOPICS.get('coffee').root;
+  const food = [...TOPICS.values()].filter((t) => t.root === root).map((t) => t.id);
+  const d = { t: liking(...food), age: { known: false, adultOk: true }, mixed: [], wants: [], loved: [], maybe: [], refused: [], owned: [], past: [] };
+  const o = { budget: [null, null] };
+  const rootOf = (i) => CATALOGUE.find((x) => x.title === i.title).root;
+  // On écarte tout ce que le catalogue propose, tour après tour : chaque famille doit finir par livrer tous ses cadeaux.
+  const reached = new Set();
+  for (let out = fromCatalogue(d, o); out.length; out = fromCatalogue(d, o)) {
+    for (const i of out) reached.add(i.title);
+    d.past.push(...out.map((i) => i.title));
+  }
+  assert.ok([...reached].filter((title) => rootOf({ title }) === root).length > 3);
+  // Le seul cadeau qui convient est trouvé même s'il est mal classé dans sa famille.
+  d.past = [];
+  for (const title of reached) assert.deepEqual(fromCatalogue(d, o, (i) => i.title === title).map((i) => i.title), [title]);
+});
+
 test('images : format vérifié, métadonnées supprimées et scripts en fin de fichier tronqués', async () => {
   const { sanitizeImage } = await import('../src/lib/image-sanitize.js');
 

@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-28",
+    "changes": [
+      "Quand tu demandes d'autres idées, tu en trouves plus souvent qui te conviennent."
+    ]
+  },
+  {
     "version": "0.7.6",
     "date": "2026-12-27",
     "changes": [
