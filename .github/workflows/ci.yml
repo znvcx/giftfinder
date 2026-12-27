@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         node: [22, 24]
@@ -23,6 +24,6 @@ jobs:
       - run: npm ci
       - name: Vérification syntaxique
         run: |
-          find src public/js scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 |
+          find src public scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 |
             xargs -0 -n1 node --check
       - run: npm test
