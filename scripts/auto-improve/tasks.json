@@ -10,10 +10,10 @@
   {
     "id": "secu-acces",
     "area": "sécurité",
-    "title": "Authentification, droits et données sensibles",
+    "title": "Authentification, confidentialité et surfaces publiques",
     "scope": "fix",
     "sensitive": true,
-    "focus": "Vérifie que chaque action protégée contrôle bien l'utilisateur et ses droits, que les données personnelles ne fuient pas (journaux, réponses d'API, messages d'erreur) et que les jetons ou mots de passe sont traités correctement."
+    "focus": "Vérifie que chaque action protégée contrôle bien l'utilisateur et ses droits, l'isolation des surprises pour les comptes reliés et la confidentialité (visibility) entre proches via les prédicats SQL côté serveur (src/services/people.js, wishes.js, ideas.js, search.js), ainsi que les routes publiques sans session (src/routes/guest.js, wishlist.js, invites.js, seo.js) et leurs vues (public/js/views/guest.js, wishlist-public.js, invite.js). Vérifie l'absence de fuite de données personnelles (journaux, API, erreurs) et la gestion des jetons publics et mots de passe (expiration, révocation)."
   },
   {
     "id": "secu-dependances",
@@ -49,7 +49,7 @@
     "area": "interface",
     "title": "Accessibilité et clarté de l'interface",
     "scope": "fix",
-    "focus": "S'il y a une interface : vérifie les libellés des champs et boutons, la navigation au clavier, le contraste, les textes alternatifs et les messages vides ou d'erreur. Sinon, ne modifie rien."
+    "focus": "Audite les modules client hors PWA (public/js/, public/js/views/, public/css/app.css) : vérifie les libellés des champs et boutons, la navigation au clavier, le contraste, les textes alternatifs et les messages vides ou d'erreur. Sinon, ne modifie rien."
   },
   {
     "id": "offline-pwa",
@@ -66,11 +66,19 @@
     "focus": "Audite src/llm/ (index.js, errors.js, models.js, pricing.js, providers/*) et les services IA associés (src/services/engines.js, ideas.js, clues.js, learn.js) : vérifie l'anonymisation des prénoms dans les prompts, la gestion des erreurs et des replis, le calcul des coûts/quotas et les délais d'attente."
   },
   {
+    "id": "mail-liens-medias",
+    "area": "réseau & médias",
+    "title": "E-mails, rappels, liens et médias",
+    "scope": "fix",
+    "sensitive": true,
+    "focus": "Audite les modules réseau et médias hors IA (src/routes/mail.js, src/services/mail.js, mail-notify.js, reminders.js, links.js, photos.js, src/lib/net.js, src/lib/image-sanitize.js) : vérifie l'envoi Mailgun, les rappels planifiés (fuseaux, doublons, reprise), le filtrage SSRF (assertPublicUrl, redirections), le scraping de liens (délais, taille maximale) et la validation/nettoyage des images ainsi que la suppression des fichiers orphelins."
+  },
+  {
     "id": "tests",
     "area": "tests",
     "title": "Un test sur une fonction importante",
     "scope": "fix",
-    "focus": "Choisis une fonction importante et peu testée (calcul, validation, transformation de données) et ajoute un test ciblé avec l'outil de test déjà en place. N'introduis pas de nouvel outil de test. Commande de test détectée : npm test."
+    "focus": "Choisis une fonction importante et peu testée — en particulier dans le moteur goûts/catalogue (src/data/catalogue.js, taxonomy.js, src/services/topics.js, cards.js, match.js, discover.js), les routeurs et services récemment extraits (src/routes/board.js, ideas.js, notes.js, search.js et src/services/search.js) ou les modules client (public/js/, public/js/views/) — et ajoute un test ciblé avec l'outil de test déjà en place. N'introduis pas de nouvel outil de test. Commande de test détectée : npm test."
   },
   {
     "id": "qualite",
@@ -96,9 +104,9 @@
   {
     "id": "ci-deploiement",
     "area": "opérations",
-    "title": "CI/CD, conteneur et déploiement",
+    "title": "CI/CD et déploiement",
     "scope": "report",
-    "focus": "Vérifie les workflows GitHub Actions (.github/workflows/*) et fichiers de build/déploiement (Dockerfile, scripts) : repère étapes manquantes, versions obsolètes, secrets exposés ou risques de déploiement."
+    "focus": "Vérifie les workflows GitHub Actions (.github/workflows/*) et scripts de vérification/déploiement (scripts/) : repère étapes manquantes, versions obsolètes, secrets exposés ou risques de déploiement."
   },
   {
     "id": "docs",
