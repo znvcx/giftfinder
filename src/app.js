@@ -3,8 +3,9 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import express from 'express';
 import { config } from './config.js';
-import { q } from './db/index.js';
+import { initDb, q } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from './lib/auth.js';
+import { loadTopics } from './services/topics.js';
 import { router as authRoutes, adminExists, CURRENCIES } from './routes/auth.js';
 import { router as peopleRoutes } from './routes/people.js';
 import { router as guestRoutes } from './routes/guest.js';
@@ -20,7 +21,7 @@ import { REASONS_LABELS, FEEDBACK_LABELS, STAGES_LABELS } from './services/gifts
 import { TWEAKS_LABELS, KINDS_LABELS } from './services/ideas.js';
 import { findInvite, acceptInvite } from './services/circle.js';
 import { pendingGroupInvites } from './services/groups.js';
-import { mailPublicRouter, mailMeRouter } from './services/mail-notify.js';
+import { mailPublicRouter, mailMeRouter } from './routes/mail.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -59,6 +60,8 @@ const FONTS = {
 };
 
 export function createApp() {
+  initDb();
+  loadTopics();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -144,6 +147,11 @@ export function createApp() {
   });
 
   app.use(seoRoutes);
+  app.get('/js/config-validate.js', (_req, res) => {
+    res.sendFile(path.join(config.root, 'src', 'shared', 'config-validate.js'), {
+      headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'application/javascript; charset=utf-8' },
+    });
+  });
   app.use(
     express.static(config.publicDir, {
       index: false,

@@ -8,7 +8,11 @@ import { treeText } from './learn.js';
 
 const MAX_DEPTH = 5;
 const reload = () => setTree(q.all('SELECT * FROM topic_edits ORDER BY rowid'));
-reload();
+
+/** Charge les modifications de l'arbre des goûts depuis la base (à appeler au démarrage). */
+export function loadTopics() {
+  reload();
+}
 
 /** Applique un changement ; l'arbre en mémoire n'est relu que s'il a réussi. */
 function change(fn) {

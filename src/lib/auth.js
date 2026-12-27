@@ -100,8 +100,16 @@ export function rateLimit(key, max = 10, windowMs = 15 * 60_000, message = 'Trop
   entry.count += 1;
   if (entry.count > max) throw new HttpError(429, message);
 }
-setInterval(() => {
-  const t = Date.now();
-  for (const [k, e] of attempts) if (t > e.until) attempts.delete(k);
-  for (const table of ['sessions', 'reset_tokens', 'invites', 'guest_links', 'public_wish_links']) q.run(`DELETE FROM ${table} WHERE expires_at <= ?`, now());
-}, 10 * 60_000).unref();
+let cleanupTimer = null;
+
+/** Démarre la purge périodique des compteurs en mémoire et des jetons expirés en base. */
+export function startCleanupTimer() {
+  if (cleanupTimer) return cleanupTimer;
+  cleanupTimer = setInterval(() => {
+    const t = Date.now();
+    for (const [k, e] of attempts) if (t > e.until) attempts.delete(k);
+    for (const table of ['sessions', 'reset_tokens', 'invites', 'guest_links', 'public_wish_links']) q.run(`DELETE FROM ${table} WHERE expires_at <= ?`, now());
+  }, 10 * 60_000);
+  cleanupTimer.unref();
+  return cleanupTimer;
+}

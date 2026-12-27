@@ -1,9 +1,15 @@
 import { config } from './config.js';
-import { db } from './db/index.js';
+import { initDb, closeDb } from './db/index.js';
 import { createApp } from './app.js';
+import { startCleanupTimer } from './lib/auth.js';
+import { loadTopics } from './services/topics.js';
 import { adminExists } from './routes/auth.js';
 import { startMailScheduler } from './services/mail-notify.js';
 import { refreshReminders } from './services/reminders.js';
+
+initDb();
+loadTopics();
+startCleanupTimer();
 
 const app = createApp();
 
@@ -23,13 +29,13 @@ for (const signal of ['SIGTERM', 'SIGINT'])
     const timer = setTimeout(() => {
       console.error('[shutdown] Arrêt forcé après 5 s.');
       try {
-        db.close();
+        closeDb();
       } catch {}
       process.exit(1);
     }, 5000);
     server.close(() => {
       clearTimeout(timer);
-      db.close();
+      closeDb();
       process.exit(0);
     });
   });

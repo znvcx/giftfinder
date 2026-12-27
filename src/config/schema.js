@@ -2,7 +2,7 @@
 // Source de vérité unique pour la validation serveur, la sérialisation de l'interface admin
 // et les valeurs de repli (fallback) lorsque la base est absente ou corrompue.
 import { config } from '../config.js';
-import { validateField } from '../../public/js/config-validate.js';
+import { validateField } from '../shared/config-validate.js';
 
 export { validateField };
 

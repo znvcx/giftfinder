@@ -111,7 +111,10 @@ test('hors ligne : le service worker connaît tous les modules de l’interface'
   const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   const listed = [...sw.slice(sw.indexOf('SHELL = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const f of files('public/js')) assert.ok(listed.includes(path.relative(path.join(root, 'public'), f).replaceAll('\\', '/')), f);
-  for (const f of listed.filter((x) => x !== './' && !x.startsWith('fonts/'))) assert.ok(fs.existsSync(path.join(root, 'public', f)), f);
+  for (const f of listed.filter((x) => x !== './' && !x.startsWith('fonts/'))) {
+    const filePath = f === 'js/config-validate.js' ? path.join(root, 'src/shared/config-validate.js') : path.join(root, 'public', f);
+    assert.ok(fs.existsSync(filePath), f);
+  }
 });
 
 test('tarif d’un modèle ouvert : celui du fournisseur choisi, alias compris', async () => {
