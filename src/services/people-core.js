@@ -90,7 +90,10 @@ export function mergeProfiles(user, fromUuid, intoUuid) {
     const keepSelf = src.self_user_id || dst.self_user_id || null;
     if (src.self_user_id) q.run('UPDATE people SET self_user_id = NULL WHERE id = ?', src.id);
     merge(src.id, dst.id);
-    if (keepSelf) q.run('UPDATE people SET self_user_id = ? WHERE id = ?', keepSelf, dst.id);
+    if (keepSelf) {
+      q.run('UPDATE people SET self_user_id = ? WHERE id = ?', keepSelf, dst.id);
+      if (q.one('SELECT 1 FROM members WHERE person_id = ? AND user_id = ?', dst.id, keepSelf)) leavePerson(dst.id, keepSelf);
+    }
   });
   return dst.uuid;
 }

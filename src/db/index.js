@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
 import { LEGACY_TOPIC_IDS } from '../data/taxonomy.js';
 import { fold } from '../lib/util.js';
+import { leavePerson } from '../services/people-core.js';
 
 let _db = null;
 const cache = new Map();
@@ -132,6 +133,12 @@ export function initDb() {
   }
 
   _db = instance;
+
+  // Migration : retire tout compte resté inscrit comme proche de sa propre fiche (anciennes fusions).
+  for (const m of instance.prepare('SELECT m.person_id, m.user_id FROM members m JOIN people p ON p.id = m.person_id WHERE p.self_user_id = m.user_id').all()) {
+    leavePerson(m.person_id, m.user_id);
+  }
+
   return _db;
 }
 

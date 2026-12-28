@@ -480,3 +480,40 @@ test('protection SSRF : détection des IP privées et validation des URL publiqu
   const localAllowed = await assertPublicUrl('http://127.0.0.1:8080/v1', true);
   assert.equal(localAllowed.href, 'http://127.0.0.1:8080/v1');
 });
+
+test('personnes : migration au démarrage et fusion retirent un compte inscrit comme proche de sa propre fiche (#39)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { config } = await import('../src/config.js');
+  const { initDb, closeDb, q } = await import('../src/db/index.js');
+  const { mergeProfiles } = await import('../src/services/people-core.js');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-self-member-'));
+  const prevDb = config.dbPath;
+  config.dbPath = path.join(tmp, 'test.db');
+  closeDb();
+  try {
+    initDb();
+    q.run("INSERT INTO users (id, uuid, email, name, password_hash) VALUES (1, 'u-alice', 'a@exemple.org', 'Alice', 'h1'), (2, 'u-bob', 'b@exemple.org', 'Bob', 'h2')");
+    q.run("INSERT INTO people (id, uuid, name, palette, self_user_id) VALUES (1, 'p-alice', 'Alice', 1, 1), (2, 'p-bob', 'Bob', 2, 2), (3, 'p-alice-dup', 'Alice bis', 3, NULL)");
+    // Cas 1 : une ancienne fusion a laissé Alice comme membre de sa propre fiche.
+    q.run("INSERT INTO members (person_id, user_id, relation, role) VALUES (1, 1, 'autre', 'owner'), (1, 2, 'ami', 'contributor')");
+    // Re-démarrage : la migration retire Alice de ses propres membres et nomme Bob responsable.
+    closeDb();
+    initDb();
+    assert.equal(q.one('SELECT 1 FROM members WHERE person_id = 1 AND user_id = 1'), undefined);
+    assert.equal(q.one('SELECT role FROM members WHERE person_id = 1 AND user_id = 2')?.role, 'owner');
+
+    // Cas 2 : fusion de p-alice (self=1) dans p-alice-dup où Alice est déjà membre (avec Bob).
+    q.run("INSERT INTO members (person_id, user_id, relation, role) VALUES (3, 1, 'autre', 'contributor'), (3, 2, 'ami', 'owner')");
+    mergeProfiles({ id: 2 }, 'p-alice', 'p-alice-dup');
+    assert.equal(q.one('SELECT self_user_id FROM people WHERE uuid = ?', 'p-alice-dup')?.self_user_id, 1);
+    assert.equal(q.one('SELECT 1 FROM members WHERE person_id = 3 AND user_id = 1'), undefined);
+    assert.equal(q.one('SELECT role FROM members WHERE person_id = 3 AND user_id = 2')?.role, 'owner');
+  } finally {
+    closeDb();
+    config.dbPath = prevDb;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
