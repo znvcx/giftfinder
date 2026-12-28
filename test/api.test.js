@@ -745,6 +745,10 @@ test('répondre sans compte : la parole de la personne, sans voir les surprises'
 
   const wish = (await camille.get(`${u}/ideas`)).ideas.find((i) => i.title === 'Un beau plaid');
   assert.deepEqual([wish.wished, wish.url], ['self', null]);
+  // Un proche ne réécrit pas, par l'API, ce que la personne a demandé.
+  assert.equal((await camille.call('PUT', `${u}/ideas/${wish.id}/edit`, { title: 'Réécrit', url: 'https://exemple.org/autre' })).status, 403);
+  const kept = (await camille.get(`${u}/ideas`)).ideas.find((i) => i.id === wish.id);
+  assert.deepEqual([kept.title, kept.url], ['Un beau plaid', null]);
   assert.ok((await camille.get(`${u}/tastes`)).tastes.some((t) => t.source === 'self'));
   assert.ok((await camille.get(`${u}/invites`)).guest.usedAt);
   assert.ok(!JSON.stringify((await camille.get('/me/export')).demandes).includes('plaid'), 'ce n’est pas une demande de Camille');

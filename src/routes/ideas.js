@@ -95,16 +95,21 @@ router.post('/people/:id/ideas/own', giver, async (req, res) => {
   return res.status(201).json({ id, ideas: ideas(req), person: publicPerson(req.person) });
 });
 
-/** Modifie une idée gardée/réservée (nom, lien, prix, critères). */
+/** Modifie une idée gardée/réservée (nom, lien, prix, critères). Ce que la personne a demandé elle-même reste tel quel. */
 router.put('/people/:id/ideas/:idea/edit', giver, async (req, res) => {
-  const before = findIdea(req.person, req.params.idea);
+  const editable = () => {
+    const i = findIdea(req.person, req.params.idea);
+    if (i.wished === 'self') throw new HttpError(403, `Cette demande vient de ${req.person.name} : elle ne peut pas être modifiée.`);
+    return i;
+  };
+  const before = editable();
   const keep = !!before.url && cleanUrl(req.body.url) === before.url;
   const parsed = await readWish(req.user, keep ? { ...req.body, url: '', price: req.body.price ?? '' } : req.body);
   const title = cleanText(parsed.title, 140).replace(/\s+/g, ' ');
   if (title.length < 2) throw new HttpError(400, 'Écris le nom de l’idée.');
   tx(() => {
-    // Relit l'idée après la lecture asynchrone du lien au cas où elle aurait été supprimée entre-temps.
-    const current = findIdea(req.person, req.params.idea);
+    // Relit l'idée après la lecture asynchrone du lien : supprimée, ou demandée par la personne entre-temps.
+    const current = editable();
     q.run('UPDATE ideas SET title = ?, search = ? WHERE uuid = ?', title, title, current.uuid);
     if (keep) {
       const details = req.body.details !== undefined ? (cleanText(req.body.details, 500) || null) : current.details;
