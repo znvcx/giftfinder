@@ -7,10 +7,10 @@ export async function render(root, token) {
   let data = await api.get(base);
 
   const paint = () => {
-    const { person, from, wishes } = data;
+    const { person, from, own, wishes } = data;
     root.innerHTML = `<section class="pub-wishes">
       <h1 class="h1">Liste de ${esc(person)}</h1>
-      <p class="lede">Partagée par ${esc(from)}. Tu peux indiquer ce que tu prends pour éviter les doublons — ${esc(person)} ne verra jamais qui réserve quoi.</p>
+      <p class="lede">${own ? 'C’est ta liste, telle que tes proches la lisent. Ce qu’ils réservent reste caché pour toi.' : `Partagée par ${esc(from)}. Tu peux indiquer ce que tu prends pour éviter les doublons — ${esc(person)} ne verra jamais qui réserve quoi.`}</p>
       ${
         wishes.length
           ? `<ul class="things pub-wish-list">${wishes
@@ -23,15 +23,17 @@ export async function render(root, token) {
                     ${w.details ? `<p class="wish-details">${esc(w.details)}</p>` : ''}
                     ${w.criteria?.length ? `<div class="criteria"><b>Critères importants</b><ul>${w.criteria.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
                   </div>
-                  <div class="pub-claim">
-                    ${
-                      w.claimed
-                        ? w.claimedExternally
-                          ? `<span class="badge-taken">Déjà pris</span><button type="button" class="link" data-unclaim>Libérer</button>`
-                          : `<span class="badge-taken">Déjà pris</span>`
-                        : `<button type="button" class="btn btn-main btn-sm" data-claim>Je prends ça</button>`
-                    }
-                  </div>
+                  ${
+                    own
+                      ? ''
+                      : `<div class="pub-claim">${
+                          w.claimed
+                            ? w.claimedExternally
+                              ? `<span class="badge-taken">Déjà pris</span><button type="button" class="link" data-unclaim>Libérer</button>`
+                              : `<span class="badge-taken">Déjà pris</span>`
+                            : `<button type="button" class="btn btn-main btn-sm" data-claim>Je prends ça</button>`
+                        }</div>`
+                  }
                 </li>`
               )
               .join('')}</ul>`

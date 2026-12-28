@@ -119,7 +119,7 @@ export function findPublicWishLink(token) {
   wishlistOpen();
   const t = cleanText(token, 100);
   const row = t && q.one(
-    `SELECT l.token_hash, l.person_id, p.name AS person_name, u.name AS author_name
+    `SELECT l.token_hash, l.person_id, p.self_user_id, p.name AS person_name, u.name AS author_name
      FROM public_wish_links l
      JOIN people p ON p.id = l.person_id
      JOIN users u ON u.id = l.author_id

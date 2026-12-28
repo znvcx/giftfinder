@@ -933,6 +933,11 @@ test('nouvelles fonctions : repères, année de naissance, notes modifiées/épi
   assert.equal(pub.wishes[0].priority, true);
   const claimed = await (await fetch(`${base}/api/wishlist/${pubTok}/${w.id}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GiftFinder': '1' }, body: JSON.stringify({ claim: true, name: 'Tante Claire' }) })).json();
   assert.equal(claimed.wishes[0].claimed, true);
+  // La personne qui ouvre sa propre liste n'apprend pas ce qui est pris, et ne peut rien réserver.
+  const mine = await camille.get(`/wishlist/${pubTok}`);
+  assert.equal(mine.own, true);
+  assert.equal('claimed' in mine.wishes[0] || 'claimedExternally' in mine.wishes[0], false);
+  assert.equal((await camille.call('POST', `/wishlist/${pubTok}/${w.id}/claim`, { claim: false })).status, 403);
 
   // Un proche qui quitte le profil ne laisse pas son lien de liste publique actif.
   const paul = await account('Paul');
