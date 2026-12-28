@@ -23,6 +23,7 @@ export async function mount(root, ctx) {
   const shareBox = $('[data-share-box]', root);
   const paintShare = () => {
     shareBox.innerHTML = fold('share', 'Envoyer ma liste à quelqu’un qui n’a pas de compte', shareUrl || wishlistLink ? 'Un lien est actif' : '', `<p>Envoie ce lien à un proche qui n’utilise pas l’application : il pourra lire ta liste et cocher ce qu’il prend, sans jamais te le révéler.</p>
+      <p class="notice">Garde la surprise : n’ouvre pas ce lien sans session ouverte (navigation privée, autre appareil), sinon tu verras ce qui est déjà réservé.</p>
       ${shareUrl ? `<div class="linkbox"><input readonly value="${esc(shareUrl)}" aria-label="Lien de liste publique"><button type="button" class="btn btn-main btn-sm" data-share-copy>${icon('copy')}Copier</button></div>` : wishlistLink ? '<p class="after">Un lien de partage est actif.</p>' : ''}
       <div class="row">${shareUrl ? '' : `<button type="button" class="btn" data-share-new>${wishlistLink ? 'Créer un nouveau lien' : 'Créer le lien de partage'}</button>`}${wishlistLink || shareUrl ? '<button type="button" class="link" data-share-off>Désactiver</button>' : ''}</div>`, open);
   };
