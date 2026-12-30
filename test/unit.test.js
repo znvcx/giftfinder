@@ -226,6 +226,12 @@ test('critères : l’IA les reçoit avec la demande, sans le prénom', () => {
   assert.match(buildPrompt({ name: 'Yann', relation: 'conjoint' }, d, { budget: [null, null] }, 'EUR'), /Chaise \(dit par la personne\)\. Critères importants : accoudoirs réglables ; pour la personne ; noir/);
 });
 
+test('requêtes du navigateur : un succès illisible ne passe pas pour un enregistrement', async (t) => {
+  const { api } = await import('../public/js/api.js');
+  t.mock.method(globalThis, 'fetch', async () => new Response('<!doctype html><title>Connexion</title>', { status: 200 }));
+  await assert.rejects(api.post('/people/x/notes', {}), { status: 0 });
+});
+
 test('phrases : de qui, de quoi, et le reste', async () => {
   const { parsePhrase } = await import('../public/js/parse.js');
   const people = [['P', 'Papa'], ['L', 'Léa'], ['A', 'Anne-Marie'], ['N', 'Anne']].map(([id, name]) => ({ id, name }));

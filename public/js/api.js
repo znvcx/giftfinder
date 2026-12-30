@@ -14,11 +14,14 @@ async function request(method, path, body) {
   } catch {
     throw new ApiError(0, 'Le serveur ne répond pas. Vérifie ta connexion.');
   }
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && path !== '/auth/login') window.dispatchEvent(new CustomEvent('gf:signed-out'));
-    throw new ApiError(res.status, data.error || `Erreur ${res.status}`);
+    throw new ApiError(res.status, data?.error || `Erreur ${res.status}`);
   }
+  // Un succès illisible (portail Wi-Fi, page de connexion, réponse coupée) n'en est pas un : traité comme une
+  // absence de réseau, pour qu'une note ne soit pas tenue pour enregistrée.
+  if (data === null) throw new ApiError(0, 'La réponse du serveur est illisible. Vérifie ta connexion.');
   return data;
 }
 
