@@ -281,7 +281,14 @@ export function board(user) {
     return section(e.event, 'noel', e.in < 0 ? rows.filter((r) => r.gifts.length) : rows, { on: e.on, in: e.in, budget });
   });
   const birthdays = people
-    .flatMap((p) => eventsOf(p, { past: true }).filter((e) => e.kind === 'anniversaire').map((e) => ({ ...row(p, e), event: e.event, budget: budgets.get(e.event) ?? null })))
+    .flatMap((p) =>
+      eventsOf(p, { past: true })
+        .filter((e) => e.kind === 'anniversaire')
+        .map((e) => {
+          const budgetKey = `${e.event}:${p.uuid}`;
+          return { ...row(p, e), event: e.event, budgetKey, budget: budgets.get(budgetKey) ?? null };
+        })
+    )
     .filter((r) => r.in >= 0 || r.gifts.length)
     .sort((a, b) => a.in - b.in);
   const customSections = customEvents.map((e) => {
@@ -308,8 +315,10 @@ export function board(user) {
 
 export function setBudget(user, event, value) {
   const isNoel = eventsOf({ birthday: null }, { past: true }).some((e) => e.event === event);
-  const isBday = /^anniversaire:\d{4}-\d{2}-\d{2}$/.test(event);
-  const isCustom = event.startsWith('custom:') && !!q.one('SELECT 1 FROM custom_events WHERE uuid = ? AND user_id = ?', event.slice(7), user.id);
+  const bdayMatch = /^anniversaire:\d{4}-\d{2}-\d{2}:([^:]+)$/.exec(event);
+  const isBday = !!bdayMatch && !!q.one('SELECT 1 FROM people p JOIN members m ON m.person_id = p.id WHERE p.uuid = ? AND m.user_id = ?', bdayMatch[1], user.id);
+  const customMatch = /^custom:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(event);
+  const isCustom = !!customMatch && !!q.one('SELECT 1 FROM custom_events WHERE uuid = ? AND user_id = ?', customMatch[1], user.id);
   if (!isNoel && !isBday && !isCustom) throw new HttpError(400, 'Fête invalide.');
   const amount = amountOf(value, 'Écris le budget en chiffres, par exemple 300.');
   if (amount) q.run('INSERT INTO event_budgets (user_id, event, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, event) DO UPDATE SET amount = excluded.amount', user.id, event, amount);
@@ -351,6 +360,8 @@ export function shoppingList(user) {
 function eventDay(event, since, customByKey) {
   if (!event?.includes(':')) return null;
   if (!event.startsWith('custom:')) return event.split(':')[1];
+  const parts = event.split(':');
+  if (parts.length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(parts[2])) return parts[2];
   const e = customByKey.get(event);
   if (!e) return null;
   if (!e.recurring) return e.date;
@@ -411,6 +422,11 @@ const round2 = (n) => Math.round(n * 100) / 100;
 function eventTitleOf(event, customByKey) {
   if (!event || event === 'autre') return 'Autre occasion';
   if (customByKey.has(event)) return customByKey.get(event).title;
+  const cm = /^custom:([^:]+):(\d{4})-\d{2}-\d{2}$/.exec(event);
+  if (cm) {
+    const found = [...customByKey.values()].find((e) => e.id === cm[1]);
+    if (found) return `${found.title} ${cm[2]}`;
+  }
   const m = /^(noel|anniversaire):(\d{4})/.exec(event);
   return m ? `${m[1] === 'noel' ? 'Noël' : 'Anniversaire'} ${m[2]}` : 'Autre occasion';
 }

@@ -11,7 +11,7 @@ function parties(sections) {
     if (s.kind === 'anniversaire')
       return s.rows.map((r) => {
         const sum = (k) => r.gifts.reduce((n, g) => n + (g[k] || 0), 0);
-        return { key: r.event, kind: s.kind, title: `Anniversaire ${de(r.person.name)}`, on: r.on, in: r.in, rows: [r], budget: r.budget, spent: sum('spent'), planned: sum('planned'), foreign: r.gifts.filter((g) => g.foreign).length };
+        return { key: r.budgetKey || `${r.event}:${r.person.id}`, kind: s.kind, title: `Anniversaire ${de(r.person.name)}`, on: r.on, in: r.in, rows: [r], budget: r.budget, spent: sum('spent'), planned: sum('planned'), foreign: r.gifts.filter((g) => g.foreign).length };
       });
     return [{ ...s, title: s.kind === 'noel' ? eventLabel(s.key) : s.kind === 'custom' ? s.title : 'Autres occasions' }];
   });
@@ -67,7 +67,7 @@ export async function render(root) {
       s.key,
       title,
       status(s),
-      `${rows.length ? `<ul class="lines">${rows.map(rowOf).join('')}</ul>` : '<p class="block-say">Pour y ajouter un cadeau prévu, ouvre-le et choisis « Fête, étape et prix ».</p>'}${sums(s)}${s.kind === 'custom' ? `<p><button type="button" class="link link-danger" data-del-event="${esc(s.key.slice(7))}">Supprimer cette fête</button></p>` : ''}`,
+      `${rows.length ? `<ul class="lines">${rows.map(rowOf).join('')}</ul>` : '<p class="block-say">Pour y ajouter un cadeau prévu, ouvre-le et choisis « Fête, étape et prix ».</p>'}${sums(s)}${s.kind === 'custom' ? `<p><button type="button" class="link link-danger" data-del-event="${esc(s.key.split(':')[1])}">Supprimer cette fête</button></p>` : ''}`,
       open
     );
   };
@@ -164,7 +164,7 @@ export async function render(root) {
         busy($('.btn-main', f), async () => {
           const r = await api.post('/events', { title: f.title.value, date: f.date.value, personId: f.personId.value || null, recurring: f.recurring.checked });
           data = r.board;
-          open.add(`custom:${r.event.id}`);
+          open.add(r.event.key);
           d.close();
           paint();
           toast('Fête ajoutée.');

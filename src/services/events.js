@@ -28,7 +28,7 @@ export function listCustomEvents(user) {
     const next = nextDateOf(r.event_date, !!r.recurring);
     return {
       id: r.uuid,
-      key: `custom:${r.uuid}`,
+      key: `custom:${r.uuid}:${next.on}`,
       title: r.title,
       date: r.event_date,
       recurring: !!r.recurring,
@@ -86,7 +86,8 @@ export function updateCustomEvent(user, id, body) {
 export function deleteCustomEvent(user, id) {
   const r = q.run('DELETE FROM custom_events WHERE uuid = ? AND user_id = ?', String(id), user.id);
   if (!r.changes) throw new HttpError(404, 'Fête introuvable.');
-  q.run('DELETE FROM event_budgets WHERE user_id = ? AND event = ?', user.id, `custom:${String(id)}`);
+  const prefix = `custom:${String(id)}`;
+  q.run('DELETE FROM event_budgets WHERE user_id = ? AND (event = ? OR event LIKE ?)', user.id, prefix, `${prefix}:%`);
 }
 
 // ---------------------------------------------------------------- export calendrier .ics

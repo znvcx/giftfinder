@@ -523,3 +523,88 @@ test('personnes : migration au démarrage et fusion retirent un compte inscrit c
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('moteurs IA : messages lisibles quand le serveur est injoignable ou ne renvoie pas du JSON (#45)', async () => {
+  const { completeJSON } = await import('../src/llm/index.js');
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.openai.com'), { code: 'ENOTFOUND' }) });
+    };
+    await assert.rejects(
+      completeJSON({ provider: 'openai', apiKey: 'sk-test-1234', model: 'gpt-5-mini' }, { system: 's', prompt: 'p' }),
+      /Impossible de joindre OpenAI : serveur injoignable \(ENOTFOUND\)/
+    );
+
+    globalThis.fetch = async () => new Response('<html>erreur proxy</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    await assert.rejects(
+      completeJSON({ provider: 'gemini', apiKey: 'AIza-test-1234567890123456', model: 'gemini-3.5-flash-lite' }, { system: 's', prompt: 'p' }),
+      /la réponse n’est pas du JSON, vérifie l’adresse du serveur/
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('budgets d’anniversaire par proche (#44) et fêtes personnalisées datées (#43) avec migrations', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { config } = await import('../src/config.js');
+  const { initDb, closeDb, q } = await import('../src/db/index.js');
+  const { board, overview, setBudget } = await import('../src/services/gifts.js');
+  const { listCustomEvents } = await import('../src/services/events.js');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-events-budget-'));
+  const prevDb = config.dbPath;
+  config.dbPath = path.join(tmp, 'test.db');
+  closeDb();
+  try {
+    initDb();
+    const user = { id: 1, uuid: 'u1', currency: 'EUR' };
+    q.run("INSERT INTO users (id, uuid, email, name, password_hash) VALUES (1, 'u1', 'a@exemple.org', 'Alice', 'h1')");
+    q.run("INSERT INTO people (id, uuid, name, palette, birthday) VALUES (1, 'p-luc', 'Luc', 1, '05-10'), (2, 'p-lea', 'Léa', 2, '05-10')");
+    q.run("INSERT INTO members (person_id, user_id, relation, role) VALUES (1, 1, 'enfant', 'owner'), (2, 1, 'enfant', 'owner')");
+
+    // Ancien budget d'anniversaire partagé entre jumeaux
+    q.run("INSERT INTO event_budgets (user_id, event, amount) VALUES (1, 'anniversaire:2027-05-10', 50)");
+    // Ancienne fête personnalisée récurrente avec un cadeau offert l'an passé et un budget
+    q.run("INSERT INTO custom_events (uuid, user_id, title, event_date, recurring) VALUES ('ev-meres', 1, 'Fête des Mères', '2025-05-25', 1)");
+    q.run("INSERT INTO event_budgets (user_id, event, amount) VALUES (1, 'custom:ev-meres', 80)");
+    q.run("INSERT INTO ideas (uuid, person_id, author_id, holder_id, title, status, event, paid, created_at, updated_at) VALUES ('i-old', 1, 1, 1, 'Bouquet', 'given', 'custom:ev-meres', 45, '2025-05-26 10:00:00', '2025-05-26 10:00:00')");
+
+    // Redémarrage : déclenche les migrations #44 et #43
+    closeDb();
+    initDb();
+
+    // Vérifie la migration #44 : chaque jumeau a sa clé distincte
+    assert.equal(q.one("SELECT 1 FROM event_budgets WHERE event = 'anniversaire:2027-05-10'"), undefined);
+    assert.equal(q.one("SELECT amount FROM event_budgets WHERE event = 'anniversaire:2027-05-10:p-luc'")?.amount, 50);
+    assert.equal(q.one("SELECT amount FROM event_budgets WHERE event = 'anniversaire:2027-05-10:p-lea'")?.amount, 50);
+
+    // Budgets indépendants pour les jumeaux
+    setBudget(user, 'anniversaire:2027-05-10:p-luc', '60');
+    setBudget(user, 'anniversaire:2027-05-10:p-lea', '40');
+    const b = board(user);
+    const bdayRows = b.sections.find((s) => s.kind === 'anniversaire').rows;
+    assert.equal(bdayRows.find((r) => r.person.id === 'p-luc').budget, 60);
+    assert.equal(bdayRows.find((r) => r.person.id === 'p-lea').budget, 40);
+    const ov = overview(user);
+    assert.equal(ov.events.find((e) => e.kind === 'anniversaire').budget, 100);
+
+    // Vérifie la migration #43 : la fête récurrente porte la date d'occurrence
+    const [ev] = listCustomEvents(user);
+    assert.match(ev.key, /^custom:ev-meres:\d{4}-05-25$/);
+    assert.equal(q.one("SELECT event FROM ideas WHERE uuid = 'i-old'")?.event, 'custom:ev-meres:2025-05-25');
+    const customSection = b.sections.find((s) => s.key === ev.key);
+    assert.equal(customSection.budget, 80);
+    assert.equal(customSection.spent, 0);
+    assert.equal(customSection.rows.length, 0);
+    // L'ancien budget sans date a été supprimé
+    assert.equal(q.one("SELECT 1 FROM event_budgets WHERE event = 'custom:ev-meres'"), undefined);
+  } finally {
+    closeDb();
+    config.dbPath = prevDb;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

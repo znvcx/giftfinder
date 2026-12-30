@@ -974,23 +974,24 @@ test('relance « offert ? » après une fête personnalisée passée', async () 
     const { id } = await camille.post(`${u}/ideas/own`, { title });
     await camille.patch(`${u}/ideas/${id}`, { status: 'reserved' });
     await camille.patch(`${u}/ideas/${id}`, { event: event.key });
-    return id;
+    return { id, event };
   };
-  const past = await reserve('Lampe', day(-5), false);
+  const past = (await reserve('Lampe', day(-5), false)).id;
   const yearly = await reserve('Plaid', day(-5), true);
   await reserve('Carnet', day(20), false);
   const asked = async () => (await camille.get('/home')).asks.filter((a) => a.ask === 'given').map((a) => a.id).sort();
-  // Réservé après la date de cette année : la fête annuelle vise la prochaine.
+  // La fête annuelle pointe désormais vers la prochaine occurrence datée : seule la fête passée est relancée.
   assert.deepEqual(await asked(), [past]);
 
+  // Un cadeau daté sur l'occurrence passée d'une fête annuelle est bien relancé.
   const { DatabaseSync } = await import('node:sqlite');
   const sqlite = new DatabaseSync(path.join(dir, 'giftfinder.db'));
   try {
-    sqlite.prepare("UPDATE ideas SET updated_at = datetime('now', '-10 days') WHERE uuid = ?").run(yearly);
+    sqlite.prepare("UPDATE ideas SET event = ?, updated_at = datetime('now', '-10 days') WHERE uuid = ?").run(`custom:${yearly.event.id}:${day(-5)}`, yearly.id);
   } finally {
     sqlite.close();
   }
-  assert.deepEqual(await asked(), [past, yearly].sort());
+  assert.deepEqual(await asked(), [past, yearly.id].sort());
 });
 
 test('recherche globale : accents, casse, son propre profil, et surprises gardées', async () => {

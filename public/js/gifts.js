@@ -40,7 +40,13 @@ export async function openFollow(personId, gift, focus, done) {
   const [{ person }, { customEvents, currency }] = await Promise.all([api.get(`/people/${personId}`), api.get('/board')]);
   const custom = customEvents.filter((e) => !e.person || e.person.id === personId);
   const events = [...new Set([gift.event, ...[...person.events, ...person.recent].map((e) => e.event), ...custom.map((e) => e.key), 'autre'])].filter(Boolean);
-  const name = (e) => custom.find((c) => c.key === e)?.title || eventLabel(e);
+  const name = (e) => {
+    const exact = custom.find((c) => c.key === e);
+    if (exact) return exact.title;
+    const cm = /^custom:([^:]+):(\d{4})-\d{2}-\d{2}$/.exec(e || '');
+    const match = cm && custom.find((c) => c.id === cm[1]);
+    return match ? `${match.title} ${cm[2]}` : eventLabel(e);
+  };
   const stage = gift.status === 'given' ? 'given' : gift.progress;
   const d = dialog(
     `<h2 class="h2">Suivi du cadeau</h2><form><p>${esc(gift.title)}, pour ${esc(person.name)}</p>

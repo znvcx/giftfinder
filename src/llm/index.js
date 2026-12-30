@@ -39,8 +39,19 @@ export async function completeJSON(ai, { system, prompt, schema, effort, maxToke
     out = await client.complete(call, { system, prompt, schema, effort, maxTokens, temperature });
   } catch (err) {
     if (err instanceof LLMError) throw err;
-    const reason = err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError' ? 'délai dépassé' : redactSecret(err.message, ai.apiKey);
-    throw new LLMError(`Impossible de joindre ${PROVIDERS[ai.provider]?.label || ai.provider} : ${reason}`, { provider: ai.provider });
+    const label = PROVIDERS[ai.provider]?.label || ai.provider;
+    let reason;
+    if (err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError') {
+      reason = 'délai dépassé';
+    } else if (err instanceof SyntaxError) {
+      reason = 'la réponse n’est pas du JSON, vérifie l’adresse du serveur';
+    } else if (err.message === 'fetch failed' || err.cause?.code || err.cause?.errors?.[0]?.code) {
+      const code = err.cause?.code || err.cause?.errors?.[0]?.code;
+      reason = code ? `serveur injoignable (${redactSecret(code, ai.apiKey)})` : 'serveur injoignable';
+    } else {
+      reason = redactSecret(err.message, ai.apiKey);
+    }
+    throw new LLMError(`Impossible de joindre ${label} : ${reason}`, { provider: ai.provider });
   }
   try {
     return { data: parseJSON(out.text), usage: out.usage };

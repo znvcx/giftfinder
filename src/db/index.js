@@ -139,6 +139,79 @@ export function initDb() {
     leavePerson(m.person_id, m.user_id);
   }
 
+  const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const dateInYear = (year, mmdd) => (mmdd === '02-29' && !isLeap(year) ? `${year}-03-01` : `${year}-${mmdd}`);
+
+  // Migration : budget d'anniversaire par proche (anniversaire:AAAA-MM-JJ -> anniversaire:AAAA-MM-JJ:<person_uuid>).
+  const legacyBdayBudgets = instance.prepare("SELECT user_id, event, amount FROM event_budgets WHERE event GLOB 'anniversaire:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'").all();
+  if (legacyBdayBudgets.length) {
+    const ins = instance.prepare('INSERT OR IGNORE INTO event_budgets (user_id, event, amount) VALUES (?, ?, ?)');
+    const del = instance.prepare('DELETE FROM event_budgets WHERE user_id = ? AND event = ?');
+    const peopleOf = instance.prepare('SELECT p.uuid, p.birthday FROM members m JOIN people p ON p.id = m.person_id WHERE m.user_id = ? AND p.birthday IS NOT NULL');
+    instance.exec('BEGIN');
+    try {
+      for (const b of legacyBdayBudgets) {
+        const year = Number(b.event.slice(13, 17));
+        const day = b.event.slice(13);
+        const matches = peopleOf.all(b.user_id).filter((p) => dateInYear(year, p.birthday) === day);
+        for (const p of matches) ins.run(b.user_id, `${b.event}:${p.uuid}`, b.amount);
+        del.run(b.user_id, b.event);
+      }
+      instance.exec('COMMIT');
+    } catch (err) {
+      instance.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  // Migration : fêtes personnalisées datées (custom:<uuid> -> custom:<uuid>:AAAA-MM-JJ).
+  const legacyCustomIdeas = instance.prepare("SELECT uuid, event, status, date(COALESCE(updated_at, created_at)) AS ref FROM ideas WHERE event LIKE 'custom:%' AND event NOT LIKE 'custom:%:%'").all();
+  const legacyCustomBudgets = instance.prepare("SELECT user_id, event, amount FROM event_budgets WHERE event LIKE 'custom:%' AND event NOT LIKE 'custom:%:%'").all();
+  if (legacyCustomIdeas.length || legacyCustomBudgets.length) {
+    const findEv = instance.prepare('SELECT uuid, event_date, recurring FROM custom_events WHERE uuid = ?');
+    const updIdea = instance.prepare('UPDATE ideas SET event = ? WHERE uuid = ?');
+    const insBudget = instance.prepare('INSERT OR IGNORE INTO event_budgets (user_id, event, amount) VALUES (?, ?, ?)');
+    const delBudget = instance.prepare('DELETE FROM event_budgets WHERE user_id = ? AND event = ?');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayYear = Number(todayIso.slice(0, 4));
+    instance.exec('BEGIN');
+    try {
+      for (const i of legacyCustomIdeas) {
+        const ev = findEv.get(i.event.slice(7));
+        if (!ev) continue;
+        let occ = ev.event_date;
+        if (ev.recurring) {
+          const ref = i.ref || todayIso;
+          const refYear = Number(ref.slice(0, 4));
+          const mmdd = ev.event_date.slice(5);
+          const inRef = dateInYear(refYear, mmdd);
+          occ = i.status === 'given'
+            ? (inRef <= ref ? inRef : dateInYear(refYear - 1, mmdd))
+            : (inRef >= ref ? inRef : dateInYear(refYear + 1, mmdd));
+          if (occ < ev.event_date) occ = ev.event_date;
+        }
+        updIdea.run(`custom:${ev.uuid}:${occ}`, i.uuid);
+      }
+      for (const b of legacyCustomBudgets) {
+        const ev = findEv.get(b.event.slice(7));
+        if (ev) {
+          let occ = ev.event_date;
+          if (ev.recurring) {
+            const mmdd = ev.event_date.slice(5);
+            const inThisYear = dateInYear(todayYear, mmdd);
+            occ = inThisYear >= todayIso ? inThisYear : dateInYear(todayYear + 1, mmdd);
+          }
+          insBudget.run(b.user_id, `custom:${ev.uuid}:${occ}`, b.amount);
+        }
+        delBudget.run(b.user_id, b.event);
+      }
+      instance.exec('COMMIT');
+    } catch (err) {
+      instance.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   return _db;
 }
 
