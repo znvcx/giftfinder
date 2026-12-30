@@ -5,13 +5,14 @@ import { esc, icon, $, $$, busy, toast, toastError, dialog, confirmBox, copyText
 import { mountEngines } from '../engines.js';
 import { mountTopics } from './admin-topics.js';
 import { mountConfig } from './admin-config.js';
+import { mountTelemetryCard } from '../telemetry.js';
 
 export async function render(root, wanted) {
   const [data, config] = await Promise.all([api.get('/admin'), api.get('/admin/config')]);
   const groups = [
     ['Gestion', [['users', 'Comptes'], ['engines', 'Moteurs IA'], ['topics', 'Catégories et goûts']]],
     ['Réglages', config.schema.domains.map((d) => [d.id, d.label])],
-    ['Suivi', [['history', 'Historique et sauvegarde']]],
+    ['Suivi', [['history', 'Historique et sauvegarde'], ['participation', 'Participation']]],
   ];
   const ids = groups.flatMap(([, items]) => items.map(([id]) => id));
   const isDomain = (id) => config.schema.domains.some((d) => d.id === id);
@@ -45,12 +46,15 @@ export async function render(root, wanted) {
       <section data-panel="config" data-fields></section>
       <section data-panel="history">${head('Historique et sauvegarde', 'Reviens sur un changement de réglage, ou garde une copie de tous les réglages.')}
         <div data-history></div></section>
+      <section data-panel="participation">${head('Participation', 'Compter les instances, pour savoir combien de personnes utilisent GiftFinder.')}
+        <div data-telemetry></div></section>
       <div class="cfg-savebar" data-savebar hidden></div>
     </div>
   </div>`;
 
   const settings = mountConfig(root, config, { onSearch: (on) => paintSection(on) });
   mountEngines($('[data-engines]', root), { base: '/admin/engines', engines: data.engines, onChange: async () => (state.me = await api.get('/auth/me')) }).catch(toastError);
+  mountTelemetryCard($('[data-telemetry]', root));
   mountUsers($('[data-users]', root), data.users);
 
   let topicsMounted = false;

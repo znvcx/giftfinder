@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { initDb, closeDb } from './db/index.js';
 import { createApp } from './app.js';
 import { startCleanupTimer } from './lib/auth.js';
+import { startTelemetry } from './services/telemetry.js';
 import { loadTopics } from './services/topics.js';
 import { adminExists } from './routes/auth.js';
 import { startMailScheduler } from './services/mail-notify.js';
@@ -20,6 +21,9 @@ const server = app.listen(config.port, config.host, () => {
 
 // Envois d'e-mails et calcul des rappels en arrière-plan (seulement pour qui a demandé les e-mails).
 startMailScheduler({ refresh: refreshReminders });
+
+// Statistiques communes : une fois par semaine, seulement si l'administrateur a dit oui.
+startTelemetry();
 
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'])

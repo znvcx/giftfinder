@@ -112,6 +112,12 @@ Dans **Administration**, section « E-mail (Mailgun) » : un guide pas à pas ex
 
 Une fois l'envoi configuré, renseigne aussi **l'adresse publique** de l'application (champ du même panneau) : elle sert aux liens des e-mails. Chaque personne peut alors demander ses rappels d'anniversaires et de fêtes par e-mail dans Mon compte (aucun envoi par défaut, confirmation par lien, désinscription en un clic).
 
+## Participation aux statistiques
+
+À sa première visite, l'administrateur voit un écran qui lui demande si son instance peut être comptée. Sans son accord, rien n'est envoyé. S'il accepte, l'instance envoie une fois par semaine à [ping.zrx.one](https://ping.zrx.one/) : un numéro tiré au hasard, le nom et la version de l'application, le nombre de comptes et le nombre de comptes actifs depuis 30 jours. Aucun nom, aucune adresse, aucun contenu.
+
+Le choix se change à tout moment dans **Administration**, « Participation » ; l'instance est alors retirée des chiffres. `TELEMETRY_URL=` (vide) supprime la question et tout envoi.
+
 ## Moteurs de recherche
 
 Seule la page d'accueil est publique : elle porte un titre, une description, des données structurées et `robots.txt`. Renseigne **l'adresse publique** (Administration, section « E-mail ») pour ajouter l'adresse canonique, l'image d'aperçu des liens et `sitemap.xml`. `robots.txt` et `sitemap.xml` ne sont lus que si l'application est à la racine d'un domaine ; sous un sous-chemin, déclare le plan du site dans les outils du moteur de recherche.

@@ -21,6 +21,7 @@ const SHELL = [
   'js/pwa.js',
   'js/runtime-config.js',
   'js/state.js',
+  'js/telemetry.js',
   'js/taste-chart.js',
   'js/theme.js',
   'js/ui.js',

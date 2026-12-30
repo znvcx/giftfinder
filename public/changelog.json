@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-28",
+    "date": "2026-12-30",
     "changes": [
+      "Si tu administres une instance, tu choisis si elle est comptée dans les statistiques communes. Rien n'est envoyé sans ton accord.",
       "Un avertissement te rappelle de ne pas ouvrir ton lien de liste publique sans session pour garder la surprise.",
       "Tes surprises sont mieux protégées si ton compte avait été inscrit par erreur comme proche de ta propre fiche.",
       "Ce que tu demandes toi-même est désormais mieux protégé contre les modifications de tes proches.",

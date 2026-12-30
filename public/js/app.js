@@ -21,6 +21,7 @@ import * as groups from './views/groups.js';
 import * as guest from './views/guest.js';
 import * as wishlistPublic from './views/wishlist-public.js';
 import { mountOffline } from './views/offline.js';
+import { mountTelemetryAsk } from './telemetry.js';
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -189,6 +190,15 @@ const LEGACY_HASH = [
   [new RegExp(`^#/p/${ID}/(idees|envies|gouts|carnet|objets|cercle|trier)$`, 'i'), (_, id, tab) => `#/p/${id}/${LEGACY_TABS[tab.toLowerCase()]}`],
 ];
 
+const telemetryAsk = {
+  render: (root) =>
+    mountTelemetryAsk(root, async (answered) => {
+      if (answered) state.me = await api.get('/auth/me').catch(() => ({ ...state.me, telemetryAsk: false }));
+      else state.me.telemetryAsk = false;
+      navigate().catch(toastError);
+    }),
+};
+
 async function navigate() {
   for (const d of $$('dialog.sheet[open]')) d.close();
   const hash = location.hash || '#/';
@@ -196,6 +206,8 @@ async function navigate() {
     if (re.test(hash)) return location.replace(hash.replace(re, to));
   }
   if (!state.me && !isPublicPage(hash)) return show(auth, [], hash, '');
+  // Question à l'administrateur, seule à l'écran, tant qu'il n'a pas répondu.
+  if (state.me?.telemetryAsk && !isPublicPage(hash)) return show(telemetryAsk, [], hash, '');
   if (hash === '#/me' || hash === '#/moi') {
     const { self } = await api.get('/home');
     return location.replace(`#/p/${self.id}/wishes`);

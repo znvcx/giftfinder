@@ -20,6 +20,7 @@ import { deleteUser } from '../services/circle.js';
 import { adminTree, addTopic, editTopic, removeTopic, restoreTopic, planTopic, addPlanned } from '../services/topics.js';
 import { createResetToken } from './auth.js';
 import { sendMail, mailSettings } from '../services/mail.js';
+import { telemetryStatus, setTelemetry } from '../services/telemetry.js';
 
 export const router = Router();
 
@@ -55,6 +56,14 @@ router.patch('/settings', (req, res) => {
   if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
   const result = updateSettings(patch, req.user);
   res.json({ settings: result.settings });
+});
+
+// ---------------------------------------------------------------- participation aux statistiques communes
+
+router.get('/telemetry', (_req, res) => res.json(telemetryStatus()));
+router.post('/telemetry', (req, res) => {
+  if (typeof req.body.enabled !== 'boolean') throw new HttpError(400, 'Réponds par oui ou par non.');
+  res.json(setTelemetry(req.body.enabled));
 });
 
 // ---------------------------------------------------------------- panneau de configuration complet

@@ -106,7 +106,7 @@ export async function render(root) {
         <div><dt>La personne qui gère cette instance</dt><dd>Elle administre la base de données, et pourrait donc la lire.</dd></div>
       </dl>
       ${ai ? `<p class="notice">${ai.available ? (ai.own ? 'En ce moment, tes demandes passent par ton propre moteur IA.' : 'En ce moment, tes demandes passent par le moteur IA de cette instance.') : 'En ce moment, rien n’est envoyé à une IA : les idées viennent du catalogue intégré.'}</p>` : ''}
-      <p class="about-trust">Pas de publicité, pas de traceur, pas de script venu d’ailleurs.</p>
+      <p class="about-trust">Pas de publicité, pas de traceur, pas de script venu d’ailleurs. Si la personne qui l’administre l’a accepté, cette instance envoie chaque semaine sa version et son nombre de comptes à ping.zrx.one. Rien sur toi.</p>
     </section>
 
     <section class="about-section about-project">

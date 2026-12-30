@@ -8,6 +8,7 @@ import { HttpError, cleanText } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting, instanceKeysForNewAccount } from '../services/settings.js';
 import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from '../services/engines.js';
+import { askTelemetry } from '../services/telemetry.js';
 import { findInvite } from '../services/circle.js';
 
 export const router = Router();
@@ -25,6 +26,7 @@ export function mePayload(userId) {
   const own = canUseOwnKeys(u) && listEngines(u.id).length > 0;
   const quota = getSetting('dailyQuota');
   return {
+    telemetryAsk: askTelemetry(u.role === 'admin'),
     user: { id: u.uuid, email: u.email, name: u.name, role: u.role, currency: u.currency, createdAt: u.created_at },
     ai: {
       available: engines.chain.length > 0,
