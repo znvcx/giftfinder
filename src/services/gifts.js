@@ -344,16 +344,32 @@ export function shoppingList(user) {
 
 // ---------------------------------------------------------------- relances de l'accueil
 
+/**
+ * Date de la fête d'un cadeau, ou null (« autre », fête supprimée). Une fête personnalisée ne porte pas sa date
+ * dans sa clé : si elle revient chaque année, c'est sa dernière date depuis `since`, sinon la prochaine.
+ */
+function eventDay(event, since, customByKey) {
+  if (!event?.includes(':')) return null;
+  if (!event.startsWith('custom:')) return event.split(':')[1];
+  const e = customByKey.get(event);
+  if (!e) return null;
+  if (!e.recurring) return e.date;
+  const [, m, d] = e.date.split('-').map(Number);
+  const last = new Date(Date.UTC(Number(e.on.slice(0, 4)) - 1, m - 1, d)).toISOString().slice(0, 10);
+  return last >= since && last >= e.date ? last : e.on;
+}
+
 /** Ce qu'il reste à dire des cadeaux dont ce compte s'est occupé : « offert ? », puis « ça lui a plu ? ». */
 export function followUps(user) {
   const out = [];
+  const customByKey = new Map(listCustomEvents(user).map((e) => [e.key, e]));
   for (const i of q.all(
     `SELECT i.uuid, i.title, i.status, i.event, date(i.updated_at) AS since, p.uuid AS person, p.name FROM ideas i JOIN people p ON p.id = i.person_id
      JOIN members m ON m.person_id = p.id AND m.user_id = i.holder_id
      WHERE i.holder_id = ? AND (i.status = 'reserved' OR (i.status = 'given' AND i.feedback IS NULL)) ORDER BY i.updated_at DESC`,
     user.id
   )) {
-    const on = i.event?.includes(':') ? i.event.split(':')[1] : null;
+    const on = eventDay(i.event, i.since, customByKey);
     const past = on !== null && daysTo(on) < 0;
     const ago = -daysTo(past ? on : i.since);
     let ask = null;

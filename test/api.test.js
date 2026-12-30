@@ -964,6 +964,35 @@ test('nouvelles fonctions : repères, année de naissance, notes modifiées/épi
   assert.equal((await fetch(`${base}/api/wishlist/${paulPubTok}`)).status, 404);
 });
 
+test('relance « offert ? » après une fête personnalisée passée', async () => {
+  const camille = await account('Camille');
+  const { person } = await camille.post('/people', { name: 'Nora', relation: 'ami' });
+  const u = `/people/${person.id}`;
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const reserve = async (title, date, recurring) => {
+    const { event } = await camille.post('/events', { title: `Fête ${title}`, date, recurring });
+    const { id } = await camille.post(`${u}/ideas/own`, { title });
+    await camille.patch(`${u}/ideas/${id}`, { status: 'reserved' });
+    await camille.patch(`${u}/ideas/${id}`, { event: event.key });
+    return id;
+  };
+  const past = await reserve('Lampe', day(-5), false);
+  const yearly = await reserve('Plaid', day(-5), true);
+  await reserve('Carnet', day(20), false);
+  const asked = async () => (await camille.get('/home')).asks.filter((a) => a.ask === 'given').map((a) => a.id).sort();
+  // Réservé après la date de cette année : la fête annuelle vise la prochaine.
+  assert.deepEqual(await asked(), [past]);
+
+  const { DatabaseSync } = await import('node:sqlite');
+  const sqlite = new DatabaseSync(path.join(dir, 'giftfinder.db'));
+  try {
+    sqlite.prepare("UPDATE ideas SET updated_at = datetime('now', '-10 days') WHERE uuid = ?").run(yearly);
+  } finally {
+    sqlite.close();
+  }
+  assert.deepEqual(await asked(), [past, yearly].sort());
+});
+
 test('recherche globale : accents, casse, son propre profil, et surprises gardées', async () => {
   const camille = await account('Camille');
   const { person } = await camille.post('/people', { name: 'Léa', relation: 'conjoint' });
