@@ -805,6 +805,16 @@ test('supprimer son compte laisse les profils partagés aux autres', async () =>
   assert.deepEqual([d.circle.length, d.canManage], [1, true]);
 });
 
+test('changer son mot de passe annule le lien « mot de passe oublié »', async () => {
+  const d = await account('Dominique');
+  const { user } = await d.get('/auth/me');
+  const { users } = await camille.get('/admin');
+  const { path: link } = await camille.post(`/admin/users/${users.find((u) => u.email === user.email).id}/reset-link`);
+  assert.equal((await browser().call('GET', `/auth/reset/${token(link)}`)).status, 200);
+  await d.post('/me/password', { password: 'un mot de passe long', next: 'un tout autre mot de passe' });
+  assert.equal((await browser().call('GET', `/auth/reset/${token(link)}`)).status, 404);
+});
+
 test('les fichiers de l’interface et les polices sont servis', async () => {
   for (const f of ['/', '/css/app.css', '/js/app.js', '/fonts/display.woff2', '/fonts/text.woff2', '/fonts/display-ext.woff2', '/fonts/text-ext.woff2', '/favicon.svg', '/manifest.webmanifest', '/sw.js', '/js/theme.js', '/icons/icon-192.png', '/icons/maskable-512.png']) {
     assert.equal((await fetch(base + f)).status, 200, f);

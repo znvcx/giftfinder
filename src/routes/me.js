@@ -35,6 +35,8 @@ router.post('/password', (req, res) => {
   const next = checkNewPassword(req.body.next, req.user);
   q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(next), req.user.id);
   revokeOtherSessions(req, req.user.id);
+  // Un lien « mot de passe oublié » encore en circulation ne doit pas défaire ce changement.
+  q.run('DELETE FROM reset_tokens WHERE user_id = ?', req.user.id);
   res.json({ ok: true });
 });
 

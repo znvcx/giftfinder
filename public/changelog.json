@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-30",
+    "changes": [
+      "Changer ton mot de passe protège mieux ton compte."
+    ]
+  },
+  {
     "version": "0.7.7",
     "date": "2026-12-30",
     "changes": [
