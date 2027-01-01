@@ -524,6 +524,60 @@ test('personnes : migration au démarrage et fusion retirent un compte inscrit c
   }
 });
 
+test('photos : la liste d’un profil se lit dans l’index, sans parcourir les images', async () => {
+  const { config } = await import('../src/config.js');
+  const { initDb, closeDb, q } = await import('../src/db/index.js');
+  const { photosByOwner, deletePhotosFor } = await import('../src/services/photos.js');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-photos-'));
+  const prevDb = config.dbPath;
+  const prepare = DatabaseSync.prototype.prepare;
+  config.dbPath = path.join(tmp, 'test.db');
+  closeDb();
+  try {
+    initDb();
+    // Une base d'avant cet index le reçoit au démarrage.
+    q.run('DROP INDEX IF EXISTS photos_person');
+    closeDb();
+    const base = initDb();
+    q.run("INSERT INTO users (id, uuid, email, name, password_hash) VALUES (1, 'u1', 'a@exemple.org', 'Alice', 'h1')");
+    q.run("INSERT INTO people (id, uuid, name) VALUES (1, 'p-luc', 'Luc'), (2, 'p-lea', 'Léa')");
+    const add = (id, person, kind, owner, source, at) =>
+      q.run('INSERT INTO photos (uuid, person_id, owner_kind, owner_id, source, type, data, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)', id, person, kind, owner, source, 'image/png', Buffer.alloc(20_000), at);
+    // Même seconde : l'ordre d'ajout l'emporte, pas l'identifiant.
+    add('z', 1, 'note', 'n1', 'others', '2026-01-02 10:00:00');
+    add('a', 1, 'note', 'n1', 'others', '2026-01-02 10:00:00');
+    add('m', 1, 'note', 'n1', 'self', '2026-01-01 10:00:00');
+    add('b', 1, 'belonging', 'b1', 'others', '2026-01-01 10:00:00');
+    add('x', 2, 'note', 'n2', 'others', '2026-01-01 10:00:00');
+    const seen = [];
+    DatabaseSync.prototype.prepare = function (sql) {
+      seen.push(sql);
+      return prepare.call(this, sql);
+    };
+    const giver = photosByOwner({ id: 1, as: 'giver' }, 'note');
+    const self = photosByOwner({ id: 1, as: 'self' }, 'note');
+    DatabaseSync.prototype.prepare = prepare;
+
+    const ids = (map) => [...map].map(([owner, list]) => [owner, list.map((x) => x.id)]);
+    assert.deepEqual(ids(giver), [['n1', ['m', 'z', 'a']]]);
+    assert.deepEqual(ids(self), [['n1', ['m']]]);
+    assert.equal(seen.length, 2);
+    for (const sql of seen) {
+      const plan = base.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(1, 'note').map((r) => r.detail).join(' ; ');
+      assert.match(plan, /COVERING INDEX photos_person \(person_id=\? AND owner_kind=\?\)/);
+    }
+    deletePhotosFor(1, 'note', 'n1');
+    assert.equal(photosByOwner({ id: 1, as: 'giver' }, 'note').size, 0);
+    assert.equal(photosByOwner({ id: 1, as: 'giver' }, 'belonging').size, 1);
+  } finally {
+    DatabaseSync.prototype.prepare = prepare;
+    closeDb();
+    config.dbPath = prevDb;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('moteurs IA : messages lisibles quand le serveur est injoignable ou ne renvoie pas du JSON (#45)', async () => {
   const { completeJSON } = await import('../src/llm/index.js');
   const origFetch = globalThis.fetch;

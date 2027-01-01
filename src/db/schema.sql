@@ -281,6 +281,8 @@ CREATE TABLE IF NOT EXISTS photos (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS photos_owner ON photos (owner_kind, owner_id);
+-- Porte toutes les colonnes de photosByOwner : la liste d'un profil se lit sans parcourir les images elles-mêmes.
+CREATE INDEX IF NOT EXISTS photos_person ON photos (person_id, owner_kind, owner_id, created_at, source, type, uuid);
 
 -- Fil de discussion entre proches sur une idée (jamais visible par la personne concernée).
 CREATE TABLE IF NOT EXISTS idea_comments (

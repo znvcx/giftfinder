@@ -46,7 +46,7 @@ export function addPhoto(p, userId, { ownerKind, ownerId, dataUrl }) {
 export function photosByOwner(p, ownerKind) {
   const map = new Map();
   const rows = q.all(
-    `SELECT uuid, owner_id, type FROM photos WHERE person_id = ? AND owner_kind = ?${p.as === 'self' ? " AND source = 'self'" : ''} ORDER BY created_at`,
+    `SELECT uuid, owner_id, type FROM photos WHERE person_id = ? AND owner_kind = ?${p.as === 'self' ? " AND source = 'self'" : ''} ORDER BY created_at, rowid`,
     p.id, ownerKind
   );
   for (const r of rows) {
