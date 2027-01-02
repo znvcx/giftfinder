@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2027-01-01",
+    "date": "2027-01-02",
     "changes": [
+      "Le statut d’une part remboursée sur un cadeau commun est désormais plus lisible en thème sombre.",
       "Les profils qui contiennent beaucoup de photos s'ouvrent plus vite.",
       "Une fête annuelle personnalisée repart de zéro chaque année sans mélanger tes cadeaux des années passées.",
       "Deux proches nés le même jour ont désormais chacun leur propre budget d’anniversaire.",
