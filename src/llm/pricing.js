@@ -8,6 +8,7 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { safeRequest } from '../lib/net.js';
 import { pool } from '../lib/util.js';
+import { isInfomaniak } from './infomaniak.js';
 
 // Secours quand le catalogue n'a jamais pu être lu. Noms exacts : un tarif faux est pire qu'un tarif inconnu.
 const FALLBACK = {
@@ -27,8 +28,22 @@ const FALLBACK = {
     'gpt-5-mini': [0.25, 2],
   },
   gemini: {
-    'gemini-3-6-flash': [0.75, 3.75],
+    'gemini-3-6-flash': [1.5, 7.5],
     'gemini-3-5-flash-lite': [0.3, 2.5],
+  },
+  // Tarifs en francs d'Infomaniak, convertis à 0,80 franc le dollar.
+  infomaniak: {
+    'mistralai/mistral-small-4-119b-2603': [0.25, 0.9375],
+    'mistralai/ministral-3-14b-instruct-2512': [0.375, 0.5],
+    'qwen/qwen3-5-397b-a17b-fp8': [1, 4.5],
+    'qwen/qwen3-8-27b-fp8': [0.5, 3.75],
+    'swiss-ai/apertus-v1-5-70b': [0.875, 3.125],
+  },
+  xai: {
+    'grok-4-3': [1.25, 2.5],
+    'grok-4-5': [2, 6],
+    'grok-4-6': [2, 6],
+    'grok-4-7': [2, 6],
   },
 };
 // Nos fournisseurs et leur nom dans le catalogue.
@@ -163,10 +178,13 @@ export function knownPrice(provider, model) {
   return catalogPrice(provider, model) || (hit && pick(hit, 'openrouter')) || (last ? pick(last, 'known') : null);
 }
 
+/** Le fournisseur réel derrière un serveur compatible, pour son tarif. */
+export const vendorOf = (provider, baseUrl) => (provider === 'openai_compatible' && isInfomaniak(baseUrl) ? 'infomaniak' : provider);
+
 /** Tarif effectif d'un moteur : celui saisi à la main, sinon le tarif public. */
-export function priceFor({ provider, model, price_in: pin, price_out: pout }) {
+export function priceFor({ provider, model, base_url: baseUrl, price_in: pin, price_out: pout }) {
   if (pin != null && pout != null) return { input: pin, output: pout, source: 'custom' };
-  return knownPrice(provider, model);
+  return knownPrice(vendorOf(provider, baseUrl), model);
 }
 
 export const costOf = (price, input, output) => (price ? (input * price.input + output * price.output) / 1e6 : null);

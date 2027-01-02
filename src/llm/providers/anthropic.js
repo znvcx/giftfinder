@@ -6,7 +6,7 @@ const thinks = (model) => /^claude-(fable|mythos)|^claude-(opus|sonnet|haiku)-5/
 const takesEffort = (model) => thinks(model) || /^claude-(opus-4-[5-9]|sonnet-4-[6-9])/.test(model);
 const takesSchema = (model) => thinks(model) || /^claude-(opus|sonnet|haiku)-4-[5-9]/.test(model);
 // En cas de refus du modèle, l'API relance elle-même la demande sur un modèle de secours.
-const hasFallback = (model) => /^claude-(fable-5|opus-5|sonnet-5-5)/.test(model);
+const hasFallback = (model) => /^claude-(fable-5|opus-5|sonnet-5-[56])/.test(model);
 
 const fail = (message, usage) => Object.assign(new LLMError(message, { provider: 'anthropic', badOutput: true }), { usage });
 
